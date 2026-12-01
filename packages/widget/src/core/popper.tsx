@@ -367,11 +367,8 @@ const PopperModalContentPotal = forwardRef<HTMLDivElement, ModalContentProps>(
 const PopperContentInFrame = forwardRef<HTMLDivElement, PopperContentProps>((props, _) => {
   const { children, globalStyle } = props;
   const { document } = useFrame();
-  const [height, setHeight] = useState<number>();
-  useFrameContentHeight(height);
-  const onSizeChange = useCallback((rect: { width: number; height: number }) => {
-    setHeight(rect.height);
-  }, []);
+  const [content, setContent] = useState<HTMLDivElement | null>(null);
+  useFrameContentHeight(content);
   useEffect(() => {
     if (globalStyle) {
       document.body.style.cssText = globalStyle;
@@ -380,14 +377,15 @@ const PopperContentInFrame = forwardRef<HTMLDivElement, PopperContentProps>((pro
   }, [globalStyle]);
   return (
     <>
-      <PopperContent onSizeChange={onSizeChange}>{children}</PopperContent>
+      <PopperContent ref={setContent}>{children}</PopperContent>
     </>
   );
 });
 
-const PopperContent = forwardRef<HTMLDivElement, PopperContentProps>((props, _) => {
+const PopperContent = forwardRef<HTMLDivElement, PopperContentProps>((props, forwardedRef) => {
   const { onSizeChange, children } = props;
   const [ref, setRef] = useState<HTMLDivElement | null>(null);
+  const composedRefs = useComposedRefs<HTMLDivElement>(forwardedRef, (node) => setRef(node));
   const rect = useSize(ref);
 
   useEffect(() => {
@@ -398,7 +396,7 @@ const PopperContent = forwardRef<HTMLDivElement, PopperContentProps>((props, _) 
 
   return (
     <>
-      <div ref={setRef} className={`${WidgetClass.surfacePanel} text-sdk-foreground`}>
+      <div ref={composedRefs} className={`${WidgetClass.surfacePanel} text-sdk-foreground`}>
         {children}
       </div>
     </>
