@@ -41,11 +41,14 @@ test('a step just over the cap keeps its scrollbar instead of flickering it', as
   );
   await expect(sdk.frame().getByText('Banner step')).toBeVisible();
 
-  // The same width on every platform: macOS would otherwise overlay its scrollbar.
+  // The same width on every platform: macOS would otherwise overlay its
+  // scrollbar. No side padding (a theme can set 0px): nothing but content for
+  // the scrollbar to sit over.
   const html = sdk.frame().locator('html');
   await html.evaluate((root) => {
     const style = root.ownerDocument.createElement('style');
-    style.textContent = '::-webkit-scrollbar { width: 15px; }';
+    style.textContent = `::-webkit-scrollbar { width: 15px; }
+      .usertour-widget-surface-panel { padding-left: 0 !important; padding-right: 0 !important; }`;
     root.ownerDocument.head.appendChild(style);
   });
 
@@ -69,8 +72,15 @@ test('a step just over the cap keeps its scrollbar instead of flickering it', as
   expect(new Set(samples)).toEqual(new Set([samples[0]]));
   expect(samples[0]).toMatch(/^auto /);
 
-  // The scrollbar does take width here, and the last block can still be reached.
+  // The scrollbar does take width here, it covers none of the content, and the
+  // last block can still be reached.
   expect(await html.evaluate((root) => root.clientWidth < innerWidth)).toBe(true);
+  const imageRight = await sdk
+    .frame()
+    .locator('img')
+    .first()
+    .evaluate((img) => img.getBoundingClientRect().right);
+  expect(imageRight).toBeLessThanOrEqual(await html.evaluate((root) => root.clientWidth));
   const next = sdk.frame().getByRole('button', { name: 'Next' });
   await next.scrollIntoViewIfNeeded();
   await expect(next).toBeInViewport({ ratio: 1 });
