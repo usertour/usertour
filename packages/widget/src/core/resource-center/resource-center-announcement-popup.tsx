@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Frame, useFrame } from '@usertour/frame';
-import { useSize } from '@usertour/react-use-size';
 import type {
   ContentEditorClickableElement,
   PopupAnnouncement,
@@ -52,8 +51,7 @@ const PopupFrameContent = (props: PopupFrameContentProps) => {
   const { globalStyle, children } = props;
   const { document: frameDocument } = useFrame();
   const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
-  const rect = useSize(contentElement);
-  useFrameContentHeight(rect?.height);
+  useFrameContentHeight(contentElement);
 
   useEffect(() => {
     if (globalStyle) {
