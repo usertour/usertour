@@ -60,59 +60,53 @@ test('a step keeps one layout per room, whatever it had before', async ({ sdk, p
     html.evaluate((root) => {
       const view = root.ownerDocument.defaultView as Window;
       const image = root.ownerDocument.querySelector('img') as HTMLImageElement;
-      const panel = root.ownerDocument.querySelector(
-        '.usertour-widget-surface-panel',
-      ) as HTMLElement;
-      const gutter = Number.parseFloat(root.style.paddingRight || '0');
       return {
         scrollbar: root.style.overflowY !== 'hidden' && root.clientWidth < view.innerWidth,
-        gutter,
-        // How far the image runs under the scrollbar or the gutter.
-        covered: Math.max(
-          0,
-          Math.round(image.getBoundingClientRect().right - (root.clientWidth - gutter)),
-        ),
+        // How far the image runs under the scrollbar.
+        covered: Math.max(0, Math.round(image.getBoundingClientRect().right - root.clientWidth)),
         scrollable: root.scrollHeight - root.clientHeight,
-        gutterBackground:
-          gutter > 0
-            ? root.style.backgroundColor === getComputedStyle(panel).backgroundColor
-            : null,
       };
     });
 
   const settledAt = async (room: number) => {
     await sdk.page.setViewportSize({ width: 1280, height: room + MARGIN_Y });
     await expect.poll(async () => Math.round(await height(sdk.surface)) <= room).toBe(true);
-    // Settled: the same state over a second, not one switching back and forth.
-    const samples = await html.evaluate(async (root) => {
-      const frame = root.ownerDocument.defaultView?.frameElement as HTMLElement | null;
-      const seen: string[] = [];
-      for (let index = 0; index < 30; index++) {
-        await new Promise((resolve) => setTimeout(resolve, 30));
-        seen.push(`${root.style.overflowY} ${root.style.paddingRight} ${frame?.style.height}`);
-      }
-      return seen;
+    // Settled: once the resize is handled, the same state and no more work, not
+    // a state switching back and forth nor one rewritten frame after frame.
+    const idle = await html.evaluate(async (root) => {
+      const view = root.ownerDocument.defaultView as Window;
+      const frame = view.frameElement as HTMLElement;
+      const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      await wait(300);
+      let resizes = 0;
+      let writes = 0;
+      const countResize = () => resizes++;
+      view.addEventListener('resize', countResize);
+      const observer = new MutationObserver((records) => {
+        writes += records.length;
+      });
+      observer.observe(root, { attributes: true, attributeFilter: ['style'] });
+      observer.observe(frame, { attributes: true, attributeFilter: ['style'] });
+      await wait(600);
+      view.removeEventListener('resize', countResize);
+      observer.disconnect();
+      return { resizes, writes };
     });
-    expect(new Set(samples)).toEqual(new Set([samples[0]]));
+    expect(idle).toEqual({ resizes: 0, writes: 0 });
     return layout();
   };
 
-  const fits = { scrollbar: false, gutter: 0, covered: 0, scrollable: 0, gutterBackground: null };
-  // 3px short: narrowed by the scrollbar, the image loses 7.5px and fits; at
-  // the full width it does not. No scrollbar then, but its room kept empty.
-  const narrowedFits = {
-    scrollbar: false,
-    gutter: SCROLLBAR,
-    covered: 0,
-    scrollable: 0,
-    gutterBackground: true,
-  };
-  const overflows = { scrollbar: true, gutter: 0, covered: 0, gutterBackground: null };
+  const fits = { scrollbar: false, covered: 0, scrollable: 0 };
+  // 3px short: at the full width the step does not fit. Narrowed by the
+  // scrollbar, the image loses 7.5px and the step fits under it, with nothing
+  // to scroll; the scrollbar stays, as taking it off would widen the image.
+  const justOver = { scrollbar: true, covered: 0, scrollable: 0 };
+  const overflows = { scrollbar: true, covered: 0 };
 
   expect(await settledAt(fullHeight)).toEqual(fits);
-  expect(await settledAt(fullHeight - 3)).toEqual(narrowedFits);
+  expect(await settledAt(fullHeight - 3)).toEqual(justOver);
   expect(await settledAt(fullHeight - 40)).toMatchObject(overflows);
-  expect(await settledAt(fullHeight - 3)).toEqual(narrowedFits);
+  expect(await settledAt(fullHeight - 3)).toEqual(justOver);
   expect(await settledAt(fullHeight)).toEqual(fits);
   await expect.poll(async () => Math.round(await height(sdk.surface))).toBe(fullHeight);
 
