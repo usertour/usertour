@@ -525,6 +525,9 @@ const translations = {
         resend: 'Resend code',
         resendIn: 'Resend code in {{seconds}}s',
         codeSent: 'Verification code sent',
+        codeSentDescription: 'We sent a 6-digit code to {{email}}.',
+        codeAlreadySent: 'Verification code already sent',
+        codeAlreadySentDescription: 'Use the code sent to {{email}} a moment ago.',
         typeName: 'Type <strong>{{name}}</strong> to confirm',
         acknowledge:
           'I understand that all data in this project will be deleted and want to proceed.',

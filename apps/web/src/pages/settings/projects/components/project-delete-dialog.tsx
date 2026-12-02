@@ -66,6 +66,7 @@ export const ProjectDeleteDialog = (props: ProjectDeleteDialogProps) => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const { userInfo } = useAppContext();
+  const email = userInfo?.email ?? '';
   const codeInputId = useId();
   const nameInputId = useId();
   const acknowledgeId = useId();
@@ -93,33 +94,36 @@ export const ProjectDeleteDialog = (props: ProjectDeleteDialogProps) => {
   const usesEmailCode = preflight?.verification === 'EMAIL_CODE';
   const canProceed = !!preflight && !blocker;
 
-  const sendCode = useCallback(
-    async (announce: boolean) => {
-      try {
-        await requestCode(projectId);
+  const sendCode = useCallback(async () => {
+    try {
+      await requestCode(projectId);
+      setResendAt(Date.now() + RESEND_COOLDOWN_SECONDS * 1000);
+      toast({
+        variant: 'success',
+        title: t('settings.project.delete.codeSent'),
+        description: t('settings.project.delete.codeSentDescription', { email }),
+      });
+    } catch (err) {
+      // A code went out less than a minute ago (the dialog was reopened, or
+      // another tab sent one). That code is the one to use, not an error.
+      if (serverErrorCode(err) === CODE_COOLDOWN) {
         setResendAt(Date.now() + RESEND_COOLDOWN_SECONDS * 1000);
-        if (announce) {
-          toast({ variant: 'success', title: t('settings.project.delete.codeSent') });
-        }
-      } catch (err) {
-        // Reopened within the cooldown: the code already mailed is still valid.
-        if (serverErrorCode(err) === CODE_COOLDOWN) {
-          setResendAt(Date.now() + RESEND_COOLDOWN_SECONDS * 1000);
-          if (!announce) {
-            return;
-          }
-        }
-        toast({ variant: 'destructive', title: serverErrorMessage(err) ?? getErrorMessage(err) });
+        toast({
+          variant: 'success',
+          title: t('settings.project.delete.codeAlreadySent'),
+          description: t('settings.project.delete.codeAlreadySentDescription', { email }),
+        });
+        return;
       }
-    },
-    [projectId, requestCode, t, toast],
-  );
+      toast({ variant: 'destructive', title: serverErrorMessage(err) ?? getErrorMessage(err) });
+    }
+  }, [projectId, requestCode, t, toast, email]);
 
   // Mail the code as soon as the dialog knows the project can be deleted.
   useEffect(() => {
     if (open && canProceed && usesEmailCode && !autoSent.current) {
       autoSent.current = true;
-      void sendCode(true);
+      void sendCode();
     }
   }, [open, canProceed, usesEmailCode, sendCode]);
 
@@ -214,7 +218,7 @@ export const ProjectDeleteDialog = (props: ProjectDeleteDialogProps) => {
             <label htmlFor={codeInputId} className="text-sm">
               <Trans
                 i18nKey="settings.project.delete.codeLabel"
-                values={{ email: userInfo?.email ?? '' }}
+                values={{ email }}
                 components={{ code: emailChip }}
               />
             </label>
@@ -234,7 +238,7 @@ export const ProjectDeleteDialog = (props: ProjectDeleteDialogProps) => {
             />
             <button
               type="button"
-              onClick={() => void sendCode(true)}
+              onClick={() => void sendCode()}
               disabled={resendIn > 0 || requestingCode || deleting}
               className="text-xs text-muted-foreground underline-offset-4 enabled:hover:text-primary enabled:hover:underline disabled:cursor-not-allowed"
             >
