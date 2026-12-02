@@ -18,6 +18,7 @@ import {
 } from '@usertour/data';
 import { getErrorMessage, serverErrorCode, serverErrorMessage } from '@usertour/helpers';
 import { useAppContext } from '@/contexts/app-context';
+import { ProjectDeleteBlockedDialog } from './project-delete-blocked-dialog';
 
 const CODE_LENGTH = 6;
 // Mirrors the server's per-user resend cooldown.
@@ -27,6 +28,9 @@ const TOO_MANY_CODE_ATTEMPTS = 'E0075';
 const CODE_COOLDOWN = 'E0076';
 
 const strong = <strong className="font-bold text-foreground" />;
+const emailChip = (
+  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground" />
+);
 
 /** Seconds left until `until` (epoch ms), re-rendering once a second while counting. */
 const useSecondsUntil = (until: number | null) => {
@@ -53,7 +57,8 @@ export interface ProjectDeleteDialogProps {
 /**
  * Confirms deleting the active project. Mount a fresh instance per opening
  * (the caller keys it) so the preflight is re-read and no code or
- * acknowledgement carries over from a previous attempt.
+ * acknowledgement carries over from a previous attempt. While a subscription
+ * blocks the delete, `ProjectDeleteBlockedDialog` shows in its place.
  */
 export const ProjectDeleteDialog = (props: ProjectDeleteDialogProps) => {
   const { projectId, projectName, open, onOpenChange } = props;
@@ -76,6 +81,13 @@ export const ProjectDeleteDialog = (props: ProjectDeleteDialogProps) => {
   const [resendAt, setResendAt] = useState<number | null>(null);
   const resendIn = useSecondsUntil(resendAt);
   const autoSent = useRef(false);
+  // Open nothing until the first answer is in, so a blocked delete never
+  // flashes its confirmation first. A retry after a failed read keeps the
+  // dialog up and shows the skeleton instead.
+  const [answered, setAnswered] = useState(false);
+  if (open && !loading && !answered) {
+    setAnswered(true);
+  }
 
   const blocker = preflight?.blockers[0];
   const usesEmailCode = preflight?.verification === 'EMAIL_CODE';
@@ -175,50 +187,17 @@ export const ProjectDeleteDialog = (props: ProjectDeleteDialogProps) => {
       );
     }
 
-    const environments = preflight.environments.length > 0 && (
-      <div className="space-y-2">
-        <div className="text-sm font-medium">{t('settings.project.delete.environments')}</div>
-        <ul className="flex flex-wrap gap-2">
-          {preflight.environments.map((env) => (
-            <li
-              key={env.id}
-              className="max-w-full truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium"
-            >
-              {env.name}
-            </li>
-          ))}
-        </ul>
-        <p className="text-sm text-muted-foreground">{t('settings.project.delete.dataScope')}</p>
-      </div>
-    );
-
-    if (blocker) {
-      return (
-        <>
-          {environments}
-          <Alert variant="destructive">
-            <AlertDescription className="space-y-3">
-              <p>
-                {t('settings.project.delete.blocked', {
-                  plan: blocker.planType
-                    ? t(`settings.billing.plans.${blocker.planType}`, {
-                        defaultValue: blocker.planType,
-                      })
-                    : '',
-                })}
-              </p>
-              <Button type="button" variant="outline" size="sm" onClick={goToBilling}>
-                {t('settings.project.delete.manageBilling')}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        </>
-      );
-    }
-
     return (
       <>
-        {environments}
+        <div className="space-y-2 text-sm text-muted-foreground">
+          <p>
+            {t('settings.project.delete.dataScope', {
+              count: preflight.environments.length,
+              environments: preflight.environments.map((env) => env.name),
+            })}
+          </p>
+          <p>{t('settings.project.delete.gracePeriod', { count: preflight.gracePeriodDays })}</p>
+        </div>
         {preflight.subscriptionCancelAt && (
           <Alert variant="warning">
             <AlertDescription>
@@ -230,44 +209,39 @@ export const ProjectDeleteDialog = (props: ProjectDeleteDialogProps) => {
             </AlertDescription>
           </Alert>
         )}
-        <div className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-          {t('settings.project.delete.gracePeriod', { count: preflight.gracePeriodDays })}
-        </div>
         {usesEmailCode ? (
           <div className="space-y-1.5">
             <label htmlFor={codeInputId} className="text-sm">
               <Trans
                 i18nKey="settings.project.delete.codeLabel"
                 values={{ email: userInfo?.email ?? '' }}
-                components={{ strong }}
+                components={{ code: emailChip }}
               />
             </label>
-            <div className="flex items-center gap-3">
-              <Input
-                id={codeInputId}
-                autoFocus
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={CODE_LENGTH}
-                placeholder={t('settings.project.delete.codePlaceholder')}
-                value={code}
-                onChange={(event) =>
-                  setCode(event.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))
-                }
-                disabled={deleting}
-                className="w-40 font-mono tracking-widest"
-              />
-              <button
-                type="button"
-                onClick={() => void sendCode(true)}
-                disabled={resendIn > 0 || requestingCode || deleting}
-                className="text-sm text-muted-foreground underline-offset-4 enabled:hover:text-primary enabled:hover:underline disabled:cursor-not-allowed"
-              >
-                {resendIn > 0
-                  ? t('settings.project.delete.resendIn', { seconds: resendIn })
-                  : t('settings.project.delete.resend')}
-              </button>
-            </div>
+            <Input
+              id={codeInputId}
+              autoFocus
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={CODE_LENGTH}
+              placeholder={t('settings.project.delete.codePlaceholder')}
+              value={code}
+              onChange={(event) =>
+                setCode(event.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))
+              }
+              disabled={deleting}
+              className="font-mono tracking-widest placeholder:font-sans placeholder:tracking-normal"
+            />
+            <button
+              type="button"
+              onClick={() => void sendCode(true)}
+              disabled={resendIn > 0 || requestingCode || deleting}
+              className="text-xs text-muted-foreground underline-offset-4 enabled:hover:text-primary enabled:hover:underline disabled:cursor-not-allowed"
+            >
+              {resendIn > 0
+                ? t('settings.project.delete.resendIn', { seconds: resendIn })
+                : t('settings.project.delete.resend')}
+            </button>
           </div>
         ) : (
           <div className="space-y-1.5">
@@ -303,6 +277,26 @@ export const ProjectDeleteDialog = (props: ProjectDeleteDialogProps) => {
       </>
     );
   };
+
+  if (open && !answered) {
+    return null;
+  }
+
+  if (preflight && blocker) {
+    return (
+      <ProjectDeleteBlockedDialog
+        projectName={preflight.projectName}
+        planName={
+          blocker.planType
+            ? t(`settings.billing.plans.${blocker.planType}`, { defaultValue: blocker.planType })
+            : ''
+        }
+        open={open}
+        onOpenChange={onOpenChange}
+        onManageBilling={goToBilling}
+      />
+    );
+  }
 
   return (
     <DestructiveFormDialog

@@ -473,15 +473,20 @@ const translations = {
         button: '删除项目',
         dialogDescription:
           '确定要删除 <strong>{{name}}</strong> 吗？该项目的所有环境及其数据都将被删除。',
-        environments: '环境',
-        dataScope: '包括内容、分析数据、用户、公司、设置和集成。团队成员的 Usertour 账号不受影响。',
+        dataScope_zero:
+          '包括其中的内容、分析数据、用户、公司、设置和集成。团队成员的 Usertour 账号不受影响。',
+        dataScope_other:
+          '包括 {{environments, list}} 环境，以及其中的内容、分析数据、用户、公司、设置和集成。团队成员的 Usertour 账号不受影响。',
         gracePeriod_one: '项目会立即移除，数据将在 {{count}} 天后被永久清除。',
         gracePeriod_other: '项目会立即移除，数据将在 {{count}} 天后被永久清除。',
         subscriptionEnding:
           '该项目的订阅已设置在 {{date}} 取消。删除项目会立即结束订阅，剩余周期不退款。',
-        blocked: '该项目有生效中的 {{plan}} 订阅。请先在账单中取消订阅，再删除项目。',
+        blockedTitle: '无法删除项目',
+        blockedDescription:
+          '<strong>{{name}}</strong> 有生效中的 {{plan}} 订阅。请先在账单中取消订阅，再删除项目。',
         manageBilling: '管理账单',
-        codeLabel: '请输入发送到 <strong>{{email}}</strong> 的验证码',
+        close: '关闭',
+        codeLabel: '请输入发送到 <code>{{email}}</code> 的验证码',
         codePlaceholder: '6 位验证码',
         resend: '重新发送',
         resendIn: '{{seconds}} 秒后可重新发送',

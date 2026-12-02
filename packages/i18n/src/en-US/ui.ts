@@ -503,19 +503,24 @@ const translations = {
         button: 'Delete project',
         dialogDescription:
           'Are you sure you want to delete <strong>{{name}}</strong>? All of its environments and their data will be deleted.',
-        environments: 'Environments',
-        dataScope:
-          "This includes content, analytics, users, companies, settings and integrations. Team members' Usertour accounts are not affected.",
+        dataScope_zero:
+          "This includes all of its content, analytics, users, companies, settings and integrations. Team members' Usertour accounts are not affected.",
+        dataScope_one:
+          "This includes the {{environments, list}} environment, with its content, analytics, users, companies, settings and integrations. Team members' Usertour accounts are not affected.",
+        dataScope_other:
+          "This includes the {{environments, list}} environments, with their content, analytics, users, companies, settings and integrations. Team members' Usertour accounts are not affected.",
         gracePeriod_one:
           'The project is removed right away; its data is permanently erased after {{count}} day.',
         gracePeriod_other:
           'The project is removed right away; its data is permanently erased after {{count}} days.',
         subscriptionEnding:
           'Its subscription is set to cancel on {{date}}. Deleting the project ends it immediately, with no refund for the rest of the period.',
-        blocked:
-          'This project has an active {{plan}} subscription. Cancel it in billing before deleting the project.',
+        blockedTitle: "Can't delete project",
+        blockedDescription:
+          '<strong>{{name}}</strong> has an active {{plan}} subscription. Cancel it in billing, then delete the project.',
         manageBilling: 'Manage billing',
-        codeLabel: 'Enter the code sent to <strong>{{email}}</strong>',
+        close: 'Close',
+        codeLabel: 'Enter the code sent to <code>{{email}}</code>',
         codePlaceholder: '6-digit code',
         resend: 'Resend code',
         resendIn: 'Resend code in {{seconds}}s',
