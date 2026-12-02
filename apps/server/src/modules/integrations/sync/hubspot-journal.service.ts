@@ -277,6 +277,7 @@ export class HubspotJournalService {
         enabled: true,
         remoteAccountId: { in: portalIds },
         oauthCredentials: { not: null },
+        environment: { project: { deletedAt: null } },
       },
       select: { id: true, environmentId: true, remoteAccountId: true },
     });

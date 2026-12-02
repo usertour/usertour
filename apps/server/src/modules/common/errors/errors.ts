@@ -1347,3 +1347,43 @@ export class ProjectMemberAlreadyExistsError extends BaseError {
     'zh-CN': '该用户已经是当前项目的成员。',
   };
 }
+
+export class ProjectHasActiveSubscriptionError extends BaseError {
+  code = 'E0073';
+  messageDict = {
+    en: 'This project has an active subscription. Cancel it in billing before deleting the project.',
+    'zh-CN': '该项目有生效中的订阅。请先在账单中取消订阅，再删除项目。',
+  };
+}
+
+export class InvalidProjectDeletionCodeError extends BaseError {
+  code = 'E0074';
+  messageDict = {
+    en: 'The verification code is invalid or has expired.',
+    'zh-CN': '验证码无效或已过期。',
+  };
+}
+
+export class TooManyProjectDeletionAttemptsError extends BaseError {
+  code = 'E0075';
+  messageDict = {
+    en: 'Too many incorrect codes. Request a new code and try again.',
+    'zh-CN': '验证码错误次数过多，请重新获取验证码后再试。',
+  };
+}
+
+export class ProjectDeletionCodeCooldownError extends BaseError {
+  code = 'E0076';
+  messageDict = {
+    en: 'A code was just sent. Wait a minute before requesting another.',
+    'zh-CN': '验证码刚刚已发送，请稍等一分钟再重新获取。',
+  };
+}
+
+export class ProjectNameMismatchError extends BaseError {
+  code = 'E0077';
+  messageDict = {
+    en: 'The project name you typed does not match.',
+    'zh-CN': '输入的项目名称不匹配。',
+  };
+}

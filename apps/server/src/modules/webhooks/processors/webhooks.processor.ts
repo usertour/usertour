@@ -91,12 +91,25 @@ export class WebhooksProcessor extends WorkerHost {
   async process(job: Job<WebhookDeliveryJobData>, token?: string): Promise<void> {
     const { webhookId, messageId, payload, attemptOffset = 0 } = job.data;
 
-    const webhook = await this.prisma.webhook.findUnique({ where: { id: webhookId } });
+    const webhook = await this.prisma.webhook.findUnique({
+      where: { id: webhookId },
+      include: { environment: { select: { project: { select: { deletedAt: true } } } } },
+    });
     if (!webhook) {
       // Deleted between enqueue and delivery: the message and its attempt
       // rows are already gone with it (OutboundMessage.webhookId cascades),
       // so there is no ledger left to write to — recording here would only
       // fail the FK and log noise. Silent return is the honest move.
+      return;
+    }
+    if (webhook.environment.project.deletedAt) {
+      // The project was deleted: nothing it queued goes out any more.
+      await this.ledger.recordAttempt(messageId, {
+        attempt: attemptOffset + job.attemptsMade + 1,
+        success: false,
+        error: 'Project deleted',
+        final: true,
+      });
       return;
     }
     if (!webhook.enabled) {

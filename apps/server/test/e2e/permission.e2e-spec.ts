@@ -267,7 +267,7 @@ describe('Permission authorization (HTTP e2e)', () => {
     );
 
   it('covers every role-gated endpoint', () => {
-    expect(ENDPOINTS).toHaveLength(129);
+    expect(ENDPOINTS).toHaveLength(132);
   });
 
   for (const ep of ENDPOINTS) {

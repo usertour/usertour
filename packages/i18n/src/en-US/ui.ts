@@ -496,6 +496,37 @@ const translations = {
         uploadedToast: 'Logo updated',
         removedToast: 'Logo removed',
       },
+      delete: {
+        sectionTitle: 'Danger zone',
+        title: 'Delete project',
+        description: 'Schedule this project to be permanently deleted.',
+        button: 'Delete project',
+        dialogDescription:
+          'Are you sure you want to delete <strong>{{name}}</strong>? All of its environments and their data will be deleted.',
+        environments: 'Environments',
+        dataScope:
+          "This includes content, analytics, users, companies, settings and integrations. Team members' Usertour accounts are not affected.",
+        gracePeriod_one:
+          'The project is removed right away; its data is permanently erased after {{count}} day.',
+        gracePeriod_other:
+          'The project is removed right away; its data is permanently erased after {{count}} days.',
+        subscriptionEnding:
+          'Its subscription is set to cancel on {{date}}. Deleting the project ends it immediately, with no refund for the rest of the period.',
+        blocked:
+          'This project has an active {{plan}} subscription. Cancel it in billing before deleting the project.',
+        manageBilling: 'Manage billing',
+        codeLabel: 'Enter the code sent to <strong>{{email}}</strong>',
+        codePlaceholder: '6-digit code',
+        resend: 'Resend code',
+        resendIn: 'Resend code in {{seconds}}s',
+        codeSent: 'Verification code sent',
+        typeName: 'Type <strong>{{name}}</strong> to confirm',
+        acknowledge:
+          'I understand that all data in this project will be deleted and want to proceed.',
+        successToast: 'Project deleted',
+        deleteFailed: "Couldn't delete the project. Please try again.",
+        loadFailed: "Couldn't load the deletion details for this project.",
+      },
     },
     attributes: {
       title: 'Attributes',

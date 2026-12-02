@@ -99,6 +99,8 @@ export enum Capability {
   ProjectRead = 'project:read',
   ProjectActivate = 'project:activate',
   ProjectManage = 'project:manage',
+  /** Delete the whole project (soft delete, then purge after a grace period). */
+  ProjectDelete = 'project:delete',
   // billing / license
   BillingRead = 'billing:read',
   BillingManage = 'billing:manage',

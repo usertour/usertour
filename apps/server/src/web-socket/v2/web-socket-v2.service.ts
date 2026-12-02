@@ -125,8 +125,11 @@ export class WebSocketV2Service {
    */
   private async fetchEnvironmentByToken(token: string): Promise<Environment | null> {
     // `deleted: false` is part of the credential check — a deleted environment's
-    // SDK token must stop authenticating (see web-socket.guard for the full note).
-    return await this.prisma.environment.findFirst({ where: { token, deleted: false } });
+    // SDK token must stop authenticating (see web-socket.guard for the full note),
+    // and so must every token of a deleted project.
+    return await this.prisma.environment.findFirst({
+      where: { token, deleted: false, project: { deletedAt: null } },
+    });
   }
 
   /**

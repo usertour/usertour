@@ -3,15 +3,12 @@ import {
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
 } from '../../primitives/alert-dialog';
 import { getErrorMessage } from '@usertour/helpers';
-import { RiAlertFill } from '@usertour/icons';
 import { useToast } from '../../primitives/use-toast';
 import { LoadingButton } from '../loading-button';
+import { DestructiveDialogHeader } from './destructive-dialog-header';
 
 interface ChromeProps {
   /**
@@ -249,18 +246,7 @@ export const DestructiveConfirmDialog = (props: DestructiveConfirmDialogProps) =
           }
         }}
       >
-        {/* Header overrides AlertDialogHeader's default column layout to
-            row-align the warning badge with the title+description column.
-            shadcn's `cn()` uses tailwind-merge so the override wins. */}
-        <AlertDialogHeader className="flex-row gap-4 space-y-0 text-left sm:text-left">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-destructive/10">
-            <RiAlertFill className="h-5 w-5 text-destructive" />
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <AlertDialogTitle>{title}</AlertDialogTitle>
-            <AlertDialogDescription>{description}</AlertDialogDescription>
-          </div>
-        </AlertDialogHeader>
+        <DestructiveDialogHeader title={title} description={description} />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={effectiveLoading}>{cancelLabel}</AlertDialogCancel>
           <LoadingButton variant="destructive" onClick={handleConfirm} loading={effectiveLoading}>

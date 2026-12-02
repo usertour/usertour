@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import Stripe from 'stripe';
 import { InjectStripeClient, StripeWebhookHandler } from '@golevelup/nestjs-stripe';
 import { InjectQueue } from '@nestjs/bullmq';
+import { OnEvent } from '@nestjs/event-emitter';
 import { Queue } from 'bullmq';
 import { CreateSubscriptionParam, SubscriptionInterval } from '../types/subscription.type';
 import type { SubscriptionPlanType } from '../types/subscription-plan-type.type';
@@ -12,6 +13,8 @@ import { PrismaService } from 'nestjs-prisma';
 import { ParamsError } from '@/modules/common/errors/errors';
 import type { SubscriptionPlan } from '@prisma/client';
 import { parseSubscriptionPlan } from '../utils/subscription-plan.util';
+import { PROJECT_DELETED } from '@/modules/projects/constants/project-deleted.constant';
+import type { ProjectDeletedPayload } from '@/modules/projects/types/project-deleted-payload.type';
 
 @Injectable()
 export class SubscriptionService implements OnModuleInit {
@@ -309,6 +312,74 @@ export class SubscriptionService implements OnModuleInit {
     for (const subscription of canceledSubscriptions) {
       this.logger.log(`Processing canceled subscription: ${subscription.subscriptionId}`);
       await this.cancelSubscription(subscription);
+    }
+
+    // Retry for deleted projects whose subscription the delete-time listener
+    // couldn't end (Stripe down, process restarted) or that a late checkout
+    // attached afterwards. Purge waits on these.
+    const deletedWithSubscription = await this.prisma.project.findMany({
+      where: { deletedAt: { not: null }, subscriptionId: { not: null } },
+      select: { id: true },
+    });
+    for (const project of deletedWithSubscription) {
+      await this.endSubscriptionForDeletedProject(project.id);
+    }
+  }
+
+  @OnEvent(PROJECT_DELETED, { async: true })
+  async onProjectDeleted(payload: ProjectDeletedPayload) {
+    if (payload.subscriptionId) {
+      await this.endSubscriptionForDeletedProject(payload.projectId);
+    }
+  }
+
+  /**
+   * A deleted project stops billing now. Only subscriptions already scheduled
+   * to cancel get here (a renewing one blocks the delete), so this ends the
+   * remaining period early, without a refund. Never throws: the hourly sweep
+   * retries until project.subscriptionId is clear.
+   */
+  async endSubscriptionForDeletedProject(projectId: string) {
+    try {
+      const project = await this.prisma.project.findFirst({
+        where: { id: projectId, deletedAt: { not: null } },
+        select: { subscriptionId: true },
+      });
+      const subscriptionId = project?.subscriptionId;
+      if (!subscriptionId) {
+        return;
+      }
+
+      try {
+        const remote = await this.stripeClient.subscriptions.retrieve(subscriptionId);
+        if (remote.status !== 'canceled' && remote.status !== 'incomplete_expired') {
+          await this.stripeClient.subscriptions.cancel(subscriptionId, {
+            prorate: false,
+            invoice_now: false,
+          });
+        }
+      } catch (error) {
+        // Already gone at Stripe: nothing left to end there.
+        if ((error as Stripe.errors.StripeError)?.code !== 'resource_missing') {
+          throw error;
+        }
+      }
+
+      const sub = await this.prisma.subscription.findUnique({ where: { subscriptionId } });
+      if (sub && sub.status !== 'canceled') {
+        await this.cancelSubscription(sub);
+      } else {
+        await this.prisma.project.updateMany({
+          where: { id: projectId, subscriptionId },
+          data: { subscriptionId: null },
+        });
+      }
+      this.logger.log(`Ended subscription ${subscriptionId} of deleted project ${projectId}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to end the subscription of deleted project ${projectId}`,
+        error as Error,
+      );
     }
   }
 

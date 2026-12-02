@@ -34,8 +34,10 @@ export class ProjectsService {
     if (!userId || !projectId) {
       return null;
     }
+    // A deleted project is gone for every member at once: no membership
+    // resolves, so every project-scoped permission check fails closed.
     return await this.prisma.userOnProject.findFirst({
-      where: { userId, projectId },
+      where: { userId, projectId, project: { deletedAt: null } },
     });
   }
 

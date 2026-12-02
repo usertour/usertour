@@ -455,7 +455,7 @@ export class TwoFactorService {
     }
 
     const memberships = await this.prisma.userOnProject.findMany({
-      where: { userId },
+      where: { userId, project: { deletedAt: null } },
       select: { projectId: true, project: { select: { license: true } } },
     });
     for (const membership of memberships) {
