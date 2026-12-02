@@ -57,6 +57,17 @@ describe('ProjectDeletionService', () => {
   let events: { emit: jest.Mock };
   let service: ProjectDeletionService;
 
+  const createService = (graceDays: number) =>
+    new ProjectDeletionService(
+      prisma,
+      redis as any,
+      email as any,
+      events as any,
+      {
+        get: (key: string) => (key === 'projects.deletionGraceDays' ? graceDays : undefined),
+      } as any,
+    );
+
   const mailedCode = (): string => email.send.mock.calls.at(-1)[0].text;
 
   beforeEach(() => {
@@ -87,7 +98,7 @@ describe('ProjectDeletionService', () => {
     redis = createFakeRedis();
     email = { isConfigured: true, send: jest.fn().mockResolvedValue(undefined) };
     events = { emit: jest.fn() };
-    service = new ProjectDeletionService(prisma, redis as any, email as any, events as any);
+    service = createService(7);
   });
 
   describe('getPreflight', () => {
@@ -269,5 +280,16 @@ describe('ProjectDeletionService', () => {
       service.deleteProject(PROJECT.id, OWNER, { confirmText: PROJECT.name }),
     ).rejects.toBeInstanceOf(ProjectNotFoundError);
     expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('reports and stamps the configured grace period', async () => {
+    email.isConfigured = false;
+    service = createService(30);
+
+    await expect(service.getPreflight(PROJECT.id)).resolves.toMatchObject({ gracePeriodDays: 30 });
+    await service.deleteProject(PROJECT.id, OWNER, { confirmText: PROJECT.name });
+
+    const { data } = prisma.project.updateMany.mock.calls[0][0];
+    expect(data.purgeAfter.getTime() - data.deletedAt.getTime()).toBe(30 * 24 * 60 * 60 * 1000);
   });
 });

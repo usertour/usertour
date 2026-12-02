@@ -1,5 +1,6 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { renderProjectDeletionCodeEmail } from '@usertour/emails';
 import { PrismaService } from 'nestjs-prisma';
@@ -16,10 +17,7 @@ import {
 import { EmailService } from '@/modules/common/services/email.service';
 import { RedisService } from '@/modules/common/services/redis.service';
 
-import {
-  BILLING_SUBSCRIPTION_STATUSES,
-  PROJECT_DELETION_GRACE_DAYS,
-} from '../constants/project-deletion.constant';
+import { BILLING_SUBSCRIPTION_STATUSES } from '../constants/project-deletion.constant';
 import { PROJECT_DELETED } from '../constants/project-deleted.constant';
 import type { ProjectDeletedPayload } from '../types/project-deleted-payload.type';
 import {
@@ -49,13 +47,17 @@ type DeleteProjectInput = {
 @Injectable()
 export class ProjectDeletionService {
   private readonly logger = new Logger(ProjectDeletionService.name);
+  private readonly graceDays: number;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly emailService: EmailService,
     private readonly eventEmitter: EventEmitter2,
-  ) {}
+    configService: ConfigService,
+  ) {
+    this.graceDays = configService.get<number>('projects.deletionGraceDays');
+  }
 
   async getPreflight(projectId: string): Promise<ProjectDeletionPreflight> {
     const project = await this.findLiveProject(projectId);
@@ -72,7 +74,7 @@ export class ProjectDeletionService {
       blockers,
       verification: this.verificationMode(),
       subscriptionCancelAt: cancelAt,
-      gracePeriodDays: PROJECT_DELETION_GRACE_DAYS,
+      gracePeriodDays: this.graceDays,
     };
   }
 
@@ -136,7 +138,7 @@ export class ProjectDeletionService {
         data: {
           deletedAt: now,
           deletedByUserId: requester.id,
-          purgeAfter: new Date(now.getTime() + PROJECT_DELETION_GRACE_DAYS * DAY_MS),
+          purgeAfter: new Date(now.getTime() + this.graceDays * DAY_MS),
           // Frees the instance-license seat for another project right away.
           usesInstanceLicense: false,
         },
