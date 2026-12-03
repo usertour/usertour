@@ -21,7 +21,7 @@ export class OpenAPIKeyGuard implements CanActivate {
 
     const accessToken = await this.prisma.accessToken.findUnique({
       where: { accessToken: cleanApiKey },
-      include: { environment: true },
+      include: { environment: { include: { project: { select: { deletedAt: true } } } } },
     });
 
     if (!accessToken) {
@@ -32,8 +32,14 @@ export class OpenAPIKeyGuard implements CanActivate {
       throw new InvalidApiKeyError();
     }
 
+    // A deleted project's keys stop working at once, not at the purge.
+    const { project, ...environment } = accessToken.environment;
+    if (project.deletedAt) {
+      throw new InvalidApiKeyError();
+    }
+
     // Attach the environment to the request for later use
-    request.environment = accessToken.environment;
+    request.environment = environment;
     // Attach the access token so the audit interceptor can record it as the actor
     // (v1 keys are environment-scoped — no user owner).
     request.accessToken = accessToken;

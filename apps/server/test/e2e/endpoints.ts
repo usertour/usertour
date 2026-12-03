@@ -120,6 +120,31 @@ export const ENDPOINTS: Endpoint[] = [
     doc: 'mutation($l:String!,$p:String!){updateProjectLicense(license:$l,projectId:$p){__typename}}',
     vars: (s) => ({ l: 'e2e', p: s.projectId }),
   },
+  {
+    key: 'projects.projectDeletionPreflight',
+    tier: 'O',
+    op: 'query',
+    doc: 'query($p:String!){projectDeletionPreflight(projectId:$p){__typename}}',
+    vars: (s) => ({ p: s.projectId }),
+  },
+  {
+    key: 'projects.requestProjectDeletionCode',
+    tier: 'O',
+    op: 'mutation',
+    doc: 'mutation($p:String!){requestProjectDeletionCode(projectId:$p){__typename}}',
+    vars: (s) => ({ p: s.projectId }),
+  },
+  {
+    // Smoke runs fire mutations as OWNER for real. A non-numeric code can never
+    // match a mailed 6-digit one and the name never matches, so the delete is
+    // always rejected after the guard: the role contract is checked, nothing
+    // gets deleted.
+    key: 'projects.deleteProject',
+    tier: 'O',
+    op: 'mutation',
+    doc: 'mutation($p:String!,$c:String,$t:String){deleteProject(projectId:$p,verificationCode:$c,confirmText:$t){__typename}}',
+    vars: (s) => ({ p: s.projectId, c: 'e2e-invalid', t: 'e2e: not the project name' }),
+  },
 
   // --- content (scope: content) ---
   {

@@ -496,6 +496,45 @@ const translations = {
         uploadedToast: 'Logo updated',
         removedToast: 'Logo removed',
       },
+      delete: {
+        sectionTitle: 'Danger zone',
+        title: 'Delete project',
+        description: 'Schedule this project to be permanently deleted.',
+        button: 'Delete project',
+        dialogDescription:
+          'Are you sure you want to delete <strong>{{name}}</strong>? All of its environments and their data will be deleted.',
+        dataScope_zero:
+          "This includes all of its content, analytics, users, companies, settings and integrations. Team members' Usertour accounts are not affected.",
+        dataScope_one:
+          "This includes the {{environments, list}} environment, with its content, analytics, users, companies, settings and integrations. Team members' Usertour accounts are not affected.",
+        dataScope_other:
+          "This includes the {{environments, list}} environments, with their content, analytics, users, companies, settings and integrations. Team members' Usertour accounts are not affected.",
+        gracePeriod_one:
+          'The project is removed right away; its data is permanently erased after {{count}} day.',
+        gracePeriod_other:
+          'The project is removed right away; its data is permanently erased after {{count}} days.',
+        subscriptionEnding:
+          'Its subscription is set to cancel on {{date}}. Deleting the project ends it immediately, with no refund for the rest of the period.',
+        blockedTitle: "Can't delete project",
+        blockedDescription:
+          '<strong>{{name}}</strong> has an active {{plan}} subscription. Cancel it in billing, then delete the project.',
+        manageBilling: 'Manage billing',
+        close: 'Close',
+        codeLabel: 'Enter the code sent to <code>{{email}}</code>',
+        codePlaceholder: '6-digit code',
+        resend: 'Resend code',
+        resendIn: 'Resend code in {{seconds}}s',
+        codeSent: 'Verification code sent',
+        codeSentDescription: 'We sent a 6-digit code to {{email}}.',
+        codeAlreadySent: 'Verification code already sent',
+        codeAlreadySentDescription: 'Use the code sent to {{email}} a moment ago.',
+        typeName: 'Type <strong>{{name}}</strong> to confirm',
+        acknowledge:
+          'I understand that all data in this project will be deleted and want to proceed.',
+        successToast: 'Project deleted',
+        deleteFailed: "Couldn't delete the project. Please try again.",
+        loadFailed: "Couldn't load the deletion details for this project.",
+      },
     },
     attributes: {
       title: 'Attributes',

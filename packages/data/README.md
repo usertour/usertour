@@ -70,7 +70,7 @@ A module with a document of its name under `src/documents` owns that document; a
 | `hooks/localizations.ts` | Localizations and version translations |
 | `hooks/oauth-connections.ts` | Connected OAuth apps |
 | `hooks/outbound-message.ts` | Outbound messages |
-| `hooks/project.ts` | The project's settings, config and license |
+| `hooks/project.ts` | The project's settings, config and license; project deletion (preflight, emailed code, delete) |
 | `hooks/references.ts` | Definition references (what a deletion would break) |
 | `hooks/segments.ts` | Segments and segment membership |
 | `hooks/sessions.ts` | Sessions: list, detail, export rows, end and delete |

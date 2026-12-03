@@ -189,8 +189,11 @@ run_endpoint 'subscription.getSubscriptionByProjectId' \
 run_endpoint 'subscription.getSubscriptionUsage' \
   "{\"query\":\"query(\$p:String!){getSubscriptionUsage(projectId:\$p)}\",\"variables\":{\"p\":\"${SMOKE_PROJECT_ID}\"}}"
 
-section "O-tier QUERIES — in-project (0 endpoints, safe)"
-section "Cross-project mutual QUERIES (37 endpoints × 2 directions, safe)"
+section "O-tier QUERIES — in-project (1 endpoints, safe)"
+run_endpoint 'projects.projectDeletionPreflight' \
+  "{\"query\":\"query(\$p:String!){projectDeletionPreflight(projectId:\$p){__typename}}\",\"variables\":{\"p\":\"${SMOKE_PROJECT_ID}\"}}"
+
+section "Cross-project mutual QUERIES (38 endpoints × 2 directions, safe)"
 mutual 'projects.getProjectConfig' \
   "{\"query\":\"query(\$p:String!){getProjectConfig(projectId:\$p){__typename}}\",\"variables\":{\"p\":\"${SMOKE_B_PROJECT_ID}\"}}" \
   "{\"query\":\"query(\$p:String!){getProjectConfig(projectId:\$p){__typename}}\",\"variables\":{\"p\":\"${SMOKE_PROJECT_ID}\"}}"
@@ -338,6 +341,10 @@ mutual 'sso.listProjectSsoProviders' \
 mutual 'sso.getProjectSsoSettings' \
   "{\"query\":\"query(\$p:String!){getProjectSsoSettings(projectId:\$p){__typename}}\",\"variables\":{\"p\":\"${SMOKE_B_PROJECT_ID}\"}}" \
   "{\"query\":\"query(\$p:String!){getProjectSsoSettings(projectId:\$p){__typename}}\",\"variables\":{\"p\":\"${SMOKE_PROJECT_ID}\"}}"
+
+mutual 'projects.projectDeletionPreflight' \
+  "{\"query\":\"query(\$p:String!){projectDeletionPreflight(projectId:\$p){__typename}}\",\"variables\":{\"p\":\"${SMOKE_B_PROJECT_ID}\"}}" \
+  "{\"query\":\"query(\$p:String!){projectDeletionPreflight(projectId:\$p){__typename}}\",\"variables\":{\"p\":\"${SMOKE_PROJECT_ID}\"}}"
 
 if [ "$QUERIES_ONLY" -eq 1 ]; then echo; echo "(--queries-only set; skipping mutations)"; exit 0; fi
 
@@ -595,9 +602,15 @@ run_endpoint_per_role 'webhooks.deleteWebhook' \
   "{\"query\":\"mutation(\$d:WebhookIdInput!){deleteWebhook(data:\$d){__typename}}\",\"variables\":{\"d\":{\"id\":\"${SMOKE_WEBHOOK_FOR_OWNER_DELETE_ID}\"}}}" \
   "{\"query\":\"mutation(\$d:WebhookIdInput!){deleteWebhook(data:\$d){__typename}}\",\"variables\":{\"d\":{\"id\":\"${SMOKE_WEBHOOK_FOR_OWNER_DELETE_ID}\"}}}"
 
-section "O-tier MUTATIONS — in-project (4 endpoints, DESTRUCTIVE)"
+section "O-tier MUTATIONS — in-project (6 endpoints, DESTRUCTIVE)"
 run_endpoint 'projects.updateProjectLicense' \
   "{\"query\":\"mutation(\$l:String!,\$p:String!){updateProjectLicense(license:\$l,projectId:\$p){__typename}}\",\"variables\":{\"l\":\"e2e\",\"p\":\"${SMOKE_PROJECT_ID}\"}}"
+
+run_endpoint 'projects.requestProjectDeletionCode' \
+  "{\"query\":\"mutation(\$p:String!){requestProjectDeletionCode(projectId:\$p){__typename}}\",\"variables\":{\"p\":\"${SMOKE_PROJECT_ID}\"}}"
+
+run_endpoint 'projects.deleteProject' \
+  "{\"query\":\"mutation(\$p:String!,\$c:String,\$t:String){deleteProject(projectId:\$p,verificationCode:\$c,confirmText:\$t){__typename}}\",\"variables\":{\"p\":\"${SMOKE_PROJECT_ID}\",\"c\":\"e2e-invalid\",\"t\":\"e2e: not the project name\"}}"
 
 run_endpoint 'team.transferProjectOwnership' \
   "{\"query\":\"mutation(\$d:TransferProjectOwnershipInput!){transferProjectOwnership(data:\$d)}\",\"variables\":{\"d\":{\"projectId\":\"${SMOKE_PROJECT_ID}\",\"userId\":\"${SMOKE_REMOVABLE_USER_FOR_CHANGE_ROLE_ID}\"}}}"
@@ -608,7 +621,7 @@ run_endpoint 'subscription.createCheckoutSession' \
 run_endpoint 'subscription.createPortalSession' \
   "{\"query\":\"mutation(\$p:String!){createPortalSession(projectId:\$p)}\",\"variables\":{\"p\":\"${SMOKE_PROJECT_ID}\"}}"
 
-section "Cross-project mutual MUTATIONS (76 endpoints × 2 directions)"
+section "Cross-project mutual MUTATIONS (78 endpoints × 2 directions)"
 # If guard works, all of these return E0013 with zero side effects.
 # If guard is broken (IDOR), A→B mutations EXECUTE on B — verify guard before running.
 mutual 'team.activeUserProject' \
@@ -902,6 +915,14 @@ mutual 'sso.deleteSsoProvider' \
 mutual 'projects.updateProjectLicense' \
   "{\"query\":\"mutation(\$l:String!,\$p:String!){updateProjectLicense(license:\$l,projectId:\$p){__typename}}\",\"variables\":{\"l\":\"e2e\",\"p\":\"${SMOKE_B_PROJECT_ID}\"}}" \
   "{\"query\":\"mutation(\$l:String!,\$p:String!){updateProjectLicense(license:\$l,projectId:\$p){__typename}}\",\"variables\":{\"l\":\"e2e\",\"p\":\"${SMOKE_PROJECT_ID}\"}}"
+
+mutual 'projects.requestProjectDeletionCode' \
+  "{\"query\":\"mutation(\$p:String!){requestProjectDeletionCode(projectId:\$p){__typename}}\",\"variables\":{\"p\":\"${SMOKE_B_PROJECT_ID}\"}}" \
+  "{\"query\":\"mutation(\$p:String!){requestProjectDeletionCode(projectId:\$p){__typename}}\",\"variables\":{\"p\":\"${SMOKE_PROJECT_ID}\"}}"
+
+mutual 'projects.deleteProject' \
+  "{\"query\":\"mutation(\$p:String!,\$c:String,\$t:String){deleteProject(projectId:\$p,verificationCode:\$c,confirmText:\$t){__typename}}\",\"variables\":{\"p\":\"${SMOKE_B_PROJECT_ID}\",\"c\":\"e2e-invalid\",\"t\":\"e2e: not the project name\"}}" \
+  "{\"query\":\"mutation(\$p:String!,\$c:String,\$t:String){deleteProject(projectId:\$p,verificationCode:\$c,confirmText:\$t){__typename}}\",\"variables\":{\"p\":\"${SMOKE_PROJECT_ID}\",\"c\":\"e2e-invalid\",\"t\":\"e2e: not the project name\"}}"
 
 mutual 'team.transferProjectOwnership' \
   "{\"query\":\"mutation(\$d:TransferProjectOwnershipInput!){transferProjectOwnership(data:\$d)}\",\"variables\":{\"d\":{\"projectId\":\"${SMOKE_B_PROJECT_ID}\",\"userId\":\"${SMOKE_B_REMOVABLE_USER_FOR_CHANGE_ROLE_ID}\"}}}" \

@@ -133,7 +133,7 @@ export class OAuthController {
     const userId = (req as Request & { user: { id: string } }).user.id;
 
     const memberships = await this.prisma.userOnProject.findMany({
-      where: { userId },
+      where: { userId, project: { deletedAt: null } },
       include: { project: { select: { id: true, name: true } } },
     });
     const visible = memberships.filter((m) => m.project);
@@ -201,7 +201,7 @@ export class OAuthController {
         );
       }
       const membership = await this.prisma.userOnProject.findFirst({
-        where: { userId, projectId },
+        where: { userId, projectId, project: { deletedAt: null } },
       });
       if (!membership) {
         throw new OAuth2Server.InvalidRequestError('Not a member of the selected project');

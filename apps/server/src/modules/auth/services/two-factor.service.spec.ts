@@ -354,7 +354,7 @@ describe('TwoFactorService', () => {
 
         await expect(service.isTwoFactorAvailableForUser('user-1')).resolves.toBe(false);
         expect(prisma.userOnProject.findMany).toHaveBeenCalledWith({
-          where: { userId: 'user-1' },
+          where: { userId: 'user-1', project: { deletedAt: null } },
           select: expect.any(Object),
         });
       });

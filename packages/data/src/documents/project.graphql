@@ -45,3 +45,37 @@ mutation UpdateProjectLicense($projectId: String!, $license: String!) {
     name
   }
 }
+
+query ProjectDeletionPreflight($projectId: String!) {
+  projectDeletionPreflight(projectId: $projectId) {
+    projectName
+    environments {
+      id
+      name
+    }
+    blockers {
+      type
+      planType
+      interval
+    }
+    verification
+    subscriptionCancelAt
+    gracePeriodDays
+  }
+}
+
+mutation RequestProjectDeletionCode($projectId: String!) {
+  requestProjectDeletionCode(projectId: $projectId) {
+    success
+  }
+}
+
+mutation DeleteProject($projectId: String!, $verificationCode: String, $confirmText: String) {
+  deleteProject(
+    projectId: $projectId
+    verificationCode: $verificationCode
+    confirmText: $confirmText
+  ) {
+    success
+  }
+}

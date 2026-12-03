@@ -1228,6 +1228,7 @@ export type Mutation = {
   deleteIntegration: Integration;
   deleteIntegrationObjectMapping: Scalars['Boolean']['output'];
   deleteLocalization: Localization;
+  deleteProject: Common;
   deleteSegment: Common;
   deleteSession: Scalars['Boolean']['output'];
   deleteSsoProvider: Scalars['Boolean']['output'];
@@ -1243,6 +1244,7 @@ export type Mutation = {
   publishedContentVersion: Content;
   regenerateRecoveryCodes: TwoFactorEnableResult;
   removeTeamMember: Scalars['Boolean']['output'];
+  requestProjectDeletionCode: Common;
   resendMagicLink: Register;
   resendWebhookMessage: WebhookMessage;
   resetUserPassword: Common;
@@ -1550,6 +1552,13 @@ export type MutationDeleteLocalizationArgs = {
 };
 
 
+export type MutationDeleteProjectArgs = {
+  confirmText?: InputMaybe<Scalars['String']['input']>;
+  projectId: Scalars['String']['input'];
+  verificationCode?: InputMaybe<Scalars['String']['input']>;
+};
+
+
 export type MutationDeleteSegmentArgs = {
   data: DeleteSegment;
 };
@@ -1617,6 +1626,11 @@ export type MutationRegenerateRecoveryCodesArgs = {
 
 export type MutationRemoveTeamMemberArgs = {
   data: RemoveTeamMemberInput;
+};
+
+
+export type MutationRequestProjectDeletionCodeArgs = {
+  projectId: Scalars['String']['input'];
 };
 
 
@@ -1953,6 +1967,36 @@ export type ProjectConfigModel = {
   webhooks: Scalars['Boolean']['output'];
 };
 
+export type ProjectDeletionBlocker = {
+  __typename?: 'ProjectDeletionBlocker';
+  interval?: Maybe<Scalars['String']['output']>;
+  planType?: Maybe<Scalars['String']['output']>;
+  type: ProjectDeletionBlockerType;
+};
+
+export type ProjectDeletionBlockerType =
+  | 'ACTIVE_SUBSCRIPTION';
+
+export type ProjectDeletionEnvironment = {
+  __typename?: 'ProjectDeletionEnvironment';
+  id: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type ProjectDeletionPreflight = {
+  __typename?: 'ProjectDeletionPreflight';
+  blockers: Array<ProjectDeletionBlocker>;
+  environments: Array<ProjectDeletionEnvironment>;
+  gracePeriodDays: Scalars['Int']['output'];
+  projectName: Scalars['String']['output'];
+  subscriptionCancelAt?: Maybe<Scalars['DateTime']['output']>;
+  verification: ProjectDeletionVerification;
+};
+
+export type ProjectDeletionVerification =
+  | 'EMAIL_CODE'
+  | 'TYPE_NAME';
+
 export type ProjectSsoSettingsModel = {
   __typename?: 'ProjectSsoSettingsModel';
   allowedDomains: Array<Scalars['String']['output']>;
@@ -2027,6 +2071,7 @@ export type Query = {
   listWebhooks: Array<Webhook>;
   me: User;
   oauthConnections: Array<OAuthConnection>;
+  projectDeletionPreflight: ProjectDeletionPreflight;
   projectHasEnvironmentAccessTokens: Scalars['Boolean']['output'];
   queryBizCompany: BizConnection;
   queryBizCompanyEvents: BizEventConnection;
@@ -2290,6 +2335,11 @@ export type QueryListVersionLocalizationsArgs = {
 
 export type QueryListWebhooksArgs = {
   environmentId: Scalars['String']['input'];
+};
+
+
+export type QueryProjectDeletionPreflightArgs = {
+  projectId: Scalars['String']['input'];
 };
 
 

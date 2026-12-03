@@ -103,6 +103,10 @@ export interface Config {
       survey: number;
     };
   };
+  projects: {
+    /** Days a deleted project's data is kept before it is purged (1–365). */
+    deletionGraceDays: number;
+  };
   ai: {
     provider: string;
     apiKey: string;

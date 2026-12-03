@@ -295,7 +295,7 @@ export class ApiTokenService {
     }
     // One membership query for all target projects (not a findFirst per project).
     const memberships = await this.prisma.userOnProject.findMany({
-      where: { userId, projectId: { in: projectIds } },
+      where: { userId, projectId: { in: projectIds }, project: { deletedAt: null } },
       select: { projectId: true },
     });
     const allowed = new Set(memberships.map((m) => m.projectId));

@@ -1,4 +1,29 @@
+import { Logger } from '@nestjs/common';
+
 import type { Config } from '../types/config.type';
+
+const DEFAULT_PROJECT_DELETION_GRACE_DAYS = 7;
+const MAX_PROJECT_DELETION_GRACE_DAYS = 365;
+
+/**
+ * PROJECT_DELETION_GRACE_DAYS as whole days in 1–365. Anything else falls
+ * back to the default with a warning rather than failing the boot: at least
+ * one day always stays to undo a mistaken delete.
+ */
+export const parseProjectDeletionGraceDays = (raw: string | undefined): number => {
+  if (raw === undefined || raw.trim() === '') {
+    return DEFAULT_PROJECT_DELETION_GRACE_DAYS;
+  }
+  const days = Number(raw);
+  if (Number.isInteger(days) && days >= 1 && days <= MAX_PROJECT_DELETION_GRACE_DAYS) {
+    return days;
+  }
+  Logger.warn(
+    `PROJECT_DELETION_GRACE_DAYS="${raw}" is not a whole number of days from 1 to ${MAX_PROJECT_DELETION_GRACE_DAYS}; using ${DEFAULT_PROJECT_DELETION_GRACE_DAYS}.`,
+    'Config',
+  );
+  return DEFAULT_PROJECT_DELETION_GRACE_DAYS;
+};
 
 const config: Config = {
   nest: {
@@ -130,6 +155,11 @@ const config: Config = {
         ? Number.parseInt(process.env.SURVEY_CONTENT_LIMIT)
         : -1,
     },
+  },
+  projects: {
+    // Read when a project is deleted and stamped into its purgeAfter, so a
+    // change only applies to deletions made after it.
+    deletionGraceDays: parseProjectDeletionGraceDays(process.env.PROJECT_DELETION_GRACE_DAYS),
   },
   ai: {
     // 'anthropic' (default), 'openai-compatible' (any OpenAI-shaped gateway)

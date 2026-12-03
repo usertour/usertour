@@ -59,7 +59,7 @@ export class UsersResolver {
   async projects(@Parent() author: UserDTO) {
     return this.prisma.user
       .findUnique({ where: { id: author.id } })
-      .projects({ include: { project: true } });
+      .projects({ where: { project: { deletedAt: null } }, include: { project: true } });
   }
 
   @ResolveField('isOAuthUser')

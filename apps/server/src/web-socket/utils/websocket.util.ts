@@ -58,6 +58,14 @@ export const buildExternalUserRoomId = (environmentId: string, externalUserId: s
   return `user:${environmentId}:${externalUserId}`;
 };
 
+/**
+ * Every connection of an environment, so the server can drop them all at once
+ * (e.g. when the environment's project is deleted).
+ */
+export const buildEnvironmentRoomId = (environmentId: string): string => {
+  return `environment:${environmentId}`;
+};
+
 // ============================================================================
 // Session Extraction Functions
 // ============================================================================

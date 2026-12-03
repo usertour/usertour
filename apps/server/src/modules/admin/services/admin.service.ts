@@ -81,6 +81,7 @@ export class AdminService implements OnModuleInit {
   private async hasAnyValidProjectScopeLicense() {
     const projects = await this.prisma.project.findMany({
       where: {
+        deletedAt: null,
         license: {
           not: null,
         },
@@ -439,7 +440,7 @@ export class AdminService implements OnModuleInit {
   // ============================================================================
 
   async getAdminProjects(query?: string, page = 1, pageSize = 20, usesInstanceLicense?: string) {
-    const where: any = {};
+    const where: any = { deletedAt: null };
     if (query) {
       where.name = { contains: query, mode: 'insensitive' };
     }
@@ -499,8 +500,8 @@ export class AdminService implements OnModuleInit {
     const projects = await this.prisma.project.findMany({
       where:
         instancePayload.projectLimit === null || instancePayload.projectLimit === undefined
-          ? {}
-          : { usesInstanceLicense: true },
+          ? { deletedAt: null }
+          : { deletedAt: null, usesInstanceLicense: true },
       select: { id: true, license: true },
     });
 
@@ -572,8 +573,8 @@ export class AdminService implements OnModuleInit {
   }
 
   async updateProjectUsesInstanceLicense(projectId: string, enabled: boolean) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
       select: { id: true, usesInstanceLicense: true, license: true },
     });
     if (!project) {
@@ -734,7 +735,7 @@ export class AdminService implements OnModuleInit {
   // ============================================================================
 
   async getProjectCount(): Promise<number> {
-    return this.prisma.project.count();
+    return this.prisma.project.count({ where: { deletedAt: null } });
   }
 
   // ============================================================================
@@ -742,8 +743,8 @@ export class AdminService implements OnModuleInit {
   // ============================================================================
 
   async getProjectMembers(projectId: string) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
     });
     if (!project) {
       throw new ProjectNotFoundError();
@@ -766,8 +767,8 @@ export class AdminService implements OnModuleInit {
   }
 
   async addProjectMember(projectId: string, userId: string, role: string) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
     });
     if (!project) {
       throw new ProjectNotFoundError();
@@ -853,7 +854,9 @@ export class AdminService implements OnModuleInit {
       await tx.userOnProject.delete({ where: { id: userOnProject.id } });
       // If the member was active in this project, activate another project
       if (userOnProject.actived) {
-        const other = await tx.userOnProject.findFirst({ where: { userId } });
+        const other = await tx.userOnProject.findFirst({
+          where: { userId, project: { deletedAt: null } },
+        });
         if (other) {
           await tx.userOnProject.update({
             where: { id: other.id },

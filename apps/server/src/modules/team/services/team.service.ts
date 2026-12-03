@@ -218,7 +218,7 @@ export class TeamService {
       });
       if (userOnProject.actived) {
         const otherUserOnProject = await tx.userOnProject.findFirst({
-          where: { userId },
+          where: { userId, project: { deletedAt: null } },
         });
         if (otherUserOnProject) {
           await tx.userOnProject.update({

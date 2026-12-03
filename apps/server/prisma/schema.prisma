@@ -175,6 +175,11 @@ model Project {
   subscriptionId      String?
   /// License
   license             String?
+  /// Set when the OWNER deletes the project. A deleted project is invisible to
+  /// every entry point immediately; its data is purged once purgeAfter passes.
+  deletedAt           DateTime?                    @db.Timestamptz(6)
+  deletedByUserId     String?
+  purgeAfter          DateTime?                    @db.Timestamptz(6)
   users               UserOnProject[]
   apiTokens           ApiTokenOnProject[]
   environments        Environment[]
@@ -187,6 +192,8 @@ model Project {
   segments            Segment[]
   ssoProviders        ProjectSSOIdentityProvider[]
   ssoSettings         ProjectSsoSettings?
+
+  @@index([deletedAt, purgeAfter])
 }
 
 /// Project-level SSO settings: enforcement (requireSso) and JIT provisioning
