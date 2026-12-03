@@ -41,27 +41,28 @@ describe('ProjectPurgeService', () => {
     events = { emitAsync: jest.fn().mockResolvedValue([]) };
   });
 
-  it('purges due projects but never one that may still bill', async () => {
+  it('never selects a project that may still bill, so it takes no slot of the run', async () => {
     const { prisma, calls } = createPrisma({
-      'project.findMany': () => [
-        { id: 'p-billing', subscriptionId: 'sub_1' },
-        { id: 'p-free', subscriptionId: null },
-      ],
+      'project.findMany': () => [{ id: 'p-free' }],
     });
     const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const now = new Date();
 
-    await expect(service.purgeExpired(new Date())).resolves.toBe(1);
+    await expect(service.purgeExpired(now)).resolves.toBe(1);
 
+    const query = calls.find((call) => call.op === 'project.findMany');
+    expect(query?.args.where).toEqual({
+      deletedAt: { not: null },
+      purgeAfter: { lte: now },
+      subscriptionId: null,
+    });
     const deleted = calls.filter((call) => call.op === 'project.deleteMany');
     expect(deleted.map((call) => call.args.where.id)).toEqual(['p-free']);
   });
 
-  it('moves on to the next project when one fails', async () => {
+  it('moves on when one fails and retries it behind the projects already due', async () => {
     const { prisma, calls } = createPrisma({
-      'project.findMany': () => [
-        { id: 'p-broken', subscriptionId: null },
-        { id: 'p-ok', subscriptionId: null },
-      ],
+      'project.findMany': () => [{ id: 'p-broken' }, { id: 'p-ok' }],
       'environment.findMany': (args) => {
         if (args.where.projectId === 'p-broken') {
           throw new Error('db hiccup');
@@ -70,9 +71,17 @@ describe('ProjectPurgeService', () => {
       },
     });
     const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const now = new Date('2026-12-01T00:15:00Z');
 
-    await expect(service.purgeExpired(new Date())).resolves.toBe(1);
+    await expect(service.purgeExpired(now)).resolves.toBe(1);
     expect(calls.filter((call) => call.op === 'project.deleteMany')).toHaveLength(1);
+    const rescheduled = calls.filter((call) => call.op === 'project.updateMany');
+    expect(rescheduled.map((call) => call.args)).toEqual([
+      {
+        where: { id: 'p-broken', deletedAt: { not: null } },
+        data: { purgeAfter: new Date('2026-12-01T01:15:00Z') },
+      },
+    ]);
   });
 
   it('tears environments down first, keeps the delete audit entry and drops the project last', async () => {

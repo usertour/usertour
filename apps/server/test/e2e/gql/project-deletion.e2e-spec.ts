@@ -6,7 +6,13 @@ import { EmailService } from '@/modules/common/services/email.service';
 import { ProjectPurgeService } from '@/modules/projects/services/project-purge.service';
 
 import { gqlData, gqlErrorCode, graphql, isPermissionDenied } from '../auth';
-import { buildBizUser, buildEnvironment, buildEvent, buildProject } from '../factories';
+import {
+  buildAccessToken,
+  buildBizUser,
+  buildEnvironment,
+  buildEvent,
+  buildProject,
+} from '../factories';
 import {
   WebSocketTestApp,
   connectExpectingError,
@@ -29,6 +35,7 @@ describe('GraphQL project deletion (e2e)', () => {
   let ownerId: string;
   let token: string;
   let apiKey: string;
+  let v1Key: string;
   let bizUserId: string;
   const mailed: string[] = [];
   const createdProjectIds: string[] = [];
@@ -74,6 +81,7 @@ describe('GraphQL project deletion (e2e)', () => {
       },
     });
     apiKey = gqlData(minted).createApiToken.token;
+    v1Key = (await buildAccessToken(prisma, { environmentId: environment.id })).accessToken;
   }, 60000);
 
   afterAll(async () => {
@@ -110,7 +118,12 @@ describe('GraphQL project deletion (e2e)', () => {
       request(harness.app.getHttpServer())
         .get(companiesPath())
         .set('Authorization', `Bearer ${apiKey}`);
+    const v1 = () =>
+      request(harness.app.getHttpServer())
+        .get('/v1/companies')
+        .set('Authorization', `Bearer ak_${v1Key}`);
     expect((await api()).status).toBe(200);
+    expect((await v1()).status).toBe(200);
     const sdk = await connectWebSocketClient(harness.baseUrl, {
       token: environment.token,
       externalUserId: 'deletion-e2e-user',
@@ -175,6 +188,10 @@ describe('GraphQL project deletion (e2e)', () => {
 
     const refusedApi = await api();
     expect(refusedApi.status).toBe(403);
+
+    const refusedV1 = await v1();
+    expect(refusedV1.status).toBe(403);
+    expect(refusedV1.body.error.code).toBe('E1000');
   });
 
   it('lets an owner who deleted their only project create a new one', async () => {

@@ -12,6 +12,8 @@ import { QUEUE_PROJECT_PURGE } from '../constants/project-purge-queue.constant';
 const BATCH_SIZE = 5000;
 /** Bounds one run; the hourly job picks up whatever is left. */
 const MAX_PROJECTS_PER_RUN = 10;
+/** A failed purge waits this long, about one run, before it is tried again. */
+const PURGE_RETRY_DELAY_MS = 60 * 60 * 1000;
 
 type IdRow = { id: string };
 
@@ -56,26 +58,36 @@ export class ProjectPurgeService implements OnModuleInit {
   }
 
   async purgeExpired(now: Date = new Date()): Promise<number> {
+    // A project still attached to a subscription may still bill: the
+    // subscription sweep ends that first, and only then is it due here.
+    // Filtering it in the query keeps it from taking a slot of the run.
     const due = await this.prisma.project.findMany({
-      where: { deletedAt: { not: null }, purgeAfter: { lte: now } },
-      select: { id: true, subscriptionId: true },
+      where: { deletedAt: { not: null }, purgeAfter: { lte: now }, subscriptionId: null },
+      select: { id: true },
       orderBy: { purgeAfter: 'asc' },
       take: MAX_PROJECTS_PER_RUN,
     });
 
     let purged = 0;
     for (const project of due) {
-      if (project.subscriptionId) {
-        // The Stripe subscription hasn't been ended yet (the subscription
-        // sweep retries that). Never drop a project that may still bill.
-        this.logger.warn(`Skipping purge of ${project.id}: subscription still attached`);
-        continue;
-      }
       try {
         await this.purgeProject(project.id);
         purged++;
       } catch (error) {
         this.logger.error(`Failed to purge project ${project.id}`, error as Error);
+        // Retry it behind the projects already due, so one that keeps failing
+        // can't hold the head of the queue.
+        await this.prisma.project
+          .updateMany({
+            where: { id: project.id, deletedAt: { not: null } },
+            data: { purgeAfter: new Date(now.getTime() + PURGE_RETRY_DELAY_MS) },
+          })
+          .catch((retryError) =>
+            this.logger.error(
+              `Failed to reschedule the purge of project ${project.id}`,
+              retryError as Error,
+            ),
+          );
       }
     }
     return purged;

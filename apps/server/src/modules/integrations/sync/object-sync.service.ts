@@ -261,7 +261,7 @@ export class ObjectSyncService {
   async processPage(data: SyncPageJobData): Promise<void> {
     const mapping = await this.loadMapping(data.mappingId);
     if (!mapping || mapping.fullSyncSessionId !== data.sessionId) {
-      return; // deleted, or superseded by a newer round
+      return; // deleted (or its project), or superseded by a newer round
     }
     if (!mapping.enabled || !mapping.integration.enabled || !mapping.integration.oauthCredentials) {
       await this.abandonRound(data);
@@ -985,9 +985,10 @@ export class ObjectSyncService {
   // Helpers
   // ---------------------------------------------------------------------------
 
+  /** A mapping of a deleted project reads as gone: nothing syncs for it any more. */
   private async loadMapping(mappingId: string): Promise<MappingWithIntegration | null> {
-    return (await this.prisma.integrationObjectMapping.findUnique({
-      where: { id: mappingId },
+    return (await this.prisma.integrationObjectMapping.findFirst({
+      where: { id: mappingId, integration: { environment: { project: { deletedAt: null } } } },
       include: {
         integration: {
           select: {
