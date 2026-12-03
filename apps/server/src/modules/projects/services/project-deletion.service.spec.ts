@@ -178,7 +178,6 @@ describe('ProjectDeletionService', () => {
       expect(events.emit).toHaveBeenCalledWith(PROJECT_DELETED, {
         projectId: PROJECT.id,
         environmentIds: ['env-1', 'env-2'],
-        subscriptionId: null,
       });
 
       await expect(

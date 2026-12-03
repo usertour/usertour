@@ -184,7 +184,6 @@ export class ProjectDeletionService {
     this.eventEmitter.emit(PROJECT_DELETED, {
       projectId,
       environmentIds,
-      subscriptionId: project.subscriptionId,
     } satisfies ProjectDeletedPayload);
 
     return { success: true };
