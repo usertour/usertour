@@ -253,6 +253,18 @@ describe('ProjectDeletionService', () => {
         service.deleteProject(PROJECT.id, OWNER, { confirmText: ' Acme ' }),
       ).resolves.toEqual({ success: true });
     });
+
+    it('never takes an empty confirmation, even for a blank-named project', async () => {
+      prisma.project.findFirst.mockResolvedValue({ ...PROJECT, name: '  ' });
+
+      await expect(service.deleteProject(PROJECT.id, OWNER, {})).rejects.toBeInstanceOf(
+        ProjectNameMismatchError,
+      );
+      await expect(
+        service.deleteProject(PROJECT.id, OWNER, { confirmText: ' ' }),
+      ).rejects.toBeInstanceOf(ProjectNameMismatchError);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
   });
 
   it('refuses while a subscription still renews', async () => {

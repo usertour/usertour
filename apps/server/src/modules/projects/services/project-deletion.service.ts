@@ -126,8 +126,13 @@ export class ProjectDeletionService {
 
     if (this.verificationMode() === ProjectDeletionVerification.EMAIL_CODE) {
       await this.consumeCode(projectId, requester.id, input.verificationCode);
-    } else if ((input.confirmText ?? '').trim() !== project.name.trim()) {
-      throw new ProjectNameMismatchError();
+    } else {
+      // An empty confirmation never counts, even for a blank-named project:
+      // as in the dialog, which keeps the button off until something is typed.
+      const typed = (input.confirmText ?? '').trim();
+      if (typed === '' || typed !== project.name.trim()) {
+        throw new ProjectNameMismatchError();
+      }
     }
 
     const now = new Date();

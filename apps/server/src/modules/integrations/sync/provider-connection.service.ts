@@ -138,8 +138,10 @@ export class ProviderConnectionService {
   // ---------------------------------------------------------------------------
 
   async isEntitled(environmentId: string): Promise<boolean> {
-    const environment = await this.prisma.environment.findUnique({
-      where: { id: environmentId },
+    // A deleted project is entitled to nothing, so a handshake started before
+    // the delete can't finish and write new credentials into it.
+    const environment = await this.prisma.environment.findFirst({
+      where: { id: environmentId, project: { deletedAt: null } },
       select: { projectId: true },
     });
     if (!environment) {
