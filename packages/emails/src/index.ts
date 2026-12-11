@@ -10,6 +10,10 @@ import InviteTeamMemberEmail, {
   type InviteTeamMemberEmailProps,
   subject as inviteTeamMemberSubject,
 } from './emails/invite-team-member.email';
+import ProjectDeletedEmail, {
+  type ProjectDeletedEmailProps,
+  subject as projectDeletedSubject,
+} from './emails/project-deleted.email';
 import ProjectDeletionCodeEmail, {
   type ProjectDeletionCodeEmailProps,
   subject as projectDeletionCodeSubject,
@@ -32,6 +36,7 @@ export { configureEmailBranding, type EmailBranding } from './branding';
 export type {
   IntegrationAutoDisabledEmailProps,
   InviteTeamMemberEmailProps,
+  ProjectDeletedEmailProps,
   ProjectDeletionCodeEmailProps,
   ResetPasswordEmailProps,
   VerifyEmailProps,
@@ -86,3 +91,6 @@ export const renderIntegrationAutoDisabledEmail = (
 export const renderProjectDeletionCodeEmail = (
   props: ProjectDeletionCodeEmailProps,
 ): RenderedEmail => renderEmail(ProjectDeletionCodeEmail, props, projectDeletionCodeSubject(props));
+
+export const renderProjectDeletedEmail = (props: ProjectDeletedEmailProps): RenderedEmail =>
+  renderEmail(ProjectDeletedEmail, props, projectDeletedSubject(props));

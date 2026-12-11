@@ -1,3 +1,5 @@
+import { renderProjectDeletedEmail } from '@usertour/emails';
+
 import {
   InvalidProjectDeletionCodeError,
   ParamsError,
@@ -21,6 +23,7 @@ jest.mock('@usertour/emails', () => ({
     html: props.code,
     text: props.code,
   }),
+  renderProjectDeletedEmail: jest.fn(() => ({ subject: 'Project deleted', html: '', text: '' })),
 }));
 
 // Enough of RedisService for the code flow to run for real: the hash, the
@@ -53,7 +56,7 @@ const PROJECT = { id: 'project-1', name: 'Acme', subscriptionId: null as string 
 describe('ProjectDeletionService', () => {
   let prisma: any;
   let redis: ReturnType<typeof createFakeRedis>;
-  let email: { isConfigured: boolean; send: jest.Mock };
+  let email: { isConfigured: boolean; send: jest.Mock; sendOrLog: jest.Mock };
   let events: { emit: jest.Mock };
   let service: ProjectDeletionService;
 
@@ -96,7 +99,11 @@ describe('ProjectDeletionService', () => {
       $transaction: jest.fn((run: (tx: unknown) => unknown) => run(prisma)),
     };
     redis = createFakeRedis();
-    email = { isConfigured: true, send: jest.fn().mockResolvedValue(undefined) };
+    email = {
+      isConfigured: true,
+      send: jest.fn().mockResolvedValue(undefined),
+      sendOrLog: jest.fn().mockResolvedValue(undefined),
+    };
     events = { emit: jest.fn() };
     service = createService(7);
   });
@@ -302,5 +309,83 @@ describe('ProjectDeletionService', () => {
 
     const { data } = prisma.project.updateMany.mock.calls[0][0];
     expect(data.purgeAfter.getTime() - data.deletedAt.getTime()).toBe(30 * 24 * 60 * 60 * 1000);
+  });
+
+  describe('deleted notification', () => {
+    // The notification is sent after deleteProject returns.
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const renderDeleted = renderProjectDeletedEmail as jest.Mock;
+
+    beforeEach(() => {
+      renderDeleted.mockClear();
+    });
+
+    it('mails the owner and every admin once, naming who deleted it and when the data goes', async () => {
+      prisma.project.findFirst.mockResolvedValue({ ...PROJECT, subscriptionId: 'sub_1' });
+      prisma.subscription.findUnique.mockResolvedValue({
+        status: 'active',
+        cancelAt: new Date('2026-12-31T00:00:00Z'),
+        planType: 'growth',
+        interval: 'monthly',
+      });
+      prisma.userOnProject.findMany.mockImplementation(async ({ where }) =>
+        where.role
+          ? [
+              { user: { email: OWNER.email } },
+              { user: { email: 'admin@example.com' } },
+              { user: { email: null } },
+            ]
+          : [],
+      );
+
+      const jane = { ...OWNER, name: 'Jane' };
+      await service.requestCode(PROJECT.id, jane);
+      await service.deleteProject(PROJECT.id, jane, { verificationCode: mailedCode() });
+      await settle();
+
+      expect(prisma.userOnProject.findMany).toHaveBeenCalledWith({
+        where: { projectId: PROJECT.id, role: { in: ['OWNER', 'ADMIN'] } },
+        select: { user: { select: { email: true } } },
+      });
+      expect(email.sendOrLog.mock.calls.map(([input]) => input.to)).toEqual([
+        OWNER.email,
+        'admin@example.com',
+      ]);
+      const { data } = prisma.project.updateMany.mock.calls[0][0];
+      expect(renderDeleted).toHaveBeenCalledWith({
+        projectName: PROJECT.name,
+        deletedBy: `Jane (${OWNER.email})`,
+        deletedAt: data.deletedAt,
+        purgeAfter: data.purgeAfter,
+        subscriptionEnded: true,
+      });
+    });
+
+    it('still reports the delete when the notification fails', async () => {
+      prisma.userOnProject.findMany.mockImplementation(async ({ where }) => {
+        if (where.role) {
+          throw new Error('database down');
+        }
+        return [];
+      });
+
+      await service.requestCode(PROJECT.id, OWNER);
+      await expect(
+        service.deleteProject(PROJECT.id, OWNER, { verificationCode: mailedCode() }),
+      ).resolves.toEqual({ success: true });
+      await settle();
+
+      expect(email.sendOrLog).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing when email is not configured', async () => {
+      email.isConfigured = false;
+
+      await service.deleteProject(PROJECT.id, OWNER, { confirmText: PROJECT.name });
+      await settle();
+
+      expect(renderDeleted).not.toHaveBeenCalled();
+      expect(email.sendOrLog).not.toHaveBeenCalled();
+    });
   });
 });

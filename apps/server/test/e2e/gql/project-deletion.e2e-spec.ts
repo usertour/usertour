@@ -192,6 +192,11 @@ describe('GraphQL project deletion (e2e)', () => {
     const refusedV1 = await v1();
     expect(refusedV1.status).toBe(403);
     expect(refusedV1.body.error.code).toBe('E1000');
+
+    // Sent after the mutation answers; long done by now.
+    expect(
+      mailed.filter((text) => text.includes('deleted the project gql-project-deletion')),
+    ).toHaveLength(1);
   });
 
   it('lets an owner who deleted their only project create a new one', async () => {

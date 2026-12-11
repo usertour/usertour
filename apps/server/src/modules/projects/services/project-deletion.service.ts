@@ -2,7 +2,8 @@ import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { renderProjectDeletionCodeEmail } from '@usertour/emails';
+import { Role } from '@prisma/client';
+import { renderProjectDeletedEmail, renderProjectDeletionCodeEmail } from '@usertour/emails';
 import { PrismaService } from 'nestjs-prisma';
 
 import {
@@ -32,7 +33,7 @@ const CODE_COOLDOWN_SECONDS = 60;
 const MAX_CODE_ATTEMPTS = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type Requester = { id: string; email: string };
+type Requester = { id: string; email: string; name?: string | null };
 
 type DeleteProjectInput = {
   verificationCode?: string | null;
@@ -122,7 +123,7 @@ export class ProjectDeletionService {
     input: DeleteProjectInput,
   ): Promise<{ success: boolean }> {
     const project = await this.findLiveProject(projectId);
-    await this.assertNotBlocked(project.subscriptionId);
+    const { cancelAt } = await this.assertNotBlocked(project.subscriptionId);
 
     if (this.verificationMode() === ProjectDeletionVerification.EMAIL_CODE) {
       await this.consumeCode(projectId, requester.id, input.verificationCode);
@@ -136,6 +137,7 @@ export class ProjectDeletionService {
     }
 
     const now = new Date();
+    const purgeAfter = new Date(now.getTime() + this.graceDays * DAY_MS);
     const environmentIds = await this.prisma.$transaction(async (tx) => {
       // Guarded on deletedAt so two concurrent deletes stamp the row once.
       const { count } = await tx.project.updateMany({
@@ -143,7 +145,7 @@ export class ProjectDeletionService {
         data: {
           deletedAt: now,
           deletedByUserId: requester.id,
-          purgeAfter: new Date(now.getTime() + this.graceDays * DAY_MS),
+          purgeAfter,
           // Frees the instance-license seat for another project right away.
           usesInstanceLicense: false,
         },
@@ -190,8 +192,61 @@ export class ProjectDeletionService {
       projectId,
       environmentIds,
     } satisfies ProjectDeletedPayload);
+    // Not awaited: the delete is done whether or not the mail goes out.
+    void this.notifyDeleted({
+      projectId,
+      projectName: project.name,
+      requester,
+      deletedAt: now,
+      purgeAfter,
+      subscriptionEnded: cancelAt !== null,
+    });
 
     return { success: true };
+  }
+
+  /**
+   * Tells the project's OWNER and ADMINs that it was deleted, by whom, and
+   * when its data goes. Memberships last until the purge, so they are still
+   * there to read. Never throws.
+   */
+  private async notifyDeleted(input: {
+    projectId: string;
+    projectName: string;
+    requester: Requester;
+    deletedAt: Date;
+    purgeAfter: Date;
+    subscriptionEnded: boolean;
+  }): Promise<void> {
+    const { projectId, projectName, requester, deletedAt, purgeAfter, subscriptionEnded } = input;
+    if (!this.emailService.isConfigured) {
+      return;
+    }
+    try {
+      const managers = await this.prisma.userOnProject.findMany({
+        where: { projectId, role: { in: [Role.OWNER, Role.ADMIN] } },
+        select: { user: { select: { email: true } } },
+      });
+      const recipients = new Set([requester.email]);
+      for (const { user } of managers) {
+        if (user?.email) {
+          recipients.add(user.email);
+        }
+      }
+
+      const rendered = renderProjectDeletedEmail({
+        projectName,
+        deletedBy: requester.name ? `${requester.name} (${requester.email})` : requester.email,
+        deletedAt,
+        purgeAfter,
+        subscriptionEnded,
+      });
+      await Promise.all(
+        [...recipients].map((to) => this.emailService.sendOrLog({ to, ...rendered })),
+      );
+    } catch (error) {
+      this.logger.error(`Failed to notify about deleted project ${projectId}`, error as Error);
+    }
   }
 
   /**
@@ -260,10 +315,11 @@ export class ProjectDeletionService {
   }
 
   private async assertNotBlocked(subscriptionId: string | null) {
-    const { blockers } = await this.inspectSubscription(subscriptionId);
-    if (blockers.length > 0) {
+    const inspection = await this.inspectSubscription(subscriptionId);
+    if (inspection.blockers.length > 0) {
       throw new ProjectHasActiveSubscriptionError();
     }
+    return inspection;
   }
 
   /**
