@@ -1387,3 +1387,11 @@ export class ProjectNameMismatchError extends BaseError {
     'zh-CN': '输入的项目名称不匹配。',
   };
 }
+
+export class ProjectDeletionDisabledError extends BaseError {
+  code = 'E0078';
+  messageDict = {
+    en: 'Deleting projects is turned off for this instance. Please contact your administrator.',
+    'zh-CN': '当前实例已关闭删除项目功能，请联系管理员。',
+  };
+}

@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { Capability } from '@usertour/types';
 import { PrismaService } from 'nestjs-prisma';
 import request from 'supertest';
@@ -111,6 +112,28 @@ describe('GraphQL project deletion (e2e)', () => {
       verification: 'EMAIL_CODE',
       gracePeriodDays: 7,
     });
+  });
+
+  it('refuses to delete while the instance has it turned off', async () => {
+    const config = harness.app.get(ConfigService);
+    config.set('projects.deletionEnabled', false);
+    try {
+      const flags = await graphql(harness.app, {
+        query: 'query { globalConfig { projectDeletionEnabled } }',
+      });
+      expect(gqlData(flags).globalConfig.projectDeletionEnabled).toBe(false);
+
+      const res = await graphql(harness.app, {
+        token,
+        query: DELETE,
+        variables: { projectId, code: '000000' },
+      });
+      expect(gqlErrorCode(res)).toBe('E0078');
+      const project = await prisma.project.findUnique({ where: { id: projectId } });
+      expect(project?.deletedAt).toBeNull();
+    } finally {
+      config.set('projects.deletionEnabled', true);
+    }
   });
 
   it('deletes with the mailed code and shuts every way back in', async () => {

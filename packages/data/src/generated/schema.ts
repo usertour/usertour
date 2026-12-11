@@ -866,6 +866,7 @@ export type GlobalConfig = {
   machineTranslationEnabled: Scalars['Boolean']['output'];
   mcpServerUrl: Scalars['String']['output'];
   needsSystemAdminSetup: Scalars['Boolean']['output'];
+  projectDeletionEnabled: Scalars['Boolean']['output'];
   require2FA: Scalars['Boolean']['output'];
   ssoCallbackUrl: Scalars['String']['output'];
 };

@@ -4,6 +4,7 @@ import {
   InvalidProjectDeletionCodeError,
   ParamsError,
   ProjectDeletionCodeCooldownError,
+  ProjectDeletionDisabledError,
   ProjectHasActiveSubscriptionError,
   ProjectNameMismatchError,
   ProjectNotFoundError,
@@ -60,14 +61,18 @@ describe('ProjectDeletionService', () => {
   let events: { emit: jest.Mock };
   let service: ProjectDeletionService;
 
-  const createService = (graceDays: number) =>
+  const createService = (graceDays: number, deletionEnabled?: boolean) =>
     new ProjectDeletionService(
       prisma,
       redis as any,
       email as any,
       events as any,
       {
-        get: (key: string) => (key === 'projects.deletionGraceDays' ? graceDays : undefined),
+        get: (key: string) =>
+          ({
+            'projects.deletionGraceDays': graceDays,
+            'projects.deletionEnabled': deletionEnabled,
+          })[key],
       } as any,
     );
 
@@ -109,6 +114,23 @@ describe('ProjectDeletionService', () => {
   });
 
   describe('getPreflight', () => {
+    it('refuses every step while the instance has deletion turned off', async () => {
+      service = createService(7, false);
+
+      await expect(service.getPreflight(PROJECT.id)).rejects.toBeInstanceOf(
+        ProjectDeletionDisabledError,
+      );
+      await expect(service.requestCode(PROJECT.id, OWNER)).rejects.toBeInstanceOf(
+        ProjectDeletionDisabledError,
+      );
+      await expect(
+        service.deleteProject(PROJECT.id, OWNER, { verificationCode: '000000' }),
+      ).rejects.toBeInstanceOf(ProjectDeletionDisabledError);
+      expect(prisma.project.findFirst).not.toHaveBeenCalled();
+      expect(email.send).not.toHaveBeenCalled();
+      expect(prisma.project.updateMany).not.toHaveBeenCalled();
+    });
+
     it('blocks while a subscription still renews', async () => {
       prisma.project.findFirst.mockResolvedValue({ ...PROJECT, subscriptionId: 'sub_1' });
       prisma.subscription.findUnique.mockResolvedValue({

@@ -10,6 +10,7 @@ import {
   InvalidProjectDeletionCodeError,
   ParamsError,
   ProjectDeletionCodeCooldownError,
+  ProjectDeletionDisabledError,
   ProjectHasActiveSubscriptionError,
   ProjectNameMismatchError,
   ProjectNotFoundError,
@@ -55,12 +56,13 @@ export class ProjectDeletionService {
     private readonly redis: RedisService,
     private readonly emailService: EmailService,
     private readonly eventEmitter: EventEmitter2,
-    configService: ConfigService,
+    private readonly configService: ConfigService,
   ) {
     this.graceDays = configService.get<number>('projects.deletionGraceDays');
   }
 
   async getPreflight(projectId: string): Promise<ProjectDeletionPreflight> {
+    this.assertEnabled();
     const project = await this.findLiveProject(projectId);
     const environments = await this.prisma.environment.findMany({
       where: { projectId, deleted: false },
@@ -80,6 +82,7 @@ export class ProjectDeletionService {
   }
 
   async requestCode(projectId: string, requester: Requester): Promise<{ success: boolean }> {
+    this.assertEnabled();
     if (this.verificationMode() !== ProjectDeletionVerification.EMAIL_CODE) {
       throw new ParamsError('Email is not configured; confirm with the project name instead');
     }
@@ -122,6 +125,7 @@ export class ProjectDeletionService {
     requester: Requester,
     input: DeleteProjectInput,
   ): Promise<{ success: boolean }> {
+    this.assertEnabled();
     const project = await this.findLiveProject(projectId);
     const { cancelAt } = await this.assertNotBlocked(project.subscriptionId);
 
@@ -300,6 +304,13 @@ export class ProjectDeletionService {
     await this.redis.del(keys.attempts);
     if (removed === 0) {
       throw new InvalidProjectDeletionCodeError();
+    }
+  }
+
+  /** Read per call so a test can flip the switch on a running app. */
+  private assertEnabled() {
+    if (this.configService.get<boolean>('projects.deletionEnabled') === false) {
+      throw new ProjectDeletionDisabledError();
     }
   }
 

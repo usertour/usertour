@@ -5,14 +5,14 @@ import { ProjectDangerZone } from './components/project-danger-zone';
 import { ProjectGeneralForm } from './components/project-general-form';
 
 export const SettingsProjectDetail = () => {
-  const { can } = useAppContext();
+  const { can, globalConfig } = useAppContext();
 
   return (
     <SettingsCardStack>
       <SettingsCard>
         <ProjectGeneralForm />
       </SettingsCard>
-      {can(Capability.ProjectDelete) && (
+      {can(Capability.ProjectDelete) && globalConfig?.projectDeletionEnabled && (
         <SettingsCard>
           <ProjectDangerZone />
         </SettingsCard>

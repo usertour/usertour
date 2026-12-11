@@ -157,6 +157,9 @@ const config: Config = {
     },
   },
   projects: {
+    // On unless set to 'false'. Turning it off refuses new deletions only:
+    // projects deleted before keep their schedule and are still purged.
+    deletionEnabled: process.env.PROJECT_DELETION_ENABLED !== 'false',
     // Read when a project is deleted and stamped into its purgeAfter, so a
     // change only applies to deletions made after it.
     deletionGraceDays: parseProjectDeletionGraceDays(process.env.PROJECT_DELETION_GRACE_DAYS),

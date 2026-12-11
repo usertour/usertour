@@ -104,6 +104,8 @@ export interface Config {
     };
   };
   projects: {
+    /** Whether project owners may delete their projects (PROJECT_DELETION_ENABLED). */
+    deletionEnabled: boolean;
     /** Days a deleted project's data is kept before it is purged (1–365). */
     deletionGraceDays: number;
   };

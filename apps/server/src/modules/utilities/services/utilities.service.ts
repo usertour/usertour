@@ -163,6 +163,7 @@ export class UtilitiesService {
       needsSystemAdminSetup,
       require2FA,
       machineTranslationEnabled: this.aiService.isConfigured(),
+      projectDeletionEnabled: this.configService.get('projects.deletionEnabled') !== false,
       allowPrivateNetworkEgress: !!this.configService.get('globalConfig.allowPrivateNetworkEgress'),
       authProviders: this.getAuthProviders(),
       configuredOAuthProviders: configuredOAuthProviders(this.configService),
