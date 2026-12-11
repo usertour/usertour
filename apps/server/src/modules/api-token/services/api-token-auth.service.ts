@@ -77,7 +77,8 @@ export class ApiTokenAuthService {
     const token = await this.prisma.apiToken.findUnique({
       where: { hashedSecret: hashApiTokenSecret(secret) },
       include: {
-        projects: { select: { projectId: true } },
+        // A deleted project drops out of every key's scope at once.
+        projects: { where: { project: { deletedAt: null } }, select: { projectId: true } },
         user: { select: { disabled: true } },
       },
     });
@@ -204,7 +205,7 @@ export class ApiTokenAuthService {
       throw new ProjectNotInTokenScopeError();
     }
     const membership = await this.prisma.userOnProject.findFirst({
-      where: { userId: token.userId, projectId },
+      where: { userId: token.userId, projectId, project: { deletedAt: null } },
     });
     if (!membership) {
       throw new ProjectNotInTokenScopeError();
@@ -239,7 +240,7 @@ export class ApiTokenAuthService {
     let role = token.memberRoleProjectId === projectId ? token.memberRole : undefined;
     if (!role) {
       const membership = await this.prisma.userOnProject.findFirst({
-        where: { userId: token.userId, projectId },
+        where: { userId: token.userId, projectId, project: { deletedAt: null } },
       });
       if (!membership) {
         return false;
@@ -251,8 +252,8 @@ export class ApiTokenAuthService {
 
   /** Load an environment and assert it belongs to `projectId`. */
   async resolveEnvironment(projectId: string, environmentId: string): Promise<Environment> {
-    const environment = await this.prisma.environment.findUnique({
-      where: { id: environmentId },
+    const environment = await this.prisma.environment.findFirst({
+      where: { id: environmentId, project: { deletedAt: null } },
     });
     if (!environment || environment.deleted) {
       // A path-param environment that doesn't exist is a 404, not a credential

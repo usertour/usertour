@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import Stripe from 'stripe';
 import { InjectStripeClient, StripeWebhookHandler } from '@golevelup/nestjs-stripe';
 import { InjectQueue } from '@nestjs/bullmq';
+import { OnEvent } from '@nestjs/event-emitter';
 import { Queue } from 'bullmq';
 import { CreateSubscriptionParam, SubscriptionInterval } from '../types/subscription.type';
 import type { SubscriptionPlanType } from '../types/subscription-plan-type.type';
@@ -12,6 +13,12 @@ import { PrismaService } from 'nestjs-prisma';
 import { ParamsError } from '@/modules/common/errors/errors';
 import type { SubscriptionPlan } from '@prisma/client';
 import { parseSubscriptionPlan } from '../utils/subscription-plan.util';
+import { PROJECT_DELETED } from '@/modules/projects/constants/project-deleted.constant';
+import type { ProjectDeletedPayload } from '@/modules/projects/types/project-deleted-payload.type';
+
+// Stripe keeps a Checkout page payable for 24 hours unless expires_at says
+// otherwise, and createCheckoutSession leaves it unset.
+const CHECKOUT_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class SubscriptionService implements OnModuleInit {
@@ -148,6 +155,8 @@ export class SubscriptionService implements OnModuleInit {
       success_url: this.configService.get('stripe.sessionSuccessUrl'),
       cancel_url: this.configService.get('stripe.sessionCancelUrl'),
       client_reference_id: projectId,
+      // Ties the subscription itself, not just this page, to the project.
+      subscription_data: { metadata: { projectId } },
       allow_promotion_codes: true,
       // The billing address goes on every invoice; the tax ID form shows in
       // the countries Stripe supports it for, with the legal business name.
@@ -310,6 +319,116 @@ export class SubscriptionService implements OnModuleInit {
       this.logger.log(`Processing canceled subscription: ${subscription.subscriptionId}`);
       await this.cancelSubscription(subscription);
     }
+
+    // Retry for deleted projects whose subscription the delete-time listener
+    // couldn't end (Stripe down, process restarted) or that a checkout
+    // completing during the delete attached afterwards. Purge waits on these.
+    const deletedWithSubscription = await this.prisma.project.findMany({
+      where: { deletedAt: { not: null }, subscriptionId: { not: null } },
+      select: { id: true },
+    });
+    for (const project of deletedWithSubscription) {
+      await this.endSubscriptionForDeletedProject(project.id);
+    }
+  }
+
+  @OnEvent(PROJECT_DELETED, { async: true })
+  async onProjectDeleted(payload: ProjectDeletedPayload) {
+    await this.expireOpenCheckouts(payload.projectId);
+    // Reads the project's current link, which a checkout completing during
+    // the delete may have set after the payload was built.
+    await this.endSubscriptionForDeletedProject(payload.projectId);
+  }
+
+  /**
+   * Closes the payment pages a deleted project left open, so nobody can pay
+   * on them after the delete. Never throws. A page missed here lapses within
+   * 24 hours, and a payment on it is ended by the checkout webhook.
+   */
+  private async expireOpenCheckouts(projectId: string) {
+    try {
+      const checkouts = await this.prisma.checkoutSession.findMany({
+        where: {
+          projectId,
+          paymentStatus: null,
+          createdAt: { gte: new Date(Date.now() - CHECKOUT_LIFETIME_MS) },
+        },
+        select: { sessionId: true },
+      });
+
+      for (const { sessionId } of checkouts) {
+        try {
+          await this.stripeClient.checkout.sessions.expire(sessionId);
+        } catch (error) {
+          // Also hit by a page that was completed in the meantime.
+          this.logger.warn(
+            `Could not expire checkout session ${sessionId} of deleted project ${projectId}: ${error}`,
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.error(
+        `Failed to expire the checkout sessions of deleted project ${projectId}`,
+        error as Error,
+      );
+    }
+  }
+
+  /**
+   * Ends a subscription at Stripe now, without proration or a final invoice.
+   * One already ended or gone counts as done.
+   */
+  private async cancelAtStripe(subscriptionId: string) {
+    try {
+      const remote = await this.stripeClient.subscriptions.retrieve(subscriptionId);
+      if (remote.status !== 'canceled' && remote.status !== 'incomplete_expired') {
+        await this.stripeClient.subscriptions.cancel(subscriptionId, {
+          prorate: false,
+          invoice_now: false,
+        });
+      }
+    } catch (error) {
+      if ((error as Stripe.errors.StripeError)?.code !== 'resource_missing') {
+        throw error;
+      }
+    }
+  }
+
+  /**
+   * A deleted project stops billing now. Only subscriptions already scheduled
+   * to cancel get here (a renewing one blocks the delete), so this ends the
+   * remaining period early, without a refund. Never throws: the hourly sweep
+   * retries until project.subscriptionId is clear.
+   */
+  async endSubscriptionForDeletedProject(projectId: string) {
+    try {
+      const project = await this.prisma.project.findFirst({
+        where: { id: projectId, deletedAt: { not: null } },
+        select: { subscriptionId: true },
+      });
+      const subscriptionId = project?.subscriptionId;
+      if (!subscriptionId) {
+        return;
+      }
+
+      await this.cancelAtStripe(subscriptionId);
+
+      const sub = await this.prisma.subscription.findUnique({ where: { subscriptionId } });
+      if (sub && sub.status !== 'canceled') {
+        await this.cancelSubscription(sub);
+      } else {
+        await this.prisma.project.updateMany({
+          where: { id: projectId, subscriptionId },
+          data: { subscriptionId: null },
+        });
+      }
+      this.logger.log(`Ended subscription ${subscriptionId} of deleted project ${projectId}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to end the subscription of deleted project ${projectId}`,
+        error as Error,
+      );
+    }
   }
 
   @StripeWebhookHandler('checkout.session.completed')
@@ -354,8 +473,21 @@ export class SubscriptionService implements OnModuleInit {
     // Check if customerId is already associated with this user
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
-      select: { customerId: true },
+      select: { customerId: true, deletedAt: true },
     });
+
+    // Paid on a page opened before the project was deleted. The project takes
+    // no new subscription, so this one would charge on with nothing behind it;
+    // end it by its own ID. Throws on failure so Stripe redelivers the event.
+    if (project?.deletedAt) {
+      if (subscriptionId) {
+        await this.cancelAtStripe(subscriptionId);
+      }
+      this.logger.warn(
+        `Ended subscription ${subscriptionId} paid after project ${projectId} was deleted`,
+      );
+      return;
+    }
 
     // Update user's customerId if it's missing or different
     if (!project?.customerId || project.customerId !== customerId) {

@@ -14,7 +14,7 @@ import { AdminService } from './admin.service';
 const buildService = async () => {
   const prisma: any = {
     user: { findUnique: jest.fn(), findMany: jest.fn() },
-    project: { findUnique: jest.fn(), update: jest.fn() },
+    project: { findFirst: jest.fn(), update: jest.fn() },
     instanceSetting: { upsert: jest.fn(), findUnique: jest.fn() },
     refreshToken: { deleteMany: jest.fn() },
     $transaction: jest.fn((cb: any) => cb(prisma)),
@@ -129,7 +129,7 @@ describe('AdminService.updateProjectUsesInstanceLicense', () => {
   });
 
   const project = (usesInstanceLicense: boolean) =>
-    prisma.project.findUnique.mockResolvedValue({
+    prisma.project.findFirst.mockResolvedValue({
       id: 'project-1',
       usesInstanceLicense,
       license: null,

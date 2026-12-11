@@ -57,8 +57,11 @@ export class InboundController {
 
   /** The shared gauntlet: token lookup, provider match, switch, plan gate. */
   private async guardedIntegration(token: string, provider: string): Promise<Integration> {
-    const integration = await this.prisma.integration.findUnique({
-      where: { inboundTokenHash: hashInboundToken(token) },
+    const integration = await this.prisma.integration.findFirst({
+      where: {
+        inboundTokenHash: hashInboundToken(token),
+        environment: { project: { deletedAt: null } },
+      },
     });
     if (!integration || integration.provider !== provider) {
       throw new HttpException(failure('Unknown token', 404), 404);

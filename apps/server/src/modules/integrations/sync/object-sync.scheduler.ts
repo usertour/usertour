@@ -96,7 +96,11 @@ export class ObjectSyncScheduler extends WorkerHost implements OnModuleInit {
             ],
           },
         ],
-        integration: { enabled: true, oauthCredentials: { not: null } },
+        integration: {
+          enabled: true,
+          oauthCredentials: { not: null },
+          environment: { project: { deletedAt: null } },
+        },
       },
       select: { id: true },
     });

@@ -33,6 +33,13 @@ export class GlobalConfigDTO {
   machineTranslationEnabled: boolean;
 
   /**
+   * PROJECT_DELETION_ENABLED: owners may delete their projects. The web
+   * hides the Danger zone when off; the server refuses the endpoints either way.
+   */
+  @Field(() => Boolean)
+  projectDeletionEnabled: boolean;
+
+  /**
    * ALLOW_PRIVATE_NETWORK_EGRESS: outbound targets (webhooks, SSO discovery)
    * may be private / non-HTTPS. The web mirrors it to relax the HTTPS-only
    * hint on webhook URLs — the server enforces either way.

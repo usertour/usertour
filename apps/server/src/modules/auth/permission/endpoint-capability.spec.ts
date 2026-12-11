@@ -27,6 +27,9 @@ const ENDPOINT_ROLES: Record<string, Role[]> = {
   'projects.getProjectLicenseInfo': A,
   'projects.updateProject': A,
   'projects.updateProjectLicense': O,
+  'projects.projectDeletionPreflight': O,
+  'projects.requestProjectDeletionCode': O,
+  'projects.deleteProject': O,
   // content
   'content.createContent': W,
   'content.updateContent': W,
@@ -172,8 +175,8 @@ const ENDPOINT_ROLES: Record<string, Role[]> = {
 };
 
 describe('endpoint → capability compatibility baseline', () => {
-  it('snapshot covers exactly the same 129 endpoints as the capability map', () => {
-    expect(Object.keys(ENDPOINT_ROLES).length).toBe(129);
+  it('snapshot covers exactly the same 132 endpoints as the capability map', () => {
+    expect(Object.keys(ENDPOINT_ROLES).length).toBe(132);
     expect(Object.keys(ENDPOINT_ROLES).sort()).toEqual(Object.keys(ENDPOINT_CAPABILITY).sort());
   });
 

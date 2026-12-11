@@ -46,6 +46,7 @@ const integrationRow = (overrides: Record<string, unknown> = {}) => ({
   key: 'stored-ciphertext',
   config: {},
   cooldownUntil: null,
+  environment: { project: { deletedAt: null } },
   ...overrides,
 });
 
@@ -175,6 +176,26 @@ describe('IntegrationsProcessor', () => {
 
     expect(mockedPost).not.toHaveBeenCalled();
     expect(ledger.recordAttempt).not.toHaveBeenCalled();
+  });
+
+  it('settles a deleted project as a final failed attempt, without sending', async () => {
+    prisma.integration.findUnique.mockResolvedValue(
+      integrationRow({ environment: { project: { deletedAt: new Date() } } }),
+    );
+
+    await processor.process(buildJob(1));
+
+    expect(mockedPost).not.toHaveBeenCalled();
+    expect(objectSync.deliverWriteBack).not.toHaveBeenCalled();
+    expect(ledger.recordAttempt).toHaveBeenCalledWith(
+      'imsg_1',
+      expect.objectContaining({
+        attempt: 2,
+        success: false,
+        final: true,
+        error: 'Project deleted',
+      }),
+    );
   });
 
   it('settles a disabled integration as a final failed attempt', async () => {

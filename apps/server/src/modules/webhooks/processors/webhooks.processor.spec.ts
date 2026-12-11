@@ -18,6 +18,9 @@ const jobData: WebhookDeliveryJobData = {
   payload: { id: 'whmsg_1', object: 'webhookMessage', type: 'event.tracked.flow_started' },
 };
 
+/** The webhook's environment → project join, for a project that isn't deleted. */
+const liveProject = { environment: { project: { deletedAt: null } } };
+
 const buildJob = (attemptsMade = 0, attempts = 5, data: WebhookDeliveryJobData = jobData) =>
   ({ data, attemptsMade, opts: { attempts }, moveToDelayed: jest.fn() }) as any;
 
@@ -73,6 +76,7 @@ describe('WebhooksProcessor', () => {
 
   it('POSTs the signed body and records a successful delivery attempt', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -111,6 +115,7 @@ describe('WebhooksProcessor', () => {
 
   it('records the failed attempt and rethrows so BullMQ retries', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -138,6 +143,7 @@ describe('WebhooksProcessor', () => {
 
   it('marks the last try of the retry budget as final', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -155,6 +161,7 @@ describe('WebhooksProcessor', () => {
 
   it('continues attempt numbering after a resend offset', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -179,8 +186,24 @@ describe('WebhooksProcessor', () => {
     expect(mockedPost).not.toHaveBeenCalled();
   });
 
+  it("records a final failed attempt (no send) once the endpoint's project is deleted", async () => {
+    prisma.webhook.findUnique.mockResolvedValue({
+      id: 'wh_1',
+      enabled: true,
+      url: 'https://example.com/hook',
+      secret: 'whsec_test',
+      environment: { project: { deletedAt: new Date() } },
+    });
+    await processor.process(buildJob(0));
+    expect(mockedPost).not.toHaveBeenCalled();
+    expect(ledger.recordAttempt).toHaveBeenLastCalledWith(
+      'whmsg_1',
+      expect.objectContaining({ success: false, final: true, error: 'Project deleted' }),
+    );
+  });
+
   it('records a final failed attempt (no send) when the endpoint is disabled', async () => {
-    prisma.webhook.findUnique.mockResolvedValue({ id: 'wh_1', enabled: false });
+    prisma.webhook.findUnique.mockResolvedValue({ ...liveProject, id: 'wh_1', enabled: false });
     await processor.process(buildJob(0));
     expect(ledger.recordAttempt).toHaveBeenLastCalledWith(
       'whmsg_1',
@@ -196,6 +219,7 @@ describe('WebhooksProcessor', () => {
 
   it('resets the breaker on success and counts EVERY failed attempt', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -232,6 +256,7 @@ describe('WebhooksProcessor', () => {
 
   it('arms an exponentially growing cooldown once the streak crosses the threshold', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -265,6 +290,7 @@ describe('WebhooksProcessor', () => {
 
   it('does NOT auto-disable on an old failingSince stamp without an active streak', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -299,6 +325,7 @@ describe('WebhooksProcessor', () => {
       encryption as any,
     );
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'http://127.0.0.1:4747/hook',
@@ -314,6 +341,7 @@ describe('WebhooksProcessor', () => {
 
   it('auto-disables (audit + owner email) once the streak is older than the window', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -357,6 +385,7 @@ describe('WebhooksProcessor', () => {
 
   it('a lost auto-disable race still arms the (self-guarded) cooldown', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -387,6 +416,7 @@ describe('WebhooksProcessor', () => {
 
   it('defers (moveToDelayed, no attempt) while the endpoint is cooling down', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -412,6 +442,7 @@ describe('WebhooksProcessor', () => {
 
   it('lets a manual send (test event / resend) through the cooldown gate as the probe', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -435,6 +466,7 @@ describe('WebhooksProcessor', () => {
 
   it('honors Retry-After only from 429/503 — the statuses RFC 9110 defines it for', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -461,6 +493,7 @@ describe('WebhooksProcessor', () => {
 
   it('disables env-var proxying while the egress guard is active (SSRF)', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -500,6 +533,7 @@ describe('WebhooksProcessor', () => {
 
   it('an undecryptable secret settles the message FAILED instead of looping unrecorded', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -536,6 +570,7 @@ describe('WebhooksProcessor', () => {
 
   it('caps the response size axios may buffer', async () => {
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'https://example.com/hook',
@@ -562,6 +597,7 @@ describe('WebhooksProcessor', () => {
       encryption as any,
     );
     prisma.webhook.findUnique.mockResolvedValue({
+      ...liveProject,
       id: 'wh_1',
       enabled: true,
       url: 'http://127.0.0.1:4747/hook',

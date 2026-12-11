@@ -1,4 +1,5 @@
 import { Logger, UseGuards, UseInterceptors } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import {
   WebSocketGateway as WsGateway,
   WebSocketServer,
@@ -17,7 +18,7 @@ import { WebSocketV2Service } from './web-socket-v2.service';
 import { ClientMessageKind, SocketAuthData } from '@usertour/types';
 import { SocketData } from '@/modules/delivery/types/socket-data.type';
 import { ClientMessageDto } from './web-socket-v2.dto';
-import { buildExternalUserRoomId } from '../utils/websocket.util';
+import { buildEnvironmentRoomId, buildExternalUserRoomId } from '../utils/websocket.util';
 import { SocketDataService } from '../core/socket-data.service';
 import { WebSocketV2MessageHandler } from './web-socket-v2-message-handler';
 import { SocketMessageQueueService } from '../core/socket-message-queue.service';
@@ -25,6 +26,8 @@ import { AdmissionService, AdmissionTimeoutError } from '../core/admission.servi
 import { RoomSyncService } from '../core/room-sync.service';
 import { WebSocketMessageValidationPipe } from './web-socket-message-validation.pipe';
 import { WebSocketTraceInterceptor } from '../web-socket-trace.interceptor';
+import { PROJECT_DELETED } from '@/modules/projects/constants/project-deleted.constant';
+import type { ProjectDeletedPayload } from '@/modules/projects/types/project-deleted-payload.type';
 
 /**
  * Socket.IO forwards `err.data` with a handshake rejection, and it abandons
@@ -154,8 +157,9 @@ export class WebSocketV2Gateway implements OnGatewayDisconnect {
         return next(handshakeRejection(new ServiceUnavailableError(), true));
       }
 
-      // Join user room for targeted messaging
-      await socket.join(room);
+      // Join user room for targeted messaging, and the environment room so
+      // a project delete can drop the whole environment at once.
+      await socket.join([room, buildEnvironmentRoomId(socketData.environment.id)]);
 
       // The version names the bundle this connection runs: after a release,
       // the lines still saying the previous one are the pages not yet reloaded.
@@ -171,6 +175,27 @@ export class WebSocketV2Gateway implements OnGatewayDisconnect {
         await this.socketDataService.delete(socket).catch(() => undefined);
       }
       return next(handshakeRejection(new ServiceUnavailableError(), true));
+    }
+  }
+
+  /**
+   * A deleted project's SDK connections go now rather than at their next
+   * reconnect; the handshake already refuses its environments' tokens.
+   * Reaches the sockets on every server through the adapter.
+   */
+  @OnEvent(PROJECT_DELETED, { async: true })
+  async onProjectDeleted(payload: ProjectDeletedPayload): Promise<void> {
+    if (!this.server) {
+      return;
+    }
+    for (const environmentId of payload.environmentIds) {
+      try {
+        this.server.in(buildEnvironmentRoomId(environmentId)).disconnectSockets(true);
+      } catch (error) {
+        this.logger.warn(
+          `Failed to disconnect sockets of environment ${environmentId}: ${(error as Error).message}`,
+        );
+      }
     }
   }
 

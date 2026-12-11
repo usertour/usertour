@@ -6,6 +6,8 @@ export { SettingsCardStack } from './settings-card-stack';
 export type { SettingsCardStackProps } from './settings-card-stack';
 export { DestructiveConfirmDialog } from './destructive-confirm-dialog';
 export type { DestructiveConfirmDialogProps } from './destructive-confirm-dialog';
+export { DestructiveFormDialog } from './destructive-form-dialog';
+export type { DestructiveFormDialogProps } from './destructive-form-dialog';
 export { ResourceTable } from './resource-table';
 export type { ResourceTableColumn, ResourceTableProps } from './resource-table';
 export { ResourceRowActions } from './resource-row-actions';

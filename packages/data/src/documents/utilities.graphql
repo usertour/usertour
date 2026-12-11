@@ -17,6 +17,7 @@ query globalConfig {
     needsSystemAdminSetup
     require2FA
     machineTranslationEnabled
+    projectDeletionEnabled
     allowPrivateNetworkEgress
     authProviders
     configuredOAuthProviders

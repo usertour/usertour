@@ -22,6 +22,9 @@ export const ENDPOINT_CAPABILITY: Record<string, Capability> = {
   'projects.getProjectLicenseInfo': Capability.BillingRead, // A
   'projects.updateProject': Capability.ProjectManage, // A
   'projects.updateProjectLicense': Capability.BillingManage, // O
+  'projects.projectDeletionPreflight': Capability.ProjectDelete, // O
+  'projects.requestProjectDeletionCode': Capability.ProjectDelete, // O
+  'projects.deleteProject': Capability.ProjectDelete, // O
 
   // content
   'content.createContent': Capability.ContentCreate, // W
