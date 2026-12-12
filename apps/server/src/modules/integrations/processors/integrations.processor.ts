@@ -80,13 +80,26 @@ export class IntegrationsProcessor extends WorkerHost {
     const { integrationId, messageId, payload } = job.data;
     const attemptOffset = job.data.attemptOffset ?? 0;
 
-    const integration = await this.prisma.integration.findUnique({ where: { id: integrationId } });
+    const integration = await this.prisma.integration.findUnique({
+      where: { id: integrationId },
+      include: { environment: { select: { project: { select: { deletedAt: true } } } } },
+    });
     if (!integration) {
       // Deleted between enqueue and delivery: the message rows cascaded away
       // with it — nothing left to record to. Silent return is the honest move.
       return;
     }
     const attempt = attemptOffset + job.attemptsMade + 1;
+    if (integration.environment.project.deletedAt) {
+      // The project was deleted: nothing it queued goes out any more.
+      await this.ledger.recordAttempt(messageId, {
+        attempt,
+        success: false,
+        error: 'Project deleted',
+        final: true,
+      });
+      return;
+    }
     if (!integration.enabled) {
       // Disabled between enqueue and delivery. Record the drop as a final
       // failed attempt so the message settles instead of sitting PENDING.

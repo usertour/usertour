@@ -384,6 +384,25 @@ describe('GraphQL CRM connections (e2e)', () => {
     expect(await prisma.integration.count({ where: { environmentId } })).toBe(0);
   });
 
+  it('refuses a handshake that finishes after the project was deleted', async () => {
+    withAppCredentials('client-123');
+    const { state, cookie } = await beginHandshake();
+    const exchange = jest.spyOn(hubspotApi, 'exchangeHubspotCode');
+    await prisma.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });
+    try {
+      const res = await request(app.getHttpServer())
+        .get('/api/integrations/hubspot/oauth/callback')
+        .set('Cookie', cookie)
+        .query({ code: 'code-1', state });
+      expect(res.status).toBe(302);
+      expect(res.headers.location).toContain('error=');
+      expect(exchange).not.toHaveBeenCalled();
+      expect(await prisma.integration.count({ where: { environmentId } })).toBe(0);
+    } finally {
+      await prisma.project.update({ where: { id: projectId }, data: { deletedAt: null } });
+    }
+  });
+
   describe('marketplace-initiated install', () => {
     const RETURN_URL = 'https://app.hubspot.com/oauth/authorize/finish?portalId=424242';
     const INSTALL_PAGE = '/integrations/hubspot/install';

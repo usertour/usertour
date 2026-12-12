@@ -308,6 +308,31 @@ describe('CRM full sync (e2e)', () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it('stops pulling and backfilling once the project is deleted', async () => {
+    const list = jest.spyOn(hubspotCrmApi, 'listHubspotObjectsPage');
+    const search = jest.spyOn(hubspotCrmApi, 'searchHubspotObjectsByProperty');
+    const ada = await prisma.bizUser.findFirstOrThrow({
+      where: { environmentId, externalId: 'u_ada' },
+    });
+    await prisma.integrationObjectMapping.update({
+      where: { id: mappingId },
+      data: { fullSyncSessionId: 's-deleted', fullSyncStartedAt: new Date() },
+    });
+    await prisma.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });
+    try {
+      await sync.processPage({ mappingId, sessionId: 's-deleted', page: 1 });
+      await sync.backfillRecord({ mappingId, localId: ada.id });
+      expect(list).not.toHaveBeenCalled();
+      expect(search).not.toHaveBeenCalled();
+    } finally {
+      await prisma.project.update({ where: { id: projectId }, data: { deletedAt: null } });
+      await prisma.integrationObjectMapping.update({
+        where: { id: mappingId },
+        data: { fullSyncSessionId: null, fullSyncStartedAt: null },
+      });
+    }
+  });
+
   it('claims one round at a time and refuses a manual start while one runs', async () => {
     const started = await graphql(app, {
       token,

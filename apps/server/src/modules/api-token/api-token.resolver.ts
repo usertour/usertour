@@ -92,6 +92,11 @@ export class ApiTokenResolver {
   }
 
   private toModel(row: ApiTokenRow): ApiTokenDTO {
+    // The JSON allowlist can outlive a project, even after its join rows cascade.
+    // Keep an exhausted list empty: null would mean all environments.
+    const liveIds = new Set(
+      row.projects.flatMap(({ project }) => project.environments.map(({ id }) => id)),
+    );
     return {
       id: row.id,
       name: row.name,
@@ -101,7 +106,7 @@ export class ApiTokenResolver {
       projectIds: row.projects.map((p) => p.projectId),
       // null/absent allowlist = "all environments"; surface as null so the UI can show "All".
       environmentIds: Array.isArray(row.allowedEnvironmentIds)
-        ? (row.allowedEnvironmentIds as string[])
+        ? (row.allowedEnvironmentIds as string[]).filter((id) => liveIds.has(id))
         : undefined,
       clientId: row.clientId ?? undefined,
       isActive: row.isActive,

@@ -18,7 +18,18 @@ import type { NewApiToken } from '../types/new-api-token.type';
 
 const KNOWN_CAPABILITIES = new Set<string>(Object.values(Capability));
 
-const TOKEN_INCLUDE = { projects: true } as const;
+const LIVE_PROJECT = { project: { deletedAt: null } } as const;
+const TOKEN_INCLUDE = {
+  projects: {
+    where: LIVE_PROJECT,
+    select: {
+      projectId: true,
+      project: {
+        select: { environments: { where: { deleted: false }, select: { id: true } } },
+      },
+    },
+  },
+} as const;
 
 @Injectable()
 export class ApiTokenService {
@@ -265,7 +276,7 @@ export class ApiTokenService {
       throw new ParamsError('At least one environment is required when environmentIds is provided');
     }
     const environments = await this.prisma.environment.findMany({
-      where: { id: { in: environmentIds }, deleted: false },
+      where: { id: { in: environmentIds }, deleted: false, ...LIVE_PROJECT },
       select: { id: true, projectId: true },
     });
     const inProject = new Set(
@@ -282,7 +293,7 @@ export class ApiTokenService {
   private async ownTokenProjectIds(id: string): Promise<string[]> {
     const token = await this.prisma.apiToken.findUnique({
       where: { id },
-      include: { projects: { select: { projectId: true } } },
+      include: { projects: { where: LIVE_PROJECT, select: { projectId: true } } },
     });
     return token?.projects.map((p) => p.projectId) ?? [];
   }
@@ -295,7 +306,7 @@ export class ApiTokenService {
     }
     // One membership query for all target projects (not a findFirst per project).
     const memberships = await this.prisma.userOnProject.findMany({
-      where: { userId, projectId: { in: projectIds } },
+      where: { userId, projectId: { in: projectIds }, ...LIVE_PROJECT },
       select: { projectId: true },
     });
     const allowed = new Set(memberships.map((m) => m.projectId));

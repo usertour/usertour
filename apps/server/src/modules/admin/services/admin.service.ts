@@ -81,6 +81,7 @@ export class AdminService implements OnModuleInit {
   private async hasAnyValidProjectScopeLicense() {
     const projects = await this.prisma.project.findMany({
       where: {
+        deletedAt: null,
         license: {
           not: null,
         },
@@ -337,6 +338,7 @@ export class AdminService implements OnModuleInit {
         take: pageSize,
         include: {
           projects: {
+            where: { project: { deletedAt: null } },
             select: { id: true },
           },
         },
@@ -439,7 +441,7 @@ export class AdminService implements OnModuleInit {
   // ============================================================================
 
   async getAdminProjects(query?: string, page = 1, pageSize = 20, usesInstanceLicense?: string) {
-    const where: any = {};
+    const where: any = { deletedAt: null };
     if (query) {
       where.name = { contains: query, mode: 'insensitive' };
     }
@@ -499,8 +501,8 @@ export class AdminService implements OnModuleInit {
     const projects = await this.prisma.project.findMany({
       where:
         instancePayload.projectLimit === null || instancePayload.projectLimit === undefined
-          ? {}
-          : { usesInstanceLicense: true },
+          ? { deletedAt: null }
+          : { deletedAt: null, usesInstanceLicense: true },
       select: { id: true, license: true },
     });
 
@@ -572,8 +574,8 @@ export class AdminService implements OnModuleInit {
   }
 
   async updateProjectUsesInstanceLicense(projectId: string, enabled: boolean) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
       select: { id: true, usesInstanceLicense: true, license: true },
     });
     if (!project) {
@@ -734,20 +736,25 @@ export class AdminService implements OnModuleInit {
   // ============================================================================
 
   async getProjectCount(): Promise<number> {
-    return this.prisma.project.count();
+    return this.prisma.project.count({ where: { deletedAt: null } });
   }
 
   // ============================================================================
   // Project Members Management
   // ============================================================================
 
-  async getProjectMembers(projectId: string) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
+  private async requireLiveProject(projectId: string) {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
+      select: { id: true },
     });
     if (!project) {
       throw new ProjectNotFoundError();
     }
+  }
+
+  async getProjectMembers(projectId: string) {
+    await this.requireLiveProject(projectId);
 
     const members = await this.prisma.userOnProject.findMany({
       where: { projectId },
@@ -766,12 +773,7 @@ export class AdminService implements OnModuleInit {
   }
 
   async addProjectMember(projectId: string, userId: string, role: string) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
-    });
-    if (!project) {
-      throw new ProjectNotFoundError();
-    }
+    await this.requireLiveProject(projectId);
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
@@ -804,6 +806,17 @@ export class AdminService implements OnModuleInit {
     });
   }
 
+  private async requireLiveProjectMember(projectId: string, userId: string) {
+    await this.requireLiveProject(projectId);
+    const member = await this.prisma.userOnProject.findFirst({
+      where: { userId, projectId, project: { deletedAt: null } },
+    });
+    if (!member) {
+      throw new ProjectMemberNotFoundError();
+    }
+    return member;
+  }
+
   /**
    * Same rules as the project's own team management (TeamService): the OWNER
    * row moves only through transfer, and the publish whitelist follows the
@@ -814,12 +827,7 @@ export class AdminService implements OnModuleInit {
     if (role !== Role.ADMIN && role !== Role.EDITOR && role !== Role.VIEWER) {
       throw new ValidationError('Invalid project member role');
     }
-    const userOnProject = await this.prisma.userOnProject.findFirst({
-      where: { userId, projectId },
-    });
-    if (!userOnProject) {
-      throw new ProjectMemberNotFoundError();
-    }
+    const userOnProject = await this.requireLiveProjectMember(projectId, userId);
     if (userOnProject.role === Role.OWNER) {
       throw new ProjectOwnerRequiresTransferError();
     }
@@ -828,23 +836,13 @@ export class AdminService implements OnModuleInit {
   }
 
   async transferProjectOwnership(projectId: string, userId: string) {
-    const userOnProject = await this.prisma.userOnProject.findFirst({
-      where: { userId, projectId },
-    });
-    if (!userOnProject) {
-      throw new ProjectMemberNotFoundError();
-    }
+    await this.requireLiveProjectMember(projectId, userId);
     await this.teamService.transferOwnership(projectId, userId);
     return this.prisma.userOnProject.findFirstOrThrow({ where: { userId, projectId } });
   }
 
   async removeProjectMember(projectId: string, userId: string) {
-    const userOnProject = await this.prisma.userOnProject.findFirst({
-      where: { userId, projectId },
-    });
-    if (!userOnProject) {
-      throw new ProjectMemberNotFoundError();
-    }
+    const userOnProject = await this.requireLiveProjectMember(projectId, userId);
     if (userOnProject.role === Role.OWNER) {
       throw new ProjectOwnerRequiresTransferError();
     }
@@ -853,7 +851,9 @@ export class AdminService implements OnModuleInit {
       await tx.userOnProject.delete({ where: { id: userOnProject.id } });
       // If the member was active in this project, activate another project
       if (userOnProject.actived) {
-        const other = await tx.userOnProject.findFirst({ where: { userId } });
+        const other = await tx.userOnProject.findFirst({
+          where: { userId, project: { deletedAt: null } },
+        });
         if (other) {
           await tx.userOnProject.update({
             where: { id: other.id },

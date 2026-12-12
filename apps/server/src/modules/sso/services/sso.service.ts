@@ -83,7 +83,10 @@ export class SsoService {
   // --- Provider connections ---
 
   async findById(id: string): Promise<ProjectSSOIdentityProvider | null> {
-    return this.prisma.projectSSOIdentityProvider.findUnique({ where: { id } });
+    // A deleted project's providers can't start or finish a sign-in.
+    return this.prisma.projectSSOIdentityProvider.findFirst({
+      where: { id, project: { deletedAt: null } },
+    });
   }
 
   private async findByIdOrThrow(id: string): Promise<ProjectSSOIdentityProvider> {
@@ -169,7 +172,7 @@ export class SsoService {
       return [];
     }
     return this.prisma.projectSSOIdentityProvider.findMany({
-      where: { projectId, status: 'active' },
+      where: { projectId, status: 'active', project: { deletedAt: null } },
       select: { id: true, name: true, type: true },
       orderBy: { createdAt: 'asc' },
     });
@@ -182,8 +185,8 @@ export class SsoService {
     logoUrl: string | null;
     providers: Pick<ProjectSSOIdentityProvider, 'id' | 'name' | 'type'>[];
   }> {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
       select: { name: true, logoUrl: true },
     });
     const providers = await this.listPublicProviders(projectId);

@@ -18,7 +18,7 @@ Legend: `[x]` covered · `[ ]` pending · `[~]` documented gap (see note).
 - [x] **localizations** — createLocalization, updateLocalization, setDefaultLocalization, deleteLocalization, listLocalizations
 
 ## Phase 2 — A-class remaining
-- [x] **projects** — getProjectConfig, getProjectLicenseInfo, updateProjectName, updateProjectLicense (happy-path = documented gap)
+- [x] **projects** — getProjectConfig, getProjectLicenseInfo, updateProjectName, updateProjectLicense (happy-path = documented gap), projectDeletionPreflight, requestProjectDeletionCode, deleteProject (`project-deletion.e2e-spec.ts`: lockout of dashboard / SDK / API key, then purge)
 - [x] **team** — getInvites, getTeamMembers, getInvite, inviteTeamMember, removeTeamMember, changeTeamMemberRole, cancelInvite, activeUserProject
 - [x] **analytics** — queryContentAnalytics, queryContentQuestionAnalytics, queryBizSession, deleteSession, endSession, querySessionDetail, listSessionsDetail, querySessionsByExternalId, queryTooltipTargetMissingSessions, queryTrackerUsers
 - [x] **utilities** — globalConfig, queryOembedInfo (network — graceful-error covered), createPresignedUrl (S3 — branches by env config)

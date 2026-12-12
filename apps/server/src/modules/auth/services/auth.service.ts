@@ -809,7 +809,8 @@ export class AuthService implements OnModuleInit {
       where: {
         userId,
         role: { not: Role.OWNER },
-        project: { ssoSettings: { is: { requireSso: true } } },
+        // A deleted project's enforcement must not lock its members out.
+        project: { deletedAt: null, ssoSettings: { is: { requireSso: true } } },
       },
       select: { projectId: true },
     });
@@ -1440,7 +1441,11 @@ export class AuthService implements OnModuleInit {
   // Users acquire additional projects through team invites or admin-driven
   // ownership transfers, not through this path.
   async createOwnedProject(userId: string, name: string) {
-    const existingCount = await this.prisma.userOnProject.count({ where: { userId } });
+    // Deleted projects don't count: an owner who deleted their only project
+    // starts over from here.
+    const existingCount = await this.prisma.userOnProject.count({
+      where: { userId, project: { deletedAt: null } },
+    });
     if (existingCount > 0) {
       throw new ParamsError('You already belong to a project');
     }

@@ -2,10 +2,13 @@ import { useMutation } from '@apollo/client';
 import { useCallback } from 'react';
 import { type TypedQueryOptions, useTypedQuery } from '../query';
 import {
+  DeleteProjectDocument,
   GetProjectConfigDocument,
   type GetProjectConfigQuery,
   type GetProjectConfigQueryVariables,
   GetProjectLicenseInfoDocument,
+  ProjectDeletionPreflightDocument,
+  RequestProjectDeletionCodeDocument,
   UpdateProjectDocument,
   UpdateProjectLicenseDocument,
 } from '../graphql';
@@ -85,5 +88,45 @@ export const useUpdateProjectLicenseMutation = () => {
     [mutation],
   );
 
+  return { invoke, loading, error };
+};
+
+// Project deletion: preflight (blockers + verification mode), the emailed
+// code, and the delete itself. Always read fresh — the subscription state
+// that blocks deletion changes outside this page.
+export const useProjectDeletionPreflightQuery = (projectId: string | undefined, skip = false) => {
+  const { data, loading, error, refetch } = useTypedQuery(ProjectDeletionPreflightDocument, {
+    variables: { projectId: projectId! },
+    skip: !projectId || skip,
+    fetchPolicy: 'network-only',
+    notifyOnError: false,
+  });
+  return { preflight: data?.projectDeletionPreflight, loading, error, refetch };
+};
+
+export const useRequestProjectDeletionCodeMutation = () => {
+  const [mutation, { loading, error }] = useMutation(RequestProjectDeletionCodeDocument);
+  const invoke = useCallback(
+    async (projectId: string): Promise<boolean> => {
+      const response = await mutation({ variables: { projectId } });
+      return !!response.data?.requestProjectDeletionCode?.success;
+    },
+    [mutation],
+  );
+  return { invoke, loading, error };
+};
+
+export const useDeleteProjectMutation = () => {
+  const [mutation, { loading, error }] = useMutation(DeleteProjectDocument);
+  const invoke = useCallback(
+    async (
+      projectId: string,
+      input: { verificationCode?: string; confirmText?: string },
+    ): Promise<boolean> => {
+      const response = await mutation({ variables: { projectId, ...input } });
+      return !!response.data?.deleteProject?.success;
+    },
+    [mutation],
+  );
   return { invoke, loading, error };
 };

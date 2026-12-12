@@ -90,8 +90,13 @@ const ADMIN: Capability[] = [
 ];
 
 // Money and ownership itself. Checkout / portal sessions are created against
-// the OWNER's own Stripe customer, and only the OWNER may hand the project on.
-const OWNER_ONLY: Capability[] = [Capability.BillingManage, Capability.TeamTransferOwnership];
+// the OWNER's own Stripe customer, only the OWNER may hand the project on,
+// and only the OWNER may delete it.
+const OWNER_ONLY: Capability[] = [
+  Capability.BillingManage,
+  Capability.TeamTransferOwnership,
+  Capability.ProjectDelete,
+];
 
 export const ROLE_CAPABILITIES: Record<Role, Capability[]> = {
   [Role.VIEWER]: [...READ],
