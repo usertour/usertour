@@ -19,6 +19,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { isLegacyKey } from '../utils/legacy-path.util';
 import type { FileMetadata, StorageDriver } from './storage-driver';
 
 @Injectable()
@@ -144,6 +145,59 @@ export class S3Driver implements StorageDriver, OnModuleDestroy {
     }
     const page = await client.send(new ListObjectsV2Command(input));
     return (page.Contents ?? []).map(({ Key }) => ({ Key, VersionId: undefined }));
+  }
+
+  // A filename is not a folder prefix. Keep the current version until all
+  // older versions and markers are gone so retries can still check its ETag.
+  async deleteLegacyFile(key: string, etag: string) {
+    if (!isLegacyKey(key) || !etag || etag === '*') throw new ParamsError();
+    const { client, Bucket } = this.connection();
+    const { Status } = await client.send(new GetBucketVersioningCommand({ Bucket }));
+    if (Status !== 'Enabled' && Status !== 'Suspended') {
+      const page = await client.send(new ListObjectsV2Command({ Bucket, Prefix: key, MaxKeys: 1 }));
+      const object = page.Contents?.[0];
+      if (object?.Key !== key) return;
+      if (object.ETag !== etag) throw new Error('Legacy file changed during deletion');
+      await client.send(new DeleteObjectCommand({ Bucket, Key: key, IfMatch: etag }));
+      const check = await client.send(
+        new ListObjectsV2Command({ Bucket, Prefix: key, MaxKeys: 1 }),
+      );
+      if (check.Contents?.[0]?.Key === key) {
+        throw new Error('Legacy file still exists after deletion');
+      }
+      return;
+    }
+
+    // S3 returns the exact key before lexicographically longer neighbours.
+    // Re-reading the first page handles interrupted and multi-page drains.
+    let previous: string | undefined;
+    for (;;) {
+      const page = await client.send(
+        new ListObjectVersionsCommand({ Bucket, Prefix: key, MaxKeys: 1000 }),
+      );
+      const versions = (page.Versions ?? []).filter((v) => v.Key === key);
+      const markers = (page.DeleteMarkers ?? []).filter((v) => v.Key === key);
+      if (!versions.length && !markers.length) return;
+      // Keep the newest data version pinned even behind a delete marker.
+      // Remove that version before the current marker to avoid republishing it.
+      const newest = versions[0];
+      if (newest && newest.ETag !== etag) throw new Error('Legacy file changed during deletion');
+      let batch = [...versions.slice(1), ...markers.filter((v) => !v.IsLatest)];
+      if (!batch.length) batch = newest ? [newest] : markers;
+      const objects = batch.map(({ Key, VersionId }) => ({ Key, VersionId }));
+      if (
+        !objects.length ||
+        objects.some((o) => !o.VersionId) ||
+        previous === objects[0].VersionId
+      ) {
+        throw new Error('Legacy file deletion made no progress');
+      }
+      previous = objects[0].VersionId;
+      const { Errors } = await client.send(
+        new DeleteObjectsCommand({ Bucket, Delete: { Objects: objects, Quiet: true } }),
+      );
+      if (Errors?.length) throw new Error('Storage rejected a legacy version deletion');
+    }
   }
 
   async deleteFolder(prefix: string) {

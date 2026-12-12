@@ -1,4 +1,10 @@
-import { FileStorageUnavailableError, ParamsError } from '@/modules/common/errors/errors';
+import type { Config } from '@/modules/common/types/config.type';
+import { isLegacyKey, legacyStorage, looksLikeLegacyKey } from '../utils/legacy-path.util';
+import {
+  FileStorageUnavailableError,
+  ParamsError,
+  UploadUnavailableError,
+} from '@/modules/common/errors/errors';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { v4 } from 'uuid';
@@ -94,6 +100,31 @@ export class FileStorageService {
 
   listFiles(owner: FileOwner, temporary = false) {
     return this.driver.list(ownerPrefix(owner, temporary));
+  }
+
+  get legacyStorage() {
+    const s3 = this.config.get<Config['aws']['s3']>('aws.s3');
+    // A configured bucket without its public origin cannot be reconciled.
+    return s3?.domain || s3?.bucket ? legacyStorage(s3) : undefined;
+  }
+
+  async *listLegacyFiles() {
+    for await (const keys of this.driver.list('')) yield keys.filter(looksLikeLegacyKey);
+  }
+
+  async legacyMetadata(key: string) {
+    if (!isLegacyKey(key)) throw new ParamsError();
+    try {
+      return await this.driver.stat(key);
+    } catch (error) {
+      if (error instanceof UploadUnavailableError) return null;
+      throw error;
+    }
+  }
+
+  async deleteLegacyFile(key: string, etag: string) {
+    if (!isLegacyKey(key)) throw new ParamsError();
+    await this.driver.deleteLegacyFile(key, etag);
   }
 
   async deleteProjectFiles(projectId: string) {

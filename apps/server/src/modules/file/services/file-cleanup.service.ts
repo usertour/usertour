@@ -2,6 +2,7 @@ import { FileStorageService } from '@/modules/file-storage/services/file-storage
 import { ownerPrefix } from '@/modules/file-storage/utils/file-path.util';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
+import { purgeLegacyFiles } from '../legacy/legacy-purge';
 import { fileOwner } from '../utils/file-owner.util';
 import { lockFile } from '../utils/lock-file.util';
 
@@ -47,18 +48,14 @@ export class FileCleanupService {
   // A live project lock held by completion prevents soft deletion until
   // the last copy has settled. No new copies can start after that.
   async purgeProjectFiles(projectId: string) {
+    const prefix = ownerPrefix({ type: 'project', id: projectId });
+    await purgeLegacyFiles(this.prisma, this.storage, projectId, prefix);
     if (!this.storage.managedUploadsEnabled) {
       // Signing always creates a row first. Even with uploads disabled,
       // preserve that evidence if the storage credentials have since gone.
       const file = await this.prisma.file.findFirst({ where: { projectId }, select: { id: true } });
       if (!file) return;
     }
-    const prefix = ownerPrefix({ type: 'project', id: projectId });
-    const outside = await this.prisma.file.findFirst({
-      where: { projectId, NOT: { path: { startsWith: prefix } } },
-      select: { id: true },
-    });
-    if (outside) throw new Error(`File ${outside.id} requires legacy storage reconciliation`);
     // Drain both prefixes, even when an interrupted write left no matching row.
     await this.storage.deleteProjectFiles(projectId);
   }

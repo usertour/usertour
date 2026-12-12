@@ -199,6 +199,14 @@ model Project {
   @@index([deletedAt, purgeAfter])
 }
 
+/// Keep unresolved legacy keys out of automatic deletion even after the
+/// referring project is gone. No account, project or document data is retained.
+model LegacyFileHold {
+  path      String   @id
+  reason    String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+}
+
 enum FileStatus {
   PENDING
   UPLOADED
@@ -214,24 +222,27 @@ enum FilePurpose {
 
 /// The database enforces exactly one owner. The uploader may leave the project.
 model File {
-  id          String      @id @default(cuid())
-  projectId   String?
-  project     Project?    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  userId      String?
-  user        User?       @relation("UserOwnedFiles", fields: [userId], references: [id], onDelete: Cascade)
-  createdById String?
-  createdBy   User?       @relation("FileUploader", fields: [createdById], references: [id], onDelete: SetNull)
-  purpose     FilePurpose
+  id              String      @id @default(cuid())
+  projectId       String?
+  project         Project?    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId          String?
+  user            User?       @relation("UserOwnedFiles", fields: [userId], references: [id], onDelete: Cascade)
+  createdById     String?
+  createdBy       User?       @relation("FileUploader", fields: [createdById], references: [id], onDelete: SetNull)
+  purpose         FilePurpose
   /// Final object key relative to the bucket. The original name is for display only.
-  path        String      @unique
-  name        String
-  size        BigInt
-  mimeType    String
-  status      FileStatus  @default(PENDING)
-  expiresAt   DateTime?   @db.Timestamptz(6)
-  createdAt   DateTime    @default(now()) @db.Timestamptz(6)
-  updatedAt   DateTime    @updatedAt @db.Timestamptz(6)
-  deletedAt   DateTime?   @db.Timestamptz(6)
+  path            String      @unique
+  /// Only reviewed legacy objects carry a storage identity and a pinned ETag.
+  legacyStorageId String?
+  legacyETag      String?
+  name            String
+  size            BigInt
+  mimeType        String
+  status          FileStatus  @default(PENDING)
+  expiresAt       DateTime?   @db.Timestamptz(6)
+  createdAt       DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @db.Timestamptz(6)
+  deletedAt       DateTime?   @db.Timestamptz(6)
 
   @@index([projectId, status])
   @@index([userId])
