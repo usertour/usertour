@@ -118,7 +118,16 @@ export class UtilitiesService {
       needsSystemAdminSetup = !user;
     }
 
+    // Partial storage configuration must surface an upload error, never
+    // silently switch a failed upload to inline data.
+    const s3 = this.configService.get('aws.s3');
+    const configured =
+      s3 &&
+      [s3.region, s3.endpoint, s3.accessKeyId, s3.secretAccessKey, s3.bucket, s3.domain].some(
+        Boolean,
+      );
     return {
+      imageUploadMode: s3?.managedUploadsEnabled ? 'managed' : configured ? 'legacy' : 'inline',
       isSelfHostedMode,
       apiUrl,
       mcpServerUrl,

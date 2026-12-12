@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useBlocker, useParams } from 'react-router-dom';
+import { usePendingUploads } from '@/hooks/pending-uploads';
 import { useEvent } from 'react-use';
 import {
   useBuilderMethods,
@@ -38,7 +39,10 @@ export const BuilderLeaveGuard = () => {
   const { saveContent } = useBuilderMethods();
   const saveState = useSaveState();
   const isBusy = useIsBusy();
-  const hasUnsavedWork = isBusy || saveState.status === 'dirty' || saveState.status === 'error';
+  const { envId, contentType, contentId } = useParams();
+  const uploading = usePendingUploads(contentId);
+  const hasUnsavedWork =
+    uploading || isBusy || saveState.status === 'dirty' || saveState.status === 'error';
 
   useEvent('beforeunload', (event: BeforeUnloadEvent) => {
     if (hasUnsavedWork) {
@@ -46,7 +50,6 @@ export const BuilderLeaveGuard = () => {
     }
   });
 
-  const { envId, contentType, contentId } = useParams();
   const builderPath = `/env/${envId}/${contentType}/${contentId}/builder`;
   const blocker = useBlocker(({ nextLocation }) => {
     if (!hasUnsavedWork) {
@@ -84,6 +87,7 @@ export const BuilderLeaveGuard = () => {
     <LeaveConfirmDialog
       open={blocker.state === 'blocked'}
       leaving={leaving}
+      uploading={uploading}
       onSaveAndLeave={async () => {
         const attempt = leaveAttemptRef.current + 1;
         leaveAttemptRef.current = attempt;

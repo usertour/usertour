@@ -883,6 +883,7 @@ export type GlobalConfig = {
   apiUrl: Scalars['String']['output'];
   authProviders: Array<Scalars['String']['output']>;
   configuredOAuthProviders: Array<Scalars['String']['output']>;
+  imageUploadMode: Scalars['String']['output'];
   isSelfHostedMode: Scalars['Boolean']['output'];
   machineTranslationEnabled: Scalars['Boolean']['output'];
   mcpServerUrl: Scalars['String']['output'];

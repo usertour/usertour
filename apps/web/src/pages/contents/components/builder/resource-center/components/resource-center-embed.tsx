@@ -35,7 +35,6 @@ import {
 import { useCurrentTheme } from '@/pages/contents/components/builder/hooks/use-current-theme';
 import { useOembedInfo } from '@/pages/contents/components/builder/hooks/use-oembed-info';
 import { useResourceCenterEditor } from '@/pages/contents/components/builder/resource-center/use-resource-center-editor';
-import { useUpload } from '@/hooks/use-upload';
 
 // Inline content editing in the preview is limited to these element types.
 const ENABLED_ELEMENT_TYPES = [
@@ -69,7 +68,6 @@ const ResourceCenterEmbedContent = (props: ResourceCenterEmbedContentProps) => {
   const { messageEditSlots } = props;
   const { currentPage } = useWidgetResourceCenterContext();
   const { data: localData, updateBlock } = useResourceCenterEditor();
-  const { upload } = useUpload();
   const projectId = useProjectId();
   const { attributeList } = useAttributeList();
   const getOembedInfo = useOembedInfo();
@@ -90,7 +88,6 @@ const ResourceCenterEmbedContent = (props: ResourceCenterEmbedContentProps) => {
     return (
       <ContentEditor
         zIndex={BUILDER_Z.canvas}
-        customUploadRequest={upload}
         initialValue={block.content}
         onValueChange={(value: ContentEditorRoot[]) => {
           if (!isEqual(value, block.content)) {
@@ -103,7 +100,7 @@ const ResourceCenterEmbedContent = (props: ResourceCenterEmbedContentProps) => {
         getOembedInfo={getOembedInfo}
       />
     );
-  }, [currentPage, localData, upload, updateBlock, projectId, attributeList, getOembedInfo]);
+  }, [currentPage, localData, updateBlock, projectId, attributeList, getOembedInfo]);
 
   return (
     <>
@@ -122,7 +119,6 @@ const ResourceCenterEmbedContent = (props: ResourceCenterEmbedContentProps) => {
 
 export const ResourceCenterEmbed = () => {
   const { data: localData, updateBlock } = useResourceCenterEditor();
-  const { upload } = useUpload();
   const theme = useCurrentTheme({ fallbackToDefault: true });
   const [expanded, setExpanded] = useState(true);
   const { shouldShowMadeWith = true } = useBuilderConfig();
@@ -194,7 +190,6 @@ export const ResourceCenterEmbed = () => {
           slots[block.id] = (
             <ContentEditor
               zIndex={BUILDER_Z.canvas}
-              customUploadRequest={upload}
               initialValue={richTextBlock.content}
               onValueChange={(value: ContentEditorRoot[]) => {
                 if (!isEqual(value, richTextBlock.content)) {
@@ -211,7 +206,7 @@ export const ResourceCenterEmbed = () => {
       }
     }
     return slots;
-  }, [localData, upload, updateBlock, projectId, attributeList, getOembedInfo]);
+  }, [localData, updateBlock, projectId, attributeList, getOembedInfo]);
 
   if (!theme) {
     return null;

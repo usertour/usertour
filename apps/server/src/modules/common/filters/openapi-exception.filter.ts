@@ -47,6 +47,7 @@ const DOMAIN_ERROR_STATUS: Record<string, HttpStatus> = {
   E0054: HttpStatus.BAD_REQUEST,
   E0061: HttpStatus.NOT_FOUND, // WebhookNotFoundError
   E0062: HttpStatus.NOT_FOUND, // WebhookMessageNotFoundError
+  E0082: HttpStatus.BAD_REQUEST, // InvalidFileReferenceError
 };
 
 @Catch()

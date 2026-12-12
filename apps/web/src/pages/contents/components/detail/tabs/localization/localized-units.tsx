@@ -5,7 +5,7 @@ import {
   getErrorMessage,
 } from '@usertour/helpers';
 import { useQueryOembedInfoLazyQuery } from '@usertour/data';
-import { useUpload } from '@/hooks/use-upload';
+import { useImageUpload } from '@/components/upload';
 import { ImageEditIcon, RiSparkling2Line, SpinnerIcon } from '@usertour/icons';
 import { cn } from '@usertour/tailwind';
 import type { ContentEditorEmebedElement, ResourceCenterData } from '@usertour/types';
@@ -22,7 +22,6 @@ import {
   useToast,
 } from '@usertour/ui';
 import Upload from 'rc-upload';
-import { UploadRequestOption } from 'rc-upload/lib/interface';
 import { Fragment, ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -328,9 +327,7 @@ const DestinationUnitRow = (props: UnitRowProps) => {
 const ImageUnitRow = (props: UnitRowProps) => {
   const { unit, disabled, outdated, onOutdatedResolved, onUnitChange } = props;
   const { t } = useTranslation();
-  const { upload } = useUpload();
   const [remoteImageUrl, setRemoteImageUrl] = useState<string>('');
-  const [isUploading, setIsUploading] = useState<boolean>(false);
 
   const handleUrlChange = (url: string) => {
     if (outdated) {
@@ -339,16 +336,13 @@ const ImageUnitRow = (props: UnitRowProps) => {
     onUnitChange({ path: unit.path, value: url.trim() === '' ? null : url });
   };
 
-  const handleCustomUploadRequest = async (option: UploadRequestOption) => {
-    setIsUploading(true);
-    try {
-      const url = await upload(option.file as File);
-      handleUrlChange(url);
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
+  const { handleUpload, previewUrl, isUploading, accept, inline } = useImageUpload({
+    purpose: 'CONTENT_IMAGE',
+    nodeId: unit.path,
+    value: unit.translatedText,
+    onUploadSuccess: handleUrlChange,
+  });
+  const displayUrl = previewUrl ?? unit.translatedText;
   return (
     <Popover>
       <div className={FIELD_GRID}>
@@ -357,34 +351,33 @@ const ImageUnitRow = (props: UnitRowProps) => {
           <img src={unit.sourceText} className="max-h-40 max-w-full rounded" />
         </div>
         <div className="flex flex-col gap-2">
-          {isUploading ? (
-            <div className="flex h-24 items-center justify-center">
-              <SpinnerIcon className="h-8 w-8 animate-spin" />
-            </div>
-          ) : unit.translatedText ? (
-            <img src={unit.translatedText} className="max-h-40 max-w-full rounded" />
+          {displayUrl ? (
+            <img src={displayUrl} className="max-h-40 max-w-full rounded" />
           ) : (
             <div className="flex h-24 items-center justify-center rounded-md border border-dashed border-border text-sm text-muted-foreground">
               {t('contents.localization.image.usingOriginal')}
             </div>
           )}
           <div className="flex flex-row flex-wrap gap-1">
-            <Upload
-              accept="image/*"
-              disabled={disabled}
-              customRequest={(option) => {
-                void handleCustomUploadRequest(option as UploadRequestOption);
-              }}
-            >
-              <Button
-                variant="ghost"
+            {/* Translation units only accept HTTP(S) media URLs. */}
+            {!inline && (
+              <Upload
+                accept={accept}
                 disabled={disabled}
-                className="h-auto w-auto p-1 text-primary hover:text-primary"
+                customRequest={(option) => {
+                  void handleUpload(option);
+                }}
               >
-                <ImageEditIcon className="mx-1 fill-primary" />
-                {t('contents.localization.image.uploadImage')}
-              </Button>
-            </Upload>
+                <Button
+                  variant="ghost"
+                  disabled={disabled}
+                  className="h-auto w-auto p-1 text-primary hover:text-primary"
+                >
+                  <ImageEditIcon className="mx-1 fill-primary" />
+                  {t('contents.localization.image.uploadImage')}
+                </Button>
+              </Upload>
+            )}
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
@@ -397,7 +390,7 @@ const ImageUnitRow = (props: UnitRowProps) => {
             </PopoverTrigger>
             <Button
               variant="ghost"
-              disabled={disabled || unit.translatedText === ''}
+              disabled={disabled || isUploading || unit.translatedText === ''}
               className="h-auto w-auto p-1 text-primary hover:text-primary"
               onClick={() => handleUrlChange('')}
             >
@@ -424,7 +417,7 @@ const ImageUnitRow = (props: UnitRowProps) => {
           <Button
             className="h-9 flex-none py-1"
             variant="ghost"
-            disabled={isUnusableMediaUrl(remoteImageUrl)}
+            disabled={isUploading || isUnusableMediaUrl(remoteImageUrl)}
             onClick={() => handleUrlChange(remoteImageUrl.trim())}
           >
             <ArrowRightIcon className="mr-1" />

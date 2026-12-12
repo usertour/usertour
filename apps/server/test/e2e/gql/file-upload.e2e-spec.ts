@@ -3,11 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from 'nestjs-prisma';
 import sharp from 'sharp';
 import { StorageDriver } from '@/modules/file-storage/drivers/storage-driver';
+import { ContentService } from '@/modules/content/services/content.service';
 import { FileCleanupService } from '@/modules/file/services/file-cleanup.service';
 import { ProjectPurgeService } from '@/modules/projects/services/project-purge.service';
 import { graphql, gqlData, gqlErrorCode } from '../auth';
 import { createTestApp } from '../create-test-app';
-import { buildProject } from '../factories';
+import { buildProject, buildEnvironment, buildLocalization } from '../factories';
 import { buildAuthorizedUser, teardownProject } from './_support';
 
 describe('Managed file uploads (GraphQL and PostgreSQL)', () => {
@@ -87,6 +88,23 @@ describe('Managed file uploads (GraphQL and PostgreSQL)', () => {
       }
     }
     await app?.close();
+  });
+
+  it('announces the upload mode without exposing signing credentials', async () => {
+    const config = app.get(ConfigService);
+    const original = config.get('aws.s3');
+    const mode = async () =>
+      gqlData(await graphql(app, { query: 'query { globalConfig { imageUploadMode } }' }))
+        .globalConfig.imageUploadMode;
+    try {
+      expect(await mode()).toBe('managed');
+      config.set('aws.s3', { bucket: 'partial' });
+      expect(await mode()).toBe('legacy');
+      config.set('aws.s3', {});
+      expect(await mode()).toBe('inline');
+    } finally {
+      config.set('aws.s3', original);
+    }
   });
 
   it('requires a signed-in user and checks ownership, purpose and size before signing', async () => {
@@ -177,6 +195,94 @@ describe('Managed file uploads (GraphQL and PostgreSQL)', () => {
       [`projects/${projectId}/${id}/`],
     ]);
     expect(await prisma.file.findUnique({ where: { id } })).toBeNull();
+  });
+
+  it('checks managed URLs on writes and carries IDs through translations, copies and URL-only edits', async () => {
+    const { id } = await pending(owner);
+    const { id: environmentId } = await buildEnvironment(prisma, { projectId });
+    const createDraft = (url: string) =>
+      graphql(app, {
+        token: owner.token,
+        query:
+          'mutation ($data: ContentInput!) { createContent(data: $data) { id editedVersionId } }',
+        variables: {
+          data: {
+            name: 'Image test',
+            type: 'announcement',
+            environmentId,
+            data: { introContent: [{ element: { type: 'image', url } }] },
+          },
+        },
+      });
+    const url = `https://cdn.example/images/projects/${projectId}/${id}/image.png`;
+    expect(gqlErrorCode(await createDraft(url))).toBe('E0082');
+    expect(gqlData(await complete(owner.token, id)).completeFileUpload.url).toBe(url);
+    const draft = gqlData(await createDraft(url)).createContent;
+    const versionId = draft.editedVersionId;
+    const read = async (id: string) =>
+      (await prisma.version.findUniqueOrThrow({ where: { id } })).data;
+    const stored = { introContent: [{ element: { type: 'image', url, fileId: id } }] };
+    expect(await read(versionId)).toEqual(stored);
+    const write = (image: Record<string, unknown>) =>
+      graphql(app, {
+        token: owner.token,
+        query:
+          'mutation ($data: VersionUpdateInput!) { updateContentVersion(data: $data) { id data } }',
+        variables: {
+          data: {
+            versionId,
+            content: { data: { introContent: [{ element: { type: 'image', ...image } }] } },
+          },
+        },
+      });
+
+    const content = app.get(ContentService);
+    const otherProject = await buildProject(prisma);
+    try {
+      const other = await buildEnvironment(prisma, { projectId: otherProject.id });
+      await expect(
+        content.createContent({
+          environmentId: other.id,
+          type: 'announcement',
+          data: { introContent: [{ element: { type: 'image', url } }] },
+        }),
+      ).rejects.toMatchObject({ code: 'E0082' });
+    } finally {
+      await teardownProject(prisma, otherProject.id);
+    }
+    const locale = await buildLocalization(prisma, { projectId });
+    await content.saveVersionLocalization(versionId, locale.id, () => ({
+      localized: { introContent: [{ element: { type: 'image', url } }] },
+    }));
+    const copy = await content.duplicateContent(draft.id, 'Image copy');
+    const copyVersion = await prisma.version.findFirstOrThrow({ where: { contentId: copy.id } });
+    expect(copyVersion.data).toEqual(stored);
+    const translation = await prisma.versionOnLocalization.findFirstOrThrow({
+      where: { versionId: copyVersion.id },
+    });
+    expect(translation.localized).toEqual(stored);
+
+    for (const image of [
+      { url, fileId: 'wrong' },
+      { url: 'blob:https://app.test/tmp' },
+      { url: `${url}?bypass` },
+      { url: url.replace('/projects/', '/temporary/projects/') },
+    ]) {
+      expect(gqlErrorCode(await write(image))).toBe('E0082');
+    }
+    expect(await read(versionId)).toEqual(stored);
+    await prisma.file.update({ where: { id }, data: { deletedAt: new Date() } });
+    expect(gqlErrorCode(await createDraft(url))).toBe('E0082');
+    gqlData(await write({ url, alt: 'Edited' }));
+    expect(await read(versionId)).toEqual({
+      introContent: [{ element: { type: 'image', url, alt: 'Edited', fileId: id } }],
+    });
+    const external = 'https://example.org/photo.png';
+    gqlData(await write({ url: external, fileId: id }));
+    expect(await read(versionId)).toEqual({
+      introContent: [{ element: { type: 'image', url: external } }],
+    });
+    expect(gqlErrorCode(await write({ url }))).toBe('E0082');
   });
 
   it('blocks new uploads and confirmations after deletion and retries purge before dropping rows', async () => {

@@ -298,13 +298,16 @@ function compileElement(
         children: null,
       };
     }
-    case 'image':
+    case 'image': {
+      const { fileId: previousId, ...style } = keepStyle;
+      const fileId = block.fileId ?? (keepStyle.url === block.url ? previousId : undefined);
       return {
         id,
         element: {
-          ...keepStyle,
+          ...style,
           type: 'image',
           url: block.url,
+          ...(fileId ? { fileId } : {}),
           ...(block.alt ? { alt: block.alt } : {}),
           ...(block.link
             ? { link: { url: block.link.url, openType: block.link.newTab ? 'new' : 'same' } }
@@ -314,6 +317,7 @@ function compileElement(
         },
         children: null,
       };
+    }
     case 'button':
       return {
         id,

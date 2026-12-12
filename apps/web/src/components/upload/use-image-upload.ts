@@ -1,87 +1,103 @@
-import { useCallback, useState } from 'react';
-
-import { useUpload } from '@/hooks/use-upload';
-import { useToast } from '@usertour/ui';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useToast } from '@usertour/ui';
+import { getErrorMessage } from '@usertour/helpers';
+import type { FilePurpose } from '@usertour/data';
+import { useUpload } from '@/hooks/use-upload';
+import { MANAGED_TYPES, type UploadedImage } from '@/hooks/image-transfer';
+import { startPreview } from '@/hooks/pending-uploads';
 
-interface RcUploadOption {
+interface UploadOption {
   file: File | Blob | string;
-  onProgress?: (event: { percent?: number }) => void;
   onError?: (error: Error, body?: unknown) => void;
-  onSuccess?: (body: { url: string }) => void;
+  onSuccess?: (body: UploadedImage) => void;
 }
 
-interface UseImageUploadProps {
-  onUploadSuccess: (url: string) => void;
+interface ImageUploadProps {
+  purpose?: FilePurpose;
+  nodeId?: string;
+  value?: string | null;
+  onUploadSuccess: (url: string, fileId?: string) => void;
 }
 
-/**
- * Uploads an image to S3 via a presigned URL, falling back to an inline
- * base64 data URL when S3 isn't reachable. Shaped for rc-upload's
- * `customRequest`. Generic — no business knowledge; used by the shared
- * `ImageUploadWidget` and the theme avatar tab.
- */
-export const useImageUpload = ({ onUploadSuccess }: UseImageUploadProps) => {
-  const [isUploading, setIsUploading] = useState(false);
+export const useImageUpload = ({
+  purpose = 'THEME_IMAGE',
+  nodeId,
+  value,
+  onUploadSuccess,
+}: ImageUploadProps) => {
   const { toast } = useToast();
   const { t } = useTranslation();
-  // Presigned-URL upload to S3; a failure falls back to base64 below.
-  const { upload: uploadToS3 } = useUpload();
+  const { upload, projectId, contentId, inline, managed } = useUpload(purpose);
+  const [previewUrl, setPreviewUrl] = useState<string>();
+  const current = useRef<ReturnType<typeof startPreview>>();
+  const onSuccess = useRef(onUploadSuccess);
+
+  // Width, styling and other edits made during the PUT must survive completion.
+  useLayoutEffect(() => {
+    onSuccess.current = onUploadSuccess;
+  }, [onUploadSuccess]);
+  useLayoutEffect(() => {
+    setPreviewUrl(undefined);
+    return () => {
+      current.current?.dispose();
+      current.current = undefined;
+    };
+  }, [nodeId, value, projectId, contentId, purpose]);
 
   const handleUpload = useCallback(
-    (option: RcUploadOption) => {
-      setIsUploading(true);
-
+    async (option: UploadOption) => {
       const file = option.file;
-      if (!(file instanceof File)) {
-        const error = new Error('Invalid file type');
-        toast({ variant: 'destructive', title: t('components.upload.invalidFile') });
-        option.onError?.(error);
-        setIsUploading(false);
+      if (
+        !(file instanceof File) ||
+        !file.type.startsWith('image/') ||
+        (managed && !MANAGED_TYPES.includes(file.type))
+      ) {
+        const title = t(
+          managed ? 'components.upload.managedTypes' : 'components.upload.invalidImageFile',
+        );
+        toast({ variant: 'destructive', title });
+        option.onError?.(new Error(title));
         return;
       }
 
-      const processUpload = async () => {
-        try {
-          let url = '';
-
-          // Try AWS upload first, fallback to base64
-          try {
-            url = await uploadToS3(file);
-          } catch {
-            // Fallback to base64 if AWS upload fails
-            url = await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(reader.result as string);
-              reader.onerror = () => reject(new Error('Failed to read file'));
-              reader.readAsDataURL(file);
-            });
-          }
-
-          if (url) {
-            option.onSuccess?.({ url });
-            onUploadSuccess(url);
-          } else {
-            const error = new Error('Upload failed');
-            toast({
-              variant: 'destructive',
-              title: t('components.upload.uploadFailed'),
-            });
-            option.onError?.(error);
-          }
-        } catch (err) {
-          const error = err instanceof Error ? err : new Error('Upload failed');
-          toast({ variant: 'destructive', title: error.message });
-          option.onError?.(error);
-        } finally {
-          setIsUploading(false);
-        }
-      };
-
-      processUpload();
+      current.current?.dispose();
+      const preview = startPreview(file, contentId);
+      current.current = preview;
+      setPreviewUrl(preview.url);
+      try {
+        const result = await upload(file, preview.signal);
+        if (preview.signal.aborted) return;
+        onSuccess.current(result.url, result.fileId);
+        option.onSuccess?.(result);
+      } catch (err) {
+        if (preview.signal.aborted) return;
+        const title = getErrorMessage(err);
+        toast({
+          variant: 'destructive',
+          title,
+          action: {
+            label: t('contentBuilder.common.retry'),
+            onClick: () => {
+              if (current.current === preview) void handleUpload(option);
+            },
+          },
+        });
+        option.onError?.(new Error(title));
+      } finally {
+        preview.dispose();
+        if (current.current === preview) setPreviewUrl(undefined);
+      }
     },
-    [onUploadSuccess, uploadToS3, toast],
+    [contentId, managed, upload, t, toast],
   );
 
-  return { handleUpload, isUploading };
+  return {
+    handleUpload,
+    inline,
+    previewUrl,
+    isUploading: !!previewUrl,
+    managed,
+    accept: managed ? MANAGED_TYPES.join(',') : 'image/*',
+  };
 };

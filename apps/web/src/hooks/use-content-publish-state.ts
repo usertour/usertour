@@ -1,5 +1,6 @@
 import { hasStepBody } from '@usertour/helpers';
 import { useAppContext } from '@/contexts/app-context';
+import { usePendingUploads } from '@/hooks/pending-uploads';
 import { useContentDetailUI } from '@/contexts/content-detail-ui-context';
 import { useEnvironmentList } from '@/hooks/use-environment-list';
 import { useContentDetail } from '@/hooks/use-content-detail';
@@ -10,6 +11,7 @@ import { useMemo } from 'react';
 
 export const useContentPublishState = () => {
   const { contentId, isSaving } = useContentDetailUI();
+  const uploading = usePendingUploads(contentId);
   const { content } = useContentDetail(contentId);
   const { version } = useContentVersion(content?.editedVersionId);
   const { isViewOnly } = useAppContext();
@@ -20,7 +22,7 @@ export const useContentPublishState = () => {
       return true;
     }
 
-    if (isViewOnly || isSaving) {
+    if (isViewOnly || isSaving || uploading) {
       return true;
     }
 
@@ -56,5 +58,5 @@ export const useContentPublishState = () => {
       ?.autoStartRules;
 
     return !trackerEventId || !trackerConditions?.length;
-  }, [content, version, environmentList, isViewOnly, isSaving]);
+  }, [content, version, environmentList, isViewOnly, isSaving, uploading]);
 };

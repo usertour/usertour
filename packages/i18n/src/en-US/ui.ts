@@ -269,6 +269,8 @@ const translations = {
       uploading: 'Uploading',
       uploadedImage: 'Uploaded image',
       invalidImageFile: 'Please select a valid image file.',
+      managedTypes: 'Choose a PNG, JPG, GIF or WebP image.',
+      managedHint: 'PNG, JPG, GIF or WebP, up to {{mb}} MB.',
       unsupportedImageType: 'Only PNG, JPG, or SVG files are supported.',
       maxFileSizeExceeded: 'Max file size is {{mb}}MB.',
       invalidFile: 'Please select a valid file',

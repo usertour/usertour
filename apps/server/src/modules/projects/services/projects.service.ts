@@ -1,3 +1,4 @@
+import { FileReferenceService } from '@/modules/file/services/file-reference.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
 import { ConfigService } from '@nestjs/config';
@@ -25,6 +26,7 @@ export class ProjectsService {
 
   constructor(
     private prisma: PrismaService,
+    private readonly files: FileReferenceService,
     private licenseService: LicenseService,
     private configService: ConfigService,
     private cache: ProjectCacheService,
@@ -84,6 +86,13 @@ export class ProjectsService {
       throw new ParamsError('Project not found or no access');
     }
 
+    if (data.logoUrl) {
+      const previous = await this.prisma.project.findUnique({
+        where: { id: projectId },
+        select: { logoUrl: true },
+      });
+      await this.files.normalize(this.prisma, projectId, data, previous);
+    }
     return this.prisma.project.update({
       where: { id: projectId },
       data: {

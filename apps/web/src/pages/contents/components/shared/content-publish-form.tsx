@@ -18,6 +18,7 @@ import { getErrorMessage } from '@usertour/helpers';
 import * as React from 'react';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { usePendingUploads } from '@/hooks/pending-uploads';
 import { useContentDetailUI } from '@/contexts/content-detail-ui-context';
 import { useContentDetail } from '@/hooks/use-content-detail';
 import { useMemberPublishScope } from '@/hooks/use-member-publish-scope';
@@ -47,6 +48,7 @@ export const ContentPublishForm = (props: ContentPublishFormProps) => {
   );
   const [selectedEnvironments, setSelectedEnvironments] = React.useState<string[]>([]);
   const { contentId } = useContentDetailUI();
+  const uploading = usePendingUploads(contentId);
   const { content } = useContentDetail(contentId);
   const contentTypeMeta = getContentTypeMeta(content?.type);
 
@@ -121,6 +123,7 @@ export const ContentPublishForm = (props: ContentPublishFormProps) => {
   }, [environmentList, version?.id, content?.contentOnEnvironments, content?.publishedVersion]);
 
   const handleOnSubmit = useCallback(async () => {
+    if (uploading) return;
     if (!environmentList) {
       toast({
         variant: 'destructive',
@@ -167,7 +170,16 @@ export const ContentPublishForm = (props: ContentPublishFormProps) => {
       showToast(false, getDefinitionReferenceErrorMessage(error, t) ?? getErrorMessage(error));
       setIsLoading(false);
     }
-  }, [environmentList, publishVersion, onSubmit, selectedEnvironments, toast, versionId, t]);
+  }, [
+    uploading,
+    environmentList,
+    publishVersion,
+    onSubmit,
+    selectedEnvironments,
+    toast,
+    versionId,
+    t,
+  ]);
 
   if (!version) {
     return null;
@@ -230,7 +242,9 @@ export const ContentPublishForm = (props: ContentPublishFormProps) => {
           <Button
             className="flex-none"
             type="submit"
-            disabled={isLoading || selectedEnvironments.length === 0 || allEnvironmentsUpToDate}
+            disabled={
+              uploading || isLoading || selectedEnvironments.length === 0 || allEnvironmentsUpToDate
+            }
             onClick={handleOnSubmit}
           >
             {isLoading && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}

@@ -1403,6 +1403,30 @@ describe('clearing a unit (null — distinct from a blank value, which keeps)', 
     );
   };
 
+  it('keeps the ID of the rendered image through overrides, unrelated edits and resets', () => {
+    const source = createSourceContents();
+    const image = (tree: typeof source) => getElement<ContentEditorImageElement>(tree, 4);
+    image(source).fileId = 'source-file';
+    const path = '0.0.4:image.url';
+    const translated = applyContentsTranslationUnits(
+      source,
+      undefined,
+      new Map([[path, 'https://example.com/fr.png']]),
+    );
+    expect(image(translated).fileId).toBeUndefined();
+    image(translated).fileId = 'translated-file';
+    const edited = applyContentsTranslationUnits(
+      source,
+      translated,
+      new Map([['0.0.1:button.text', 'Next']]),
+    );
+    expect(image(edited).fileId).toBe('translated-file');
+    expect(image(mergeLocalizedEditorContents(source, edited)).fileId).toBe('translated-file');
+    const cleared = applyContentsTranslationUnits(source, edited, new Map([[path, null]]));
+    expect(image(cleared).fileId).toBeUndefined();
+    expect(image(mergeLocalizedEditorContents(source, cleared)).fileId).toBe('source-file');
+  });
+
   it('clears text, an image url and an embed url back to untranslated, leaving other units alone', () => {
     const source = createSourceContents();
     const translated = applyContentsTranslationUnits(

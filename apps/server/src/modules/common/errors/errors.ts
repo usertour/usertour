@@ -1419,3 +1419,11 @@ export class FileStorageUnavailableError extends BaseError {
     'zh-CN': '文件存储暂不可用，请稍后重试或联系管理员。',
   };
 }
+
+export class InvalidFileReferenceError extends BaseError {
+  code = 'E0082';
+  messageDict = {
+    en: 'This image is unavailable for this project. Choose another image or upload it again.',
+    'zh-CN': '此图片在当前项目中不可用，请选择其他图片或重新上传。',
+  };
+}

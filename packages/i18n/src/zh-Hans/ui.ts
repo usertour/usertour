@@ -259,6 +259,8 @@ const translations = {
       uploading: '上传中',
       uploadedImage: '已上传图片',
       invalidImageFile: '请选择有效的图片文件。',
+      managedTypes: '请选择 PNG、JPG、GIF 或 WebP 图片。',
+      managedHint: '支持 PNG、JPG、GIF 或 WebP，最大 {{mb}} MB。',
       unsupportedImageType: '仅支持 PNG、JPG 或 SVG 格式。',
       maxFileSizeExceeded: '文件大小不能超过 {{mb}}MB。',
       invalidFile: '请选择有效的文件',

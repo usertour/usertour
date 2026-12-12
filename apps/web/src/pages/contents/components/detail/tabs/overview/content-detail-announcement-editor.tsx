@@ -8,7 +8,6 @@ import { useAttributeList } from '@/hooks/use-attribute-list';
 import { isVersionPublished } from '@/utils/content';
 import { useOembedInfo } from '@/pages/contents/components/builder/hooks/use-oembed-info';
 import { useContentListQuery, type Theme } from '@usertour/data';
-import { useUpload } from '@/hooks/use-upload';
 import { ContentEditor } from '@/components/editor';
 import { ContentEditorSerialize } from '@usertour/widget';
 import { buildConfig, convertSettings, convertToCssVars } from '@usertour/helpers';
@@ -475,7 +474,6 @@ const AnnouncementContentColumn = () => {
   const { version } = useContentVersion(content?.editedVersionId);
   const { isViewOnly, project, environment } = useAppContext();
   const { attributeList } = useAttributeList();
-  const { upload } = useUpload();
   const { themeList } = useThemeList();
   const getOembedInfo = useOembedInfo();
 
@@ -612,7 +610,6 @@ const AnnouncementContentColumn = () => {
               ) : (
                 <ContentEditor
                   zIndex={10002}
-                  customUploadRequest={upload}
                   initialValue={data.introContent}
                   onValueChange={handleIntroContentChange}
                   projectId={projectId}
@@ -685,7 +682,6 @@ const AnnouncementContentColumn = () => {
                 ) : (
                   <ContentEditor
                     zIndex={10003}
-                    customUploadRequest={upload}
                     initialValue={data.detailContent}
                     onValueChange={handleDetailContentChange}
                     projectId={projectId}

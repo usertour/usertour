@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { INestApplication } from '@nestjs/common';
 import { Capability } from '@usertour/types';
 import { PrismaService } from 'nestjs-prisma';
@@ -416,6 +417,43 @@ describe('API v2 version.data codec (e2e)', () => {
       expect(res.status).toBe(400);
       // discriminatedUnion surfaces the image branch's error — not a bare "Invalid input"
       expect(res.body.error.message).toMatch(/percent|pixels|fill/i);
+    });
+
+    it('keeps a managed image through URL-only edits and rejects mismatched IDs with a 400', async () => {
+      const token = await mint([Capability.ContentRead, Capability.ContentUpdate]);
+      const config = app.get(ConfigService);
+      const original = config.get('aws.s3.domain');
+      const path = `projects/${projectId}/banner/image.png`;
+      const file = await prisma.file.create({
+        data: {
+          path,
+          projectId,
+          status: 'UPLOADED',
+          purpose: 'CONTENT_IMAGE',
+          name: 'image.png',
+          mimeType: 'image/png',
+          size: 123,
+        },
+      });
+      const url = `https://assets.example/${path}`;
+      try {
+        config.set('aws.s3.domain', 'https://assets.example');
+        const save = (image: object) =>
+          write(banner, { data: { content: [{ type: 'image', ...image }] } }, token);
+        expect((await save({ url })).status).toBe(200);
+        const read = async () => (await readData(banner, token)).body.data.content[0];
+        const image = await read();
+        expect(image).toMatchObject({ url, fileId: file.id });
+        expect((await save({ id: image.id, url, alt: 'Edited' })).status).toBe(200);
+        expect(await read()).toMatchObject({ url, fileId: file.id, alt: 'Edited' });
+        const bad = await save({ url, fileId: 'not-the-file' });
+        expect(bad.status).toBe(400);
+        expect(bad.body.error.code).toBe('E0082');
+        expect((await save({ ...image, url: 'https://example.com/logo.png' })).status).toBe(200);
+        expect(await read()).not.toHaveProperty('fileId');
+      } finally {
+        config.set('aws.s3.domain', original);
+      }
     });
 
     it('rejects an empty image url', async () => {

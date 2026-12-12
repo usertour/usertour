@@ -39,6 +39,9 @@ export class GlobalConfigDTO {
   @Field(() => Boolean)
   projectDeletionEnabled: boolean;
 
+  @Field(() => String)
+  imageUploadMode: string;
+
   /**
    * ALLOW_PRIVATE_NETWORK_EGRESS: outbound targets (webhooks, SSO discovery)
    * may be private / non-HTTPS. The web mirrors it to relax the HTTPS-only

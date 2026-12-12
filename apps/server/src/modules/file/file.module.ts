@@ -5,6 +5,7 @@ import { QUEUE_FILE_EXPIRY } from './constants/file-expiry-queue.constant';
 import { FileResolver } from './file.resolver';
 import { FileExpiryProcessor } from './processors/file-expiry.processor';
 import { FileCleanupService } from './services/file-cleanup.service';
+import { FileReferenceService } from './services/file-reference.service';
 import { FileService } from './services/file.service';
 
 @Module({
@@ -12,7 +13,13 @@ import { FileService } from './services/file.service';
     FileStorageModule,
     BullModule.registerQueue({ name: QUEUE_FILE_EXPIRY, prefix: 'file_cron' }),
   ],
-  providers: [FileService, FileResolver, FileCleanupService, FileExpiryProcessor],
-  exports: [FileService, FileCleanupService],
+  providers: [
+    FileService,
+    FileReferenceService,
+    FileResolver,
+    FileCleanupService,
+    FileExpiryProcessor,
+  ],
+  exports: [FileService, FileReferenceService, FileCleanupService],
 })
 export class FileModule {}

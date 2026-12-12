@@ -677,6 +677,9 @@ const walkElementFields = (
       const imageElement = element;
       const partnerImage = partnerElement as ContentEditorImageElement | undefined;
       visitField('image.url', imageElement.url, partnerImage?.url, 'media', (value) => {
+        if (value !== imageElement.url) {
+          imageElement.fileId = partnerImage?.url === value ? partnerImage.fileId : undefined;
+        }
         imageElement.url = value;
       });
       visitField('image.alt', imageElement.alt, partnerImage?.alt, 'text', (value) => {

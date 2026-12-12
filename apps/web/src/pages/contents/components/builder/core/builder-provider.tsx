@@ -1,3 +1,4 @@
+import { UploadScope } from '@/hooks/use-upload';
 import { createContext, useMemo, useRef } from 'react';
 import { useAutoSave } from '@/pages/contents/components/builder/core/lifecycle/use-auto-save';
 import { useContentLoader } from '@/pages/contents/components/builder/core/lifecycle/use-content-loader';
@@ -83,7 +84,7 @@ export const BuilderProvider = (props: BuilderProviderProps) => {
     <BuilderProviderContext.Provider value={providerValue}>
       <BuilderLeaveGuard />
       <VersionConflictDialog />
-      {children}
+      <UploadScope.Provider value={providerValue.config}>{children}</UploadScope.Provider>
     </BuilderProviderContext.Provider>
   );
 };

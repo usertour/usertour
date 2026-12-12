@@ -12,10 +12,11 @@ import type { UploadAvatarTabProps } from './types';
 export const UploadAvatarTab = memo<UploadAvatarTabProps>((props) => {
   const { avatarUrl, isCurrentUpload, onUploadSuccess, onRemove, disabled } = props;
   const { t } = useTranslation();
-  const { handleUpload, isUploading } = useImageUpload({
+  const { handleUpload, isUploading, previewUrl, accept, managed } = useImageUpload({
+    value: avatarUrl,
     onUploadSuccess,
   });
-  const showPreview = isCurrentUpload && avatarUrl;
+  const showPreview = previewUrl || (isCurrentUpload && avatarUrl);
   const isDisabledOrUploading = disabled || isUploading;
   const uploadedAvatarLabel = t('themeBuilder.actions.uploadedAvatar');
 
@@ -26,13 +27,17 @@ export const UploadAvatarTab = memo<UploadAvatarTabProps>((props) => {
           {t('themeBuilder.actions.uploadAvatarTitle')}
         </h4>
         <p className="text-sm text-muted-foreground">
-          {t('themeBuilder.actions.uploadAvatarHint')}
+          {managed
+            ? t('components.upload.managedHint', { mb: 2 })
+            : t('themeBuilder.actions.uploadAvatarHint')}
         </p>
       </div>
 
       <Upload
-        accept={ACCEPT_FILE_TYPES}
-        customRequest={handleUpload}
+        accept={managed ? accept : ACCEPT_FILE_TYPES}
+        customRequest={(option) => {
+          void handleUpload(option);
+        }}
         disabled={isDisabledOrUploading}
         className="block min-w-0"
       >
@@ -66,7 +71,7 @@ export const UploadAvatarTab = memo<UploadAvatarTabProps>((props) => {
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="relative w-12 h-12 flex-shrink-0 rounded-full overflow-hidden bg-muted/70 flex items-center justify-center">
               <img
-                src={avatarUrl}
+                src={previewUrl ?? avatarUrl}
                 alt={uploadedAvatarLabel}
                 className="w-full h-full object-cover"
               />
@@ -89,7 +94,7 @@ export const UploadAvatarTab = memo<UploadAvatarTabProps>((props) => {
                   variant="ghost"
                   size="icon"
                   onClick={() => onRemove?.()}
-                  disabled={disabled}
+                  disabled={isDisabledOrUploading}
                 >
                   <RiDeleteBinFill className="text-destructive w-4 h-4" />
                 </Button>

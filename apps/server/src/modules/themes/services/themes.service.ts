@@ -1,3 +1,4 @@
+import { FileReferenceService } from '@/modules/file/services/file-reference.service';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
 import type { NewTheme } from '../types/new-theme.type';
@@ -12,11 +13,13 @@ import { deletedDependencyRestoreError } from '@/modules/references/utils/delete
 export class ThemesService {
   constructor(
     private prisma: PrismaService,
+    private readonly files: FileReferenceService,
     private readonly cache: ProjectCacheService,
     private readonly references: ReferencesService,
   ) {}
 
   async createTheme(data: NewTheme) {
+    await this.files.normalize(this.prisma, data.projectId, data);
     if (data.isDefault) {
       await this.unsetThemeDefault(data.projectId);
     }
@@ -57,6 +60,7 @@ export class ThemesService {
     if (!theme || theme.isSystem) {
       throw new ParamsError();
     }
+    await this.files.normalize(this.prisma, theme.projectId, others, theme);
     const updated = await this.prisma.theme.update({
       where: { id },
       data: { ...others },
