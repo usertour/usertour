@@ -1233,6 +1233,7 @@ const translations = {
       environmentsAllBadge: 'All',
       environmentsCount_one: '{{count}} env',
       environmentsCount_other: '{{count}} envs',
+      projectsNoneBadge: 'No projects',
       environmentsNoneBadge: 'No environments',
       environmentsNoneTooltip:
         'The environments this key was scoped to have been deleted, so it can no longer act on any environment. Edit it to select new environments, or delete it.',

@@ -1160,6 +1160,7 @@ const translations = {
       scopesCount_other: '{{count}} 项权限',
       environmentsAllBadge: '全部',
       environmentsCount_other: '{{count}} 个环境',
+      projectsNoneBadge: '无可用项目',
       environmentsNoneBadge: '无可用环境',
       environmentsNoneTooltip:
         '此密钥圈定的环境已被删除,目前无法对任何环境操作。请编辑重新选择环境,或删除此密钥。',
