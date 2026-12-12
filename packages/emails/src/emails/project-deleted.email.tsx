@@ -9,8 +9,8 @@ export interface ProjectDeletedEmailProps {
   deletedAt: Date;
   /** When the purge may erase the data; it runs on or after this moment. */
   purgeAfter: Date;
-  /** The delete ended a subscription that was set to cancel at period end. */
-  subscriptionEnded: boolean;
+  /** The subscription was scheduled to cancel when the project was deleted. */
+  subscriptionCancellationScheduled: boolean;
 }
 
 // The server's clock is UTC; the recipient's time zone is unknown.
@@ -23,7 +23,8 @@ export const subject = (props: ProjectDeletedEmailProps): string =>
   `${props.projectName} was deleted on Usertour`;
 
 export const ProjectDeletedEmail = (props: ProjectDeletedEmailProps) => {
-  const { projectName, deletedBy, deletedAt, purgeAfter, subscriptionEnded } = props;
+  const { projectName, deletedBy, deletedAt, purgeAfter, subscriptionCancellationScheduled } =
+    props;
 
   return (
     <EmailLayout
@@ -40,10 +41,10 @@ export const ProjectDeletedEmail = (props: ProjectDeletedEmailProps) => {
         Its environments, content, users, companies and analytics will be permanently erased after{' '}
         {formatDate(purgeAfter)}. A deleted project can't be restored.
       </Text>
-      {subscriptionEnded ? (
+      {subscriptionCancellationScheduled ? (
         <Text style={paragraphStyle}>
-          The project's subscription ended with the delete, without a refund for the rest of the
-          period. It won't be charged again.
+          The project's subscription was already scheduled to end. We're processing the cancellation
+          now. There's no refund for the remainder of the billing period.
         </Text>
       ) : null}
       <Text style={paragraphStyle}>
@@ -59,7 +60,7 @@ ProjectDeletedEmail.PreviewProps = {
   deletedBy: 'Jane Doe (jane@acme.com)',
   deletedAt: new Date('2026-12-11T02:49:00Z'),
   purgeAfter: new Date('2026-12-18T02:49:00Z'),
-  subscriptionEnded: true,
+  subscriptionCancellationScheduled: true,
 } satisfies ProjectDeletedEmailProps;
 
 export default ProjectDeletedEmail;

@@ -36,6 +36,7 @@ describe('GraphQL project deletion (e2e)', () => {
   let ownerId: string;
   let token: string;
   let apiKey: string;
+  let apiKeyId: string;
   let v1Key: string;
   let bizUserId: string;
   const mailed: string[] = [];
@@ -44,6 +45,14 @@ describe('GraphQL project deletion (e2e)', () => {
   const DELETE = `mutation ($projectId: String!, $code: String) {
     deleteProject(projectId: $projectId, verificationCode: $code) { success }
   }`;
+
+  const personalKeys = async () => {
+    const res = await graphql(harness.app, {
+      token,
+      query: 'query { apiTokens { name projectIds environmentIds } }',
+    });
+    return gqlData(res).apiTokens;
+  };
 
   const companiesPath = () => `/v2/projects/${projectId}/environments/${environment.id}/companies`;
 
@@ -71,7 +80,8 @@ describe('GraphQL project deletion (e2e)', () => {
 
     const minted = await graphql(app, {
       token,
-      query: 'mutation ($input: CreateApiTokenInput!) { createApiToken(input: $input) { token } }',
+      query:
+        'mutation ($input: CreateApiTokenInput!) { createApiToken(input: $input) { token apiToken { id } } }',
       variables: {
         input: {
           name: 'deletion-e2e',
@@ -82,6 +92,7 @@ describe('GraphQL project deletion (e2e)', () => {
       },
     });
     apiKey = gqlData(minted).createApiToken.token;
+    apiKeyId = gqlData(minted).createApiToken.apiToken.id;
     v1Key = (await buildAccessToken(prisma, { environmentId: environment.id })).accessToken;
   }, 60000);
 
@@ -203,6 +214,10 @@ describe('GraphQL project deletion (e2e)', () => {
     });
     expect(gqlData(me).me.projects).toEqual([]);
 
+    expect(await personalKeys()).toEqual([
+      { name: 'deletion-e2e', projectIds: [], environmentIds: [] },
+    ]);
+
     const refusedSdk = await connectExpectingError(harness.baseUrl, {
       token: environment.token,
       externalUserId: 'deletion-e2e-user',
@@ -232,6 +247,19 @@ describe('GraphQL project deletion (e2e)', () => {
     const created = gqlData(res).createOwnedProject;
     createdProjectIds.push(created.id);
     expect(created.id).not.toBe(projectId);
+
+    // A multi-project key retains only its surviving project and environment.
+    const liveEnv = await prisma.environment.findFirstOrThrow({ where: { projectId: created.id } });
+    const key = await prisma.apiToken.update({
+      where: { id: apiKeyId },
+      data: {
+        allowedEnvironmentIds: [environment.id, liveEnv.id],
+        projects: { create: { projectId: created.id } },
+      },
+    });
+    expect(await personalKeys()).toEqual([
+      { name: key.name, projectIds: [created.id], environmentIds: [liveEnv.id] },
+    ]);
   });
 
   it('purges the data idempotently and keeps the user', async () => {
@@ -246,6 +274,7 @@ describe('GraphQL project deletion (e2e)', () => {
     await purge.purgeProject(projectId);
 
     expect(await prisma.project.findUnique({ where: { id: projectId } })).toBeNull();
+    expect((await personalKeys())[0].environmentIds).not.toContain(environment.id);
     expect(await prisma.environment.count({ where: { projectId } })).toBe(0);
     expect(await prisma.bizUser.count({ where: { id: bizUserId } })).toBe(0);
     expect(await prisma.bizEvent.count({ where: { bizUserId } })).toBe(0);

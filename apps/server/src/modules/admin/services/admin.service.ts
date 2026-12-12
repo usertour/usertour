@@ -338,6 +338,7 @@ export class AdminService implements OnModuleInit {
         take: pageSize,
         include: {
           projects: {
+            where: { project: { deletedAt: null } },
             select: { id: true },
           },
         },
@@ -742,13 +743,18 @@ export class AdminService implements OnModuleInit {
   // Project Members Management
   // ============================================================================
 
-  async getProjectMembers(projectId: string) {
+  private async requireLiveProject(projectId: string) {
     const project = await this.prisma.project.findFirst({
       where: { id: projectId, deletedAt: null },
+      select: { id: true },
     });
     if (!project) {
       throw new ProjectNotFoundError();
     }
+  }
+
+  async getProjectMembers(projectId: string) {
+    await this.requireLiveProject(projectId);
 
     const members = await this.prisma.userOnProject.findMany({
       where: { projectId },
@@ -767,12 +773,7 @@ export class AdminService implements OnModuleInit {
   }
 
   async addProjectMember(projectId: string, userId: string, role: string) {
-    const project = await this.prisma.project.findFirst({
-      where: { id: projectId, deletedAt: null },
-    });
-    if (!project) {
-      throw new ProjectNotFoundError();
-    }
+    await this.requireLiveProject(projectId);
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
@@ -805,6 +806,17 @@ export class AdminService implements OnModuleInit {
     });
   }
 
+  private async requireLiveProjectMember(projectId: string, userId: string) {
+    await this.requireLiveProject(projectId);
+    const member = await this.prisma.userOnProject.findFirst({
+      where: { userId, projectId, project: { deletedAt: null } },
+    });
+    if (!member) {
+      throw new ProjectMemberNotFoundError();
+    }
+    return member;
+  }
+
   /**
    * Same rules as the project's own team management (TeamService): the OWNER
    * row moves only through transfer, and the publish whitelist follows the
@@ -815,12 +827,7 @@ export class AdminService implements OnModuleInit {
     if (role !== Role.ADMIN && role !== Role.EDITOR && role !== Role.VIEWER) {
       throw new ValidationError('Invalid project member role');
     }
-    const userOnProject = await this.prisma.userOnProject.findFirst({
-      where: { userId, projectId },
-    });
-    if (!userOnProject) {
-      throw new ProjectMemberNotFoundError();
-    }
+    const userOnProject = await this.requireLiveProjectMember(projectId, userId);
     if (userOnProject.role === Role.OWNER) {
       throw new ProjectOwnerRequiresTransferError();
     }
@@ -829,23 +836,13 @@ export class AdminService implements OnModuleInit {
   }
 
   async transferProjectOwnership(projectId: string, userId: string) {
-    const userOnProject = await this.prisma.userOnProject.findFirst({
-      where: { userId, projectId },
-    });
-    if (!userOnProject) {
-      throw new ProjectMemberNotFoundError();
-    }
+    await this.requireLiveProjectMember(projectId, userId);
     await this.teamService.transferOwnership(projectId, userId);
     return this.prisma.userOnProject.findFirstOrThrow({ where: { userId, projectId } });
   }
 
   async removeProjectMember(projectId: string, userId: string) {
-    const userOnProject = await this.prisma.userOnProject.findFirst({
-      where: { userId, projectId },
-    });
-    if (!userOnProject) {
-      throw new ProjectMemberNotFoundError();
-    }
+    const userOnProject = await this.requireLiveProjectMember(projectId, userId);
     if (userOnProject.role === Role.OWNER) {
       throw new ProjectOwnerRequiresTransferError();
     }

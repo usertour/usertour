@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
 
-import { graphql, gqlData, signToken } from '../auth';
+import { graphql, gqlData, gqlErrorCode, signToken } from '../auth';
 import { buildUser, buildProject, buildMembership } from '../factories';
 import { teardownProject } from './_support';
 
@@ -689,6 +689,54 @@ describe('GraphQL admin (e2e)', () => {
     });
     return { owner, project };
   };
+
+  it('excludes deleted projects from user counts and rejects stale member mutations', async () => {
+    const { project } = await projectWithOwner();
+    const { owner: member } = await projectWithOwner();
+    const membership = await buildMembership(prisma, {
+      userId: member.id,
+      projectId: project.id,
+      role: 'ADMIN',
+    });
+    await prisma.project.update({ where: { id: project.id }, data: { deletedAt: new Date() } });
+
+    const users = await graphql(app, {
+      token,
+      query: 'query ($query: String) { adminUsers(query: $query) { items { id projectCount } } }',
+      variables: { query: member.email },
+    });
+    expect(gqlData(users).adminUsers.items).toEqual([{ id: member.id, projectCount: 1 }]);
+
+    for (const mutation of [
+      'adminChangeProjectMemberRole(projectId: $projectId, userId: $userId, role: "VIEWER")',
+      'adminTransferProjectOwnership(projectId: $projectId, userId: $userId)',
+      'adminRemoveProjectMember(projectId: $projectId, userId: $userId)',
+    ]) {
+      const res = await graphql(app, {
+        token,
+        query: `mutation ($projectId: String!, $userId: String!) { ${mutation} }`,
+        variables: { projectId: project.id, userId: member.id },
+      });
+      expect(gqlErrorCode(res)).toBe('E0068');
+    }
+    expect(await prisma.userOnProject.findUnique({ where: { id: membership.id } })).toMatchObject({
+      role: 'ADMIN',
+    });
+  });
+
+  it('reports a missing member separately when the project is live', async () => {
+    const { project } = await projectWithOwner();
+    const nonMember = await buildUser(prisma);
+    userIds.push(nonMember.id);
+    const res = await graphql(app, {
+      token,
+      query: `mutation ($projectId: String!, $userId: String!) {
+        adminRemoveProjectMember(projectId: $projectId, userId: $userId)
+      }`,
+      variables: { projectId: project.id, userId: nonMember.id },
+    });
+    expect(gqlErrorCode(res)).toBe('E0069');
+  });
 
   describe('adminProjectMembers', () => {
     it('lists members with role + isOwner flags', async () => {

@@ -71,6 +71,9 @@ export const PersonalApiKeysList = () => {
       header: t('settings.personalApiKeys.columns.projects'),
       cell: (token) => (
         <div className="flex flex-wrap gap-1">
+          {token.projectIds.length === 0 && (
+            <Badge variant="destructive">{t('settings.personalApiKeys.projectsNoneBadge')}</Badge>
+          )}
           {token.projectIds.map((id) => (
             <Badge key={id} variant="secondary">
               {projectNameById[id] ?? id}
@@ -87,7 +90,9 @@ export const PersonalApiKeysList = () => {
       // delete sweep shrinks a list but never widens it to "all" — the key can act on
       // NOTHING, so rendering it as "All" would state the exact opposite.
       cell: (token) =>
-        token.environmentIds && token.environmentIds.length === 0 ? (
+        token.projectIds.length === 0 ? (
+          <span className="text-muted-foreground">—</span>
+        ) : token.environmentIds && token.environmentIds.length === 0 ? (
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>

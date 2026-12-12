@@ -203,7 +203,7 @@ export class ProjectDeletionService {
       requester,
       deletedAt: now,
       purgeAfter,
-      subscriptionEnded: cancelAt !== null,
+      subscriptionCancellationScheduled: cancelAt !== null,
     });
 
     return { success: true };
@@ -220,9 +220,16 @@ export class ProjectDeletionService {
     requester: Requester;
     deletedAt: Date;
     purgeAfter: Date;
-    subscriptionEnded: boolean;
+    subscriptionCancellationScheduled: boolean;
   }): Promise<void> {
-    const { projectId, projectName, requester, deletedAt, purgeAfter, subscriptionEnded } = input;
+    const {
+      projectId,
+      projectName,
+      requester,
+      deletedAt,
+      purgeAfter,
+      subscriptionCancellationScheduled,
+    } = input;
     if (!this.emailService.isConfigured) {
       return;
     }
@@ -243,7 +250,7 @@ export class ProjectDeletionService {
         deletedBy: requester.name ? `${requester.name} (${requester.email})` : requester.email,
         deletedAt,
         purgeAfter,
-        subscriptionEnded,
+        subscriptionCancellationScheduled,
       });
       await Promise.all(
         [...recipients].map((to) => this.emailService.sendOrLog({ to, ...rendered })),

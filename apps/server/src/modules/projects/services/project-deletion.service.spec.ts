@@ -379,7 +379,7 @@ describe('ProjectDeletionService', () => {
         deletedBy: `Jane (${OWNER.email})`,
         deletedAt: data.deletedAt,
         purgeAfter: data.purgeAfter,
-        subscriptionEnded: true,
+        subscriptionCancellationScheduled: true,
       });
     });
 
