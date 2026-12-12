@@ -1,3 +1,4 @@
+import { FileReferenceService } from '@/modules/file/services/file-reference.service';
 import { createdAtWhere, nameContains } from '@/modules/common/utils/query-filters.util';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -87,6 +88,7 @@ export interface VersionLocalizationWrite {
 export class ContentService {
   constructor(
     private prisma: PrismaService,
+    private readonly files: FileReferenceService,
     private webSocketV2Gateway: WebSocketV2Gateway,
     private readonly cache: ProjectCacheService,
     private readonly eventEmitter: EventEmitter2,
@@ -104,6 +106,7 @@ export class ContentService {
     }
 
     return await this.prisma.$transaction(async (tx) => {
+      await this.files.normalize(tx, environment.projectId, { config, data, steps });
       const content = await tx.content.create({
         data: {
           name,
@@ -200,6 +203,7 @@ export class ContentService {
       if (!editedVersion) {
         throw new ParamsError();
       }
+      if (config) await this.files.normalize(tx, content.projectId, config, editedVersion.config);
       const editedVersionPublished = content.contentOnEnvironments?.some(
         (env) => env.published && env.publishedVersionId === editedVersion.id,
       );
@@ -291,7 +295,18 @@ export class ContentService {
       // contentVersionIsEditable() was a TOCTOU: a publish/restore landing
       // between check and write slipped through and wrote a published or
       // already-forked version.
-      await this.assertVersionEditableLocked(tx, versionId);
+      const { projectId, editedVersion } = await this.assertVersionEditableLocked(tx, versionId);
+      const existing = steps ? await tx.step.findMany({ where: { versionId } }) : [];
+      await this.files.normalize(
+        tx,
+        projectId,
+        { ...versionFields, steps },
+        {
+          data: versionFields.data !== undefined ? editedVersion.data : undefined,
+          config: versionFields.config !== undefined ? editedVersion.config : undefined,
+          steps: existing,
+        },
+      );
 
       // Write the version's scalar fields (themeId / config / data / scheduledAt).
       // Optimistic lock is opt-in per call: the builder's whole-version save sends
@@ -325,7 +340,6 @@ export class ContentService {
       // Whole-version save: upsert the entire step list by cvid so create /
       // update / delete / reorder all ride this one call; return the full
       // version so the client re-baselines from the response (no follow-up fetch).
-      const existing = await tx.step.findMany({ where: { versionId } });
       const incomingCvids = new Set(steps.map((step) => step.cvid));
 
       // Delete steps dropped from the list.
@@ -840,6 +854,7 @@ export class ContentService {
       const steps = editedVersion.steps.map((step) => duplicateStep(step));
       const newConfig = duplicateConfig(editedVersion.config as ContentConfigObject);
       const processedData = duplicateData(editedVersion.data, duplicateContent.type);
+      await this.files.normalize(tx, content.projectId, { steps, newConfig, processedData });
 
       const version = await tx.version.create({
         data: {
@@ -875,6 +890,11 @@ export class ContentService {
         where: { versionId: editedVersion.id },
       });
       if (versionLocalizations.length > 0) {
+        await this.files.normalize(
+          tx,
+          content.projectId,
+          versionLocalizations.map((row) => row.localized),
+        );
         await tx.versionOnLocalization.createMany({
           data: versionLocalizations.map((versionLocalization) => ({
             versionId: version.id,
@@ -1024,7 +1044,10 @@ export class ContentService {
   // committed state, not a stale pre-write snapshot. Use this (not the unlocked
   // check) for any write that must not land on a published or forked version.
   private async assertVersionEditableLocked(tx: Prisma.TransactionClient, versionId: string) {
-    const version = await tx.version.findUnique({ where: { id: versionId, deleted: false } });
+    const version = await tx.version.findUnique({
+      where: { id: versionId, deleted: false },
+      select: { contentId: true },
+    });
     if (!version) {
       throw new ParamsError();
     }
@@ -1033,7 +1056,7 @@ export class ContentService {
     await tx.$queryRaw`SELECT id FROM "Content" WHERE id = ${version.contentId} FOR UPDATE`;
     const contentItem = await tx.content.findUnique({
       where: { id: version.contentId, deleted: false },
-      include: { contentOnEnvironments: true },
+      include: { contentOnEnvironments: true, editedVersion: true },
     });
     if (!contentItem) {
       throw new ParamsError();
@@ -1041,9 +1064,14 @@ export class ContentService {
     const isPublished = contentItem.contentOnEnvironments?.some(
       (env) => env.published && env.publishedVersionId === versionId,
     );
-    if (contentItem.editedVersionId !== versionId || this.versionFrozen(version, isPublished)) {
+    if (
+      contentItem.editedVersionId !== versionId ||
+      !contentItem.editedVersion ||
+      this.versionFrozen(contentItem.editedVersion, isPublished)
+    ) {
       throw new VersionNotEditableError();
     }
+    return { projectId: contentItem.projectId, editedVersion: contentItem.editedVersion };
   }
 
   async listVersionLocalizations(versionId: string) {
@@ -1075,13 +1103,16 @@ export class ContentService {
       // translation could be saved onto a version that had just gone live. The
       // Content-row lock makes the two queue up — either this save sees the
       // publish and is refused, or the publish ships this save.
-      await this.assertVersionEditableLocked(tx, versionId);
+      const { projectId } = await this.assertVersionEditableLocked(tx, versionId);
       const current = await tx.versionOnLocalization.findUnique({
         where: { versionId_localizationId: { versionId, localizationId } },
       });
       // Omitted fields keep their stored value, so a state-only write (the
       // enable toggle) can never clobber a translation saved from elsewhere.
       const { enabled, localized, backup } = build(current ?? undefined);
+      if (localized != null) {
+        await this.files.normalize(tx, projectId, localized, current?.localized);
+      }
       // The schema-version stamp marks rows whose unit stores the current
       // save path wrote (semantic '' sentinel / override, never a clone). An
       // enable-only toggle must NOT stamp: it would exempt an older row from

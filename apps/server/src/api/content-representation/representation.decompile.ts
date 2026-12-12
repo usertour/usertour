@@ -215,6 +215,7 @@ function decompileElement(
           ...base,
           type: 'image',
           url: typeof e.url === 'string' ? e.url : '',
+          ...(typeof e.fileId === 'string' && e.fileId ? { fileId: e.fileId } : {}),
           ...(typeof e.alt === 'string' ? { alt: e.alt } : {}),
           ...(link ? { link } : {}),
           ...(width ? { width } : {}),

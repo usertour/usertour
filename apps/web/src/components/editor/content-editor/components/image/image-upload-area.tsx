@@ -10,10 +10,11 @@ import { LoadingSpinner } from '../../shared';
 
 export interface ImageUploadAreaProps {
   isLoading: boolean;
+  accept: string;
   onUpload: (option: ContentEditorUploadRequestOption) => Promise<void>;
 }
 
-export const ImageUploadArea = memo(({ isLoading, onUpload }: ImageUploadAreaProps) => {
+export const ImageUploadArea = memo(({ isLoading, onUpload, accept }: ImageUploadAreaProps) => {
   const handleCustomRequest = useCallback(
     (option: unknown) => {
       (async () => {
@@ -24,7 +25,7 @@ export const ImageUploadArea = memo(({ isLoading, onUpload }: ImageUploadAreaPro
   );
 
   return (
-    <Upload accept="image/*" disabled={isLoading} customRequest={handleCustomRequest}>
+    <Upload accept={accept} disabled={isLoading} customRequest={handleCustomRequest}>
       {isLoading ? (
         <LoadingSpinner size={DEFAULT_IMAGE_SIZE} />
       ) : (

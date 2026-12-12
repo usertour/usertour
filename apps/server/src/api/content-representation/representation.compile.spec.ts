@@ -526,7 +526,12 @@ describe('field-level merge', () => {
               children: [
                 {
                   id: 'b1',
-                  element: { type: 'image', url: 'old.png', width: { type: 'percent', value: 50 } },
+                  element: {
+                    type: 'image',
+                    url: 'old.png',
+                    fileId: 'old-file',
+                    width: { type: 'percent', value: 50 },
+                  },
                   children: null,
                 },
               ],
@@ -550,6 +555,7 @@ describe('field-level merge', () => {
     const compiled: any = compileStep(representation as any, existing, ids);
 
     const imageEl = compiled.data[0].children[0].children[0].element;
+    expect(imageEl.fileId).toBeUndefined();
     expect(imageEl.url).toBe('new.png'); // overwritten
     expect(imageEl.width).toEqual({ type: 'percent', value: 50 }); // preserved styling
 
@@ -645,17 +651,24 @@ describe('element + column styling round-trip', () => {
         object: 'block' as const,
         type: 'image' as const,
         url: 'x.png',
+        fileId: 'file-one',
         width: { unit: 'pixels' as const, value: 200 },
         margin: { top: 4, bottom: 4 },
       },
     ];
     const internal: any = compileContent(rep as never, undefined, ids);
     const img = internal[0].children[0].children[0].element;
+    const edited = [
+      { ...rep[0], id: internal[0].children[0].children[0].id, fileId: undefined, alt: 'new alt' },
+    ];
+    const again: any = compileContent(edited as never, internal, ids);
+    expect(again[0].children[0].children[0].element.fileId).toBe('file-one');
     expect(img.width).toEqual({ type: 'pixels', value: 200 });
     expect(img.margin).toMatchObject({ enabled: true, top: 4, bottom: 4 });
     const back: any = decompileContent(internal).blocks;
     expect(back[0]).toMatchObject({
       type: 'image',
+      fileId: 'file-one',
       width: { unit: 'pixels', value: 200 },
       margin: { top: 4, bottom: 4 },
     });

@@ -25,6 +25,7 @@ import { Ref, useCallback, useMemo, useState } from 'react';
 import { getThemeWidthByStepType } from '@usertour/widget';
 import {
   useBuilderContentRef,
+  useBuilderConfig,
   useBuilderStore,
   useProjectId,
 } from '@/pages/contents/components/builder/core';
@@ -48,6 +49,7 @@ import { ContentWidth } from '@/pages/contents/components/builder/components/con
 import { useAttributeList } from '@/hooks/use-attribute-list';
 import { useContentList } from '@/pages/contents/components/builder/hooks/use-content-list';
 import { useThemeList } from '@/hooks/use-theme-list';
+import { usePendingUploads } from '@/hooks/pending-uploads';
 import { hasMissingRequiredData } from '@usertour/helpers';
 import { PlusIcon, RiArrowLeftSLine } from '@usertour/icons';
 import { useTranslation } from 'react-i18next';
@@ -230,6 +232,7 @@ const FlowBuilderDetailBody = () => {
 };
 
 export const FlowBuilderDetailFooter = () => {
+  const uploading = usePendingUploads(useBuilderConfig().contentId);
   const contentRef = useBuilderContentRef();
   const { currentStep, setIsShowError, exitToFlow } = useFlowEditor();
   const { toast } = useToast();
@@ -314,8 +317,8 @@ export const FlowBuilderDetailFooter = () => {
 
   return (
     <CardFooter className="flex-none border-t border-border/50 p-4">
-      <Button className="w-full h-10" onClick={handleSave}>
-        {t('contentBuilder.common.save')}
+      <Button className="w-full h-10" onClick={handleSave} disabled={uploading}>
+        {t(uploading ? 'components.upload.uploading' : 'contentBuilder.common.save')}
       </Button>
     </CardFooter>
   );

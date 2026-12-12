@@ -13,11 +13,11 @@ export interface ImageActionButtonsProps {
   onReplace: (option: ContentEditorUploadRequestOption) => Promise<void>;
   onAddLeft: () => void;
   onAddRight: () => void;
-  isLoading: boolean;
+  accept: string;
 }
 
 export const ImageActionButtons = memo(
-  ({ onDelete, onReplace, onAddLeft, onAddRight, isLoading }: ImageActionButtonsProps) => {
+  ({ onDelete, onReplace, onAddLeft, onAddRight, accept }: ImageActionButtonsProps) => {
     const handleReplace = useCallback(
       (option: unknown) => {
         onReplace(option as ContentEditorUploadRequestOption);
@@ -31,8 +31,8 @@ export const ImageActionButtons = memo(
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button className="flex-none" variant="ghost" size="icon" disabled={isLoading}>
-                <Upload accept="image/*" customRequest={handleReplace}>
+              <Button className="flex-none" variant="ghost" size="icon">
+                <Upload accept={accept} customRequest={handleReplace}>
                   <ImageEditIcon className="mx-1 fill-foreground" />
                 </Upload>
               </Button>
@@ -41,7 +41,7 @@ export const ImageActionButtons = memo(
           </Tooltip>
         </TooltipProvider>
       ),
-      [handleReplace, isLoading],
+      [handleReplace, accept],
     );
 
     return (
@@ -50,7 +50,6 @@ export const ImageActionButtons = memo(
         onDelete={onDelete}
         onAddLeft={onAddLeft}
         onAddRight={onAddRight}
-        disabled={isLoading}
         renderMiddleActions={renderReplaceButton}
       />
     );

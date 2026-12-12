@@ -15,6 +15,7 @@ type UploadOption = {
 
 export interface ImageUploadWidgetProps {
   value: string | undefined;
+  purpose?: 'PROJECT_LOGO' | 'THEME_IMAGE';
   onChange: (url: string) => void;
   description?: string;
   maxSizeBytes?: number;
@@ -40,7 +41,9 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
   } = props;
   const { toast } = useToast();
   const { t } = useTranslation();
-  const { handleUpload, isUploading } = useImageUpload({
+  const { handleUpload, isUploading, previewUrl, managed, accept } = useImageUpload({
+    value,
+    purpose: props.purpose,
     onUploadSuccess: (url) => onChange(url),
   });
 
@@ -52,7 +55,7 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
         option.onError?.(new Error('Invalid file type'));
         return;
       }
-      if (!['image/png', 'image/jpeg', 'image/svg+xml'].includes(file.type)) {
+      if (!managed && !['image/png', 'image/jpeg', 'image/svg+xml'].includes(file.type)) {
         toast({ variant: 'destructive', title: t('components.upload.unsupportedImageType') });
         option.onError?.(new Error('Unsupported file type'));
         return;
@@ -68,17 +71,21 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
       }
       handleUpload(option);
     },
-    [handleUpload, maxSizeBytes, toast],
+    [handleUpload, maxSizeBytes, toast, managed, t],
   );
 
+  const displayUrl = previewUrl ?? value;
+  const hint = managed
+    ? t('components.upload.managedHint', { mb: (maxSizeBytes ?? 2 * 1024 * 1024) / 1024 / 1024 })
+    : description;
   const previewSizeClass = previewAspect === 'wide' ? 'h-12 w-24' : 'h-12 w-12';
 
   if (layout === 'inline') {
     return (
       <div className="flex items-center gap-4">
         <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted">
-          {value ? (
-            <img src={value} alt="" className="h-full w-full object-cover" />
+          {displayUrl ? (
+            <img src={displayUrl} alt="" className="h-full w-full object-cover" />
           ) : (
             <RiImageLine className="h-6 w-6 text-muted-foreground/70" />
           )}
@@ -86,7 +93,7 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <Upload
-              accept={ACCEPT_IMAGE_TYPES}
+              accept={managed ? accept : ACCEPT_IMAGE_TYPES}
               customRequest={handleFile}
               disabled={disabled || isUploading}
               className="inline-block"
@@ -116,7 +123,7 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
               </Button>
             )}
           </div>
-          {description && <p className="text-xs text-muted-foreground">{description}</p>}
+          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         </div>
       </div>
     );
@@ -124,9 +131,9 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
 
   return (
     <div className="rounded-lg border bg-card p-4">
-      {description && <p className="mb-3 text-sm text-muted-foreground">{description}</p>}
+      {hint && <p className="mb-3 text-sm text-muted-foreground">{hint}</p>}
       <Upload
-        accept={ACCEPT_IMAGE_TYPES}
+        accept={managed ? accept : ACCEPT_IMAGE_TYPES}
         customRequest={handleFile}
         disabled={disabled || isUploading}
         className="block min-w-0"
@@ -157,14 +164,14 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
           </Button>
         </div>
       </Upload>
-      {value && (
+      {displayUrl && (
         <div className="mt-4 flex min-w-0 items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <div
               className={`flex flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted/70 ${previewSizeClass}`}
             >
               <img
-                src={value}
+                src={displayUrl}
                 alt="Uploaded"
                 className={
                   previewAspect === 'wide'
@@ -185,7 +192,7 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
             variant="ghost"
             size="icon"
             onClick={() => onChange('')}
-            disabled={disabled}
+            disabled={disabled || isUploading}
           >
             <RiDeleteBinFill className="h-4 w-4 text-destructive" />
           </Button>

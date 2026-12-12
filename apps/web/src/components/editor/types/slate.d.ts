@@ -127,11 +127,3 @@ declare module 'slate' {
     type: CustomElementStrings;
   }
 }
-
-export interface UploadRequestOption {
-  onProgress?: (event: { percent?: number }) => void;
-  onError?: (event: Error, body?: any) => void;
-  onSuccess?: (body: { url: string }) => void;
-  file: File;
-}
-export type UploadFunc = (options: UploadRequestOption) => void;

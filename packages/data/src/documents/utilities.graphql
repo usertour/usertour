@@ -18,6 +18,7 @@ query globalConfig {
     require2FA
     machineTranslationEnabled
     projectDeletionEnabled
+    imageUploadMode
     allowPrivateNetworkEgress
     authProviders
     configuredOAuthProviders

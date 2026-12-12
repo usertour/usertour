@@ -16,14 +16,6 @@ export interface IconPickerProps {
   }) => void;
 }
 
-// rc-upload option type (replacing 'any')
-export interface RcUploadOption {
-  file: File | Blob | string;
-  onProgress?: (event: { percent?: number }) => void;
-  onError?: (error: Error, body?: unknown) => void;
-  onSuccess?: (body: { url: string }) => void;
-}
-
 // Icon button props
 export interface IconButtonProps {
   icon: RemixiconComponentType;

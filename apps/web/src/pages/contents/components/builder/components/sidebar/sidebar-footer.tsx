@@ -6,7 +6,8 @@ import {
   SpinnerIcon,
 } from '@usertour/icons';
 import { useTranslation } from 'react-i18next';
-import { useSaveState } from '@/pages/contents/components/builder/core';
+import { usePendingUploads } from '@/hooks/pending-uploads';
+import { useBuilderConfig, useSaveState } from '@/pages/contents/components/builder/core';
 import type { SaveState } from '@/pages/contents/components/builder/core/builder-store';
 
 export interface SidebarFooterProps {
@@ -90,15 +91,23 @@ export const SidebarFooter = (props: SidebarFooterProps) => {
   const { onSave } = props;
   const { t } = useTranslation();
   const saveState = useSaveState();
+  const uploading = usePendingUploads(useBuilderConfig().contentId);
 
   return (
     <div className="flex w-full items-center gap-3">
-      <SaveStatusIndicator saveState={saveState} onRetry={onSave} />
+      {uploading ? (
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <SpinnerIcon className="size-3.5 animate-spin" />
+          {t('components.upload.uploading')}
+        </span>
+      ) : (
+        <SaveStatusIndicator saveState={saveState} onRetry={onSave} />
+      )}
       <Button
         variant="ghost"
         className="ml-auto h-8 gap-1.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
         onClick={onSave}
-        disabled={saveState.status === 'saving'}
+        disabled={uploading || saveState.status === 'saving'}
       >
         <RiLogoutBoxRLine className="size-4" />
         {t('contentBuilder.common.exit')}

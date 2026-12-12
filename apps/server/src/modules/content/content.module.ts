@@ -1,3 +1,4 @@
+import { FileModule } from '@/modules/file/file.module';
 import { EnvironmentsModule } from '@/modules/environments/environments.module';
 import { LocalizationsModule } from '@/modules/localizations/localizations.module';
 import { ProjectsModule } from '@/modules/projects/projects.module';
@@ -13,6 +14,7 @@ import { WebSocketModule } from '@/web-socket/web-socket.module';
 
 @Module({
   imports: [
+    FileModule,
     ProjectsModule,
     EnvironmentsModule,
     LocalizationsModule,

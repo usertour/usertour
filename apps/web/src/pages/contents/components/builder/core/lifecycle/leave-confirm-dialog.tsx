@@ -31,6 +31,7 @@ export interface LeaveConfirmDialogProps {
   open: boolean;
   // Save & Leave in flight.
   leaving: boolean;
+  uploading: boolean;
   onSaveAndLeave: () => void;
   onDiscardAndLeave: () => void;
   onStay: () => void;
@@ -53,7 +54,11 @@ export const LeaveConfirmDialog = (props: LeaveConfirmDialogProps) => {
           <Button variant="outline" disabled={leaving} onClick={onDiscardAndLeave}>
             {t('contentBuilder.common.discard')}
           </Button>
-          <LoadingButton type="button" loading={leaving} onClick={onSaveAndLeave}>
+          <LoadingButton
+            type="button"
+            loading={leaving || props.uploading}
+            onClick={onSaveAndLeave}
+          >
             {t('contentBuilder.common.saveAndLeave')}
           </LoadingButton>
         </AlertDialogFooter>

@@ -4,3 +4,17 @@ mutation createPresignedUrl($fileName: String!, $storageType: String!) {
     cdnUrl
   }
 }
+
+mutation createFileUpload($data: CreateFileUploadInput!) {
+  createFileUpload(data: $data) {
+    id
+    signedUrl
+  }
+}
+
+mutation completeFileUpload($fileId: String!) {
+  completeFileUpload(fileId: $fileId) {
+    id
+    url
+  }
+}

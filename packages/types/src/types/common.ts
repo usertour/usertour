@@ -64,6 +64,7 @@ export type GlobalConfig = {
   machineTranslationEnabled: boolean;
   /** Project owners may delete their projects (PROJECT_DELETION_ENABLED). */
   projectDeletionEnabled: boolean;
+  imageUploadMode?: string;
   /** Deployment allows private / non-HTTPS outbound targets (webhooks, SSO discovery). */
   allowPrivateNetworkEgress: boolean;
   authProviders: string[];

@@ -3,19 +3,21 @@ import Upload from 'rc-upload';
 import { Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@usertour/ui';
 import { RiDeleteBinLine, RiUpload2Line, SpinnerIcon } from '@usertour/icons';
 import { LauncherIconSource } from '@usertour/types';
-import { ACCEPT_FILE_TYPES } from '@/pages/contents/components/builder/components/icon-picker/constants';
 import { IconPreview } from '@/pages/contents/components/builder/components/icon-picker/icon-preview';
-import { useIconUpload } from '@/pages/contents/components/builder/components/icon-picker/hooks/use-icon-upload';
+import { useImageUpload } from '@/components/upload';
 import type { UploadIconTabProps } from '@/pages/contents/components/builder/components/icon-picker/types';
 import { useTranslation } from 'react-i18next';
 
 export const UploadIconTab = React.memo<UploadIconTabProps>(
   ({ iconUrl, iconSource, onUploadSuccess, onRemove }) => {
-    const { handleUpload, isUploading } = useIconUpload({
+    const { handleUpload, isUploading, previewUrl, accept, managed } = useImageUpload({
+      purpose: 'ICON',
+      nodeId: iconSource,
+      value: iconUrl,
       onUploadSuccess,
     });
     const { t } = useTranslation();
-    const showPreview = iconSource === LauncherIconSource.UPLOAD && iconUrl;
+    const showPreview = previewUrl || (iconSource === LauncherIconSource.UPLOAD && iconUrl);
 
     return (
       <div className="w-full min-w-0 bg-background dark:bg-card rounded-lg shadow-sm p-4">
@@ -24,13 +26,17 @@ export const UploadIconTab = React.memo<UploadIconTabProps>(
             {t('contentBuilder.iconPicker.uploadTitle')}
           </h4>
           <p className="text-xs text-muted-foreground">
-            {t('contentBuilder.iconPicker.uploadHint')}
+            {managed
+              ? t('components.upload.managedHint', { mb: 1 })
+              : t('contentBuilder.iconPicker.uploadHint')}
           </p>
         </div>
 
         <Upload
-          accept={ACCEPT_FILE_TYPES}
-          customRequest={handleUpload}
+          accept={accept}
+          customRequest={(option) => {
+            void handleUpload(option);
+          }}
           disabled={isUploading}
           className="block min-w-0"
         >
@@ -83,7 +89,7 @@ export const UploadIconTab = React.memo<UploadIconTabProps>(
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="relative w-12 h-12 flex-shrink-0 rounded-md overflow-hidden bg-muted/70 flex items-center justify-center">
                 <IconPreview
-                  iconUrl={iconUrl}
+                  iconUrl={previewUrl ?? iconUrl ?? ''}
                   alt={t('contentBuilder.iconPicker.uploadedIcon')}
                   size="small"
                 />
@@ -103,6 +109,7 @@ export const UploadIconTab = React.memo<UploadIconTabProps>(
                     className="flex-none hover:bg-destructive/10"
                     variant="ghost"
                     size="icon"
+                    disabled={isUploading}
                     onClick={() => onRemove?.()}
                   >
                     <RiDeleteBinLine className="text-destructive w-4 h-4" />

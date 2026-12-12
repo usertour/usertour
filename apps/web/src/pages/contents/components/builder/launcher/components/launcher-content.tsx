@@ -29,12 +29,11 @@ export interface LauncherContentProps {
   theme: Theme;
   data: LauncherData;
   onValueChange: (value: ContentEditorRoot[]) => void;
-  onCustomUploadRequest: (file: File) => Promise<string>;
 }
 
 export const LauncherContentMain = forwardRef<HTMLDivElement, LauncherContentProps>(
   (props: LauncherContentProps, ref) => {
-    const { zIndex, triggerRef, theme, data, onValueChange, onCustomUploadRequest } = props;
+    const { zIndex, triggerRef, theme, data, onValueChange } = props;
     const launcherRef = useRef<HTMLDivElement>(null);
     const { shouldShowMadeWith = true } = useBuilderConfig();
     const projectId = useProjectId();
@@ -57,7 +56,6 @@ export const LauncherContentMain = forwardRef<HTMLDivElement, LauncherContentPro
                 <ContentEditor
                   attributes={attributeList || []}
                   zIndex={BUILDER_Z.canvas}
-                  customUploadRequest={onCustomUploadRequest}
                   actionItems={[...CONTENT_ACTION_CAPABILITIES[ContentDataType.LAUNCHER].actions]}
                   projectId={projectId}
                   initialValue={

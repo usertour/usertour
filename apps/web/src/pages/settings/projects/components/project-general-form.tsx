@@ -109,6 +109,7 @@ export const ProjectGeneralForm = () => {
           </QuestionTooltip>
         </h4>
         <ImageUploadWidget
+          purpose="PROJECT_LOGO"
           layout="inline"
           value={project?.logoUrl}
           onChange={handleLogoChange}

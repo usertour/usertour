@@ -827,6 +827,7 @@ export type RepresentationBlock =
       id?: string;
       type: 'image';
       url: string;
+      fileId?: string;
       alt?: string;
       link?: { url: string; newTab?: boolean };
       width?: RepresentationWidth;
@@ -953,6 +954,11 @@ export const representationBlock = z.lazy(() =>
     z.object({
       ...blockBase,
       type: z.literal('image'),
+      fileId: z
+        .string()
+        .min(1)
+        .optional()
+        .describe('Managed file ID. Omit when replacing the image URL.'),
       url: z.string().min(1, 'An image block needs a non-empty url.'),
       alt: z.string().optional(),
       link: z.object({ url: z.string(), newTab: z.boolean().optional() }).optional(),
