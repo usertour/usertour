@@ -1,4 +1,4 @@
-/** A file to mint an upload URL for — what UtilitiesService.createPresignedUrl takes. */
+/** Legacy upload input retained for older dashboard clients. */
 export type PresignedUploadRequest = {
   fileName: string;
   contentType?: string;

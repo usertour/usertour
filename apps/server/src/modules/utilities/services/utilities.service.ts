@@ -1,13 +1,9 @@
 import { oEmbedProviders } from '../constants/oembed-providers.constant';
 import { toPixels } from '../utils/oembed-size.util';
 import { isMatchUrlPattern } from '@usertour/helpers';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { v4 } from 'uuid';
-import type { PresignedUploadRequest } from '../types/presigned-upload-request.type';
 import { PrismaService } from 'nestjs-prisma';
 import { LICENSE_FEATURE_TWO_FACTOR } from '@usertour/constants';
 import { LicenseService } from '@/modules/license/services/license.service';
@@ -23,37 +19,6 @@ export class UtilitiesService {
     private readonly licenseService: LicenseService,
     private readonly aiService: AiService,
   ) {}
-
-  async createPresignedUrl(_: string, data: PresignedUploadRequest) {
-    const { fileName } = data;
-    const uuid = v4();
-    const key = `${uuid}/${fileName}`;
-
-    const region = this.configService.get('AWS_S3_REGION');
-    const endpoint = this.configService.get('AWS_S3_ENDPOINT');
-    const accessKeyId = this.configService.get('AWS_S3_ACCESS_KEY_ID');
-    const secretAccessKey = this.configService.get('AWS_S3_SECRET_ACCESS_KEY');
-    const domain = this.configService.get('AWS_S3_DOMAIN');
-    const bucket = this.configService.get('AWS_S3_BUCKET');
-
-    const s3Config: any = {
-      region,
-      credentials: {
-        accessKeyId,
-        secretAccessKey,
-      },
-    };
-
-    if (endpoint) {
-      s3Config.endpoint = endpoint;
-    }
-
-    const s3 = new S3Client(s3Config);
-
-    const command = new PutObjectCommand({ Bucket: bucket, Key: key });
-    const signedUrl = getSignedUrl(s3, command, { expiresIn: 3600 });
-    return { signedUrl, cdnUrl: `${domain}/${key}` };
-  }
 
   async queryOembedInfo(url: string) {
     const endpoints = [];

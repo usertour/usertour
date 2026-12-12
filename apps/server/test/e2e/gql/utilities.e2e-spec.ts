@@ -239,15 +239,14 @@ describe('GraphQL utilities (e2e)', () => {
         },
       });
 
-      if (res.body.errors?.length) {
-        // S3 not configured in this env: S3ConfigGuard threw before the
-        // resolver ran. This is the gated/error case.
-        //
-        // DOCUMENTED GAP: the success path (presigned URL returned) is
-        // config-dependent and only asserted when S3 happens to be configured.
-        expect(res.body.errors.length).toBeGreaterThan(0);
+      const config = app.get(ConfigService);
+      const configured = ['region', 'accessKeyId', 'secretAccessKey', 'bucket'].every((key) =>
+        config.get(`aws.s3.${key}`),
+      );
+      if (!configured) {
+        expect(res.body.errors?.[0]?.extensions?.code).toBe('E0021');
       } else {
-        // S3 IS configured: assert the Storage response shape.
+        expect(res.body.errors).toBeUndefined();
         const storage = gqlData(res).createPresignedUrl;
         expect(storage).toEqual(
           expect.objectContaining({

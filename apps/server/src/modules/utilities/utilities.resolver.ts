@@ -1,3 +1,4 @@
+import { FileService } from '@/modules/file/services/file.service';
 import { Public } from '@/modules/auth/decorators/public.decorator';
 import { UserEntity } from '@/modules/auth/decorators/user.decorator';
 import { S3ConfigGuard } from '@/modules/common/guards/s3-config.guard';
@@ -18,15 +19,13 @@ export class UtilitiesResolver {
   constructor(
     private utilitiesService: UtilitiesService,
     private configService: ConfigService,
+    private readonly fileService: FileService,
   ) {}
 
   @UseGuards(S3ConfigGuard)
   @Mutation(() => StorageDTO)
-  async createPresignedUrl(
-    @UserEntity() user: UserDTO,
-    @Args('data') data: createPresignedUrlInput,
-  ) {
-    return this.utilitiesService.createPresignedUrl(user.id, data);
+  async createPresignedUrl(@Args('data') data: createPresignedUrlInput) {
+    return this.fileService.createLegacyUpload(data.fileName);
   }
 
   @Query(() => OEmbedDTO)
