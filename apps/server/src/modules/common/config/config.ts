@@ -97,6 +97,7 @@ const config: Config = {
   aws: {
     s3: {
       forcePathStyle: process.env.AWS_S3_FORCE_PATH_STYLE === 'true',
+      managedUploadsEnabled: process.env.AWS_S3_MANAGED_UPLOADS_ENABLED === 'true',
       region: process.env.AWS_S3_REGION,
       endpoint: process.env.AWS_S3_ENDPOINT,
       accessKeyId: process.env.AWS_S3_ACCESS_KEY_ID,

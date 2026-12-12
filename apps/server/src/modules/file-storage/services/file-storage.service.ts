@@ -1,9 +1,15 @@
-import { ParamsError } from '@/modules/common/errors/errors';
+import { FileStorageUnavailableError, ParamsError } from '@/modules/common/errors/errors';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { v4 } from 'uuid';
 import { StorageDriver } from '../drivers/storage-driver';
-import { type FileOwner, finalKey, ownerPrefix, uploadKey } from '../utils/file-path.util';
+import {
+  type FileOwner,
+  filePrefix,
+  finalKey,
+  ownerPrefix,
+  uploadKey,
+} from '../utils/file-path.util';
 
 export type FileLocation = { owner: FileOwner; fileId: string };
 
@@ -31,8 +37,30 @@ export class FileStorageService {
     return { signedUrl, cdnUrl: `${domain}/${uuid}/${encodeURIComponent(fileName)}` };
   }
 
-  signUpload({ owner, fileId }: FileLocation, expiresIn: number) {
-    return this.driver.signUpload(uploadKey(owner, fileId), expiresIn);
+  get managedUploadsEnabled() {
+    return this.config.get<boolean>('aws.s3.managedUploadsEnabled') === true;
+  }
+
+  publicUrl(path: string) {
+    const domain = this.config.get<string>('aws.s3.domain');
+    if (!this.managedUploadsEnabled || !domain || !URL.canParse(domain)) {
+      throw new FileStorageUnavailableError();
+    }
+    const url = new URL(domain);
+    if (
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    ) {
+      throw new FileStorageUnavailableError();
+    }
+    return `${domain.replace(/\/+$/, '')}/${path}`;
+  }
+
+  signUpload({ owner, fileId }: FileLocation, expiresIn: number, size: number) {
+    return this.driver.signUpload(uploadKey(owner, fileId), expiresIn, size);
   }
 
   getUploadMetadata({ owner, fileId }: FileLocation) {
@@ -56,6 +84,12 @@ export class FileStorageService {
 
   deleteUpload({ owner, fileId }: FileLocation) {
     return this.driver.deleteFile(uploadKey(owner, fileId));
+  }
+
+  // An interrupted completion may have copied the final object before rolling back.
+  async deletePendingUpload({ owner, fileId }: FileLocation) {
+    await this.driver.deleteFolder(filePrefix(owner, fileId, true));
+    await this.driver.deleteFolder(filePrefix(owner, fileId));
   }
 
   listFiles(owner: FileOwner, temporary = false) {

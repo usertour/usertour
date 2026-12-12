@@ -132,6 +132,7 @@
     "reflect-metadata": "0.1.13",
     "rimraf": "5.0.1",
     "rxjs": "7.8.1",
+    "sharp": "^0.34.5",
     "socket.io": "^4.7.2",
     "stripe": "^18.0.0",
     "uuid": "^9.0.1",

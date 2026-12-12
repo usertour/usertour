@@ -1,4 +1,8 @@
-import { ParamsError, S3ConfigNotSetError } from '@/modules/common/errors/errors';
+import {
+  ParamsError,
+  S3ConfigNotSetError,
+  UploadUnavailableError,
+} from '@/modules/common/errors/errors';
 import type { Config } from '@/modules/common/types/config.type';
 import {
   CopyObjectCommand,
@@ -45,16 +49,25 @@ export class S3Driver implements StorageDriver, OnModuleDestroy {
     this.client?.destroy();
   }
 
-  async signUpload(key: string, expiresIn: number) {
+  async signUpload(key: string, expiresIn: number, size?: number) {
     const { client, Bucket } = this.connection();
-    return getSignedUrl(client, new PutObjectCommand({ Bucket, Key: key }), { expiresIn });
+    return getSignedUrl(client, new PutObjectCommand({ Bucket, Key: key, ContentLength: size }), {
+      expiresIn,
+    });
+  }
+
+  private uploadError(error: unknown): never {
+    const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata
+      ?.httpStatusCode;
+    if (status === 404 || status === 412) throw new UploadUnavailableError();
+    throw error;
   }
 
   async stat(key: string): Promise<FileMetadata> {
     const { client, Bucket } = this.connection();
-    const { ContentLength, ContentType, ETag } = await client.send(
-      new HeadObjectCommand({ Bucket, Key: key }),
-    );
+    const { ContentLength, ContentType, ETag } = await client
+      .send(new HeadObjectCommand({ Bucket, Key: key }))
+      .catch((error) => this.uploadError(error));
     if (ContentLength === undefined || !ETag) {
       throw new Error('Storage returned incomplete file metadata');
     }
@@ -66,9 +79,11 @@ export class S3Driver implements StorageDriver, OnModuleDestroy {
       throw new ParamsError();
     }
     const { client, Bucket } = this.connection();
-    const { Body } = await client.send(
-      new GetObjectCommand({ Bucket, Key: key, IfMatch: etag, Range: `bytes=0-${maxBytes - 1}` }),
-    );
+    const { Body } = await client
+      .send(
+        new GetObjectCommand({ Bucket, Key: key, IfMatch: etag, Range: `bytes=0-${maxBytes - 1}` }),
+      )
+      .catch((error) => this.uploadError(error));
     if (!Body) {
       throw new Error('Storage returned no file body');
     }
@@ -80,17 +95,20 @@ export class S3Driver implements StorageDriver, OnModuleDestroy {
       throw new ParamsError();
     }
     const { client, Bucket } = this.connection();
-    await client.send(
-      new CopyObjectCommand({
-        Bucket,
-        Key: target,
-        CopySource: `${Bucket}/${source.split('/').map(encodeURIComponent).join('/')}`,
-        CopySourceIfMatch: etag,
-        // Use the verified type and discard metadata supplied by the uploader.
-        MetadataDirective: 'REPLACE',
-        ContentType: mimeType,
-      }),
-    );
+    await client
+      .send(
+        new CopyObjectCommand({
+          Bucket,
+          Key: target,
+          CopySource: `${Bucket}/${source.split('/').map(encodeURIComponent).join('/')}`,
+          CopySourceIfMatch: etag,
+          // Use the verified type and discard metadata supplied by the uploader.
+          MetadataDirective: 'REPLACE',
+          ContentType: mimeType,
+        }),
+        { abortSignal: AbortSignal.timeout(10_000) },
+      )
+      .catch((error) => this.uploadError(error));
   }
 
   async *list(prefix: string) {
@@ -129,7 +147,7 @@ export class S3Driver implements StorageDriver, OnModuleDestroy {
   }
 
   async deleteFolder(prefix: string) {
-    if (!/^(temporary\/)?(projects|users)\/[a-zA-Z0-9_-]+\/$/.test(prefix)) {
+    if (!/^(temporary\/)?(projects|users)\/[a-zA-Z0-9_-]+\/([a-zA-Z0-9_-]+\/)?$/.test(prefix)) {
       throw new ParamsError();
     }
     const { client, Bucket } = this.connection();

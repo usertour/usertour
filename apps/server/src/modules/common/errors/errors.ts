@@ -1395,3 +1395,27 @@ export class ProjectDeletionDisabledError extends BaseError {
     'zh-CN': '当前实例已关闭删除项目功能，请联系管理员。',
   };
 }
+
+export class InvalidImageUploadError extends BaseError {
+  code = 'E0079';
+  messageDict = {
+    en: 'Check the image format and file size, then upload the image again.',
+    'zh-CN': '请检查图片格式和文件大小，然后重新上传。',
+  };
+}
+
+export class UploadUnavailableError extends BaseError {
+  code = 'E0080';
+  messageDict = {
+    en: 'This upload is missing or has expired. Please upload the file again.',
+    'zh-CN': '文件未上传或上传已过期，请重新上传。',
+  };
+}
+
+export class FileStorageUnavailableError extends BaseError {
+  code = 'E0081';
+  messageDict = {
+    en: 'File storage is unavailable. Please try again later or contact your administrator.',
+    'zh-CN': '文件存储暂不可用，请稍后重试或联系管理员。',
+  };
+}
