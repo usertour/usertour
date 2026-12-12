@@ -4,14 +4,14 @@ Old direct uploads used `{uuid-v4}/{filename}`. A URL can be pasted into multipl
 
 ## Before the first run
 
-1. Deploy the schema migration and use the matching source checkout with workspace dependencies, built shared packages and the generated Prisma client. Run the commands below from the repository root. This tool is excluded from the application image. Migration and server startup never launch it.
+1. Apply the schema migration. Run the commands below from `/app` in the server container. The image includes the compiled CLI at `apps/server/dist/cli/legacy-files.js`. Migration and server startup never launch it. For a local run, install workspace dependencies and run `pnpm build:server` from the repository root first.
 2. Select one installation. Export its `DATABASE_URL` and server storage settings (`AWS_S3_DOMAIN`, `AWS_S3_BUCKET`, `AWS_S3_REGION`, `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, and the endpoint and path-style options where applicable). Confirm that the public origin and base path map to that bucket. Preserve this configuration through purge. Historical origins and other installations using the same bucket need separate review.
 3. Use database read access for inventory and add permission to insert into `File` for backfill. Both modes only list and HEAD objects. The separate purge worker needs conditional object deletion, bucket versioning access, version listing and version deletion.
 4. Schedule the first inventory before any project with legacy references reaches its purge date. Prefer a quiet period. The command scans references in pages of 100 rows, holds a read-only database snapshot for up to ten minutes and keeps a summary per distinct key in memory. Object listings and metadata reads happen outside that snapshot. Avoid concurrent changes to the reviewed keys.
 
 ## Capture and review
 
-Use a restricted directory outside the checkout. Reports contain owner IDs and potentially sensitive filenames. The command creates a new file with mode `0600`, refuses to overwrite it and prints aggregate counts.
+Use a restricted, writable directory such as `/secure`. In a disposable container, mount it on persistent storage so the report survives until review and verification. Reports contain owner IDs and potentially sensitive filenames. The command creates a new file with mode `0600`, refuses to overwrite it and prints aggregate counts.
 
 ```sh
 pnpm --filter @usertour/server files:inventory --report /secure/before.json

@@ -24,6 +24,7 @@ const RANK: Record<Layer, number> = { modules: 1, entrypoints: 2 };
 const LAYERS: Record<string, Layer> = {
   // ── entrypoints: protocol surfaces heavy enough to be trees of their own ──
   api: 'entrypoints', // REST v2 — also owns the public representation (codec, zod contracts)
+  cli: 'entrypoints', // manually invoked operator commands
   openapi: 'entrypoints', // REST v1
   mcp: 'entrypoints',
   'web-socket': 'entrypoints', // the gateways and their socket plumbing; the delivery runtime is modules/delivery
