@@ -36,8 +36,10 @@ const createPrisma = (handlers: Record<string, Handler> = {}) => {
 describe('ProjectPurgeService', () => {
   let events: { emitAsync: jest.Mock };
   const queue = { add: jest.fn() };
+  let files: { purgeProjectFiles: jest.Mock };
 
   beforeEach(() => {
+    files = { purgeProjectFiles: jest.fn().mockResolvedValue(undefined) };
     events = { emitAsync: jest.fn().mockResolvedValue([]) };
   });
 
@@ -45,7 +47,7 @@ describe('ProjectPurgeService', () => {
     const { prisma, calls } = createPrisma({
       'project.findMany': () => [{ id: 'p-free' }],
     });
-    const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const service = new ProjectPurgeService(prisma, events as any, queue as any, files as any);
     const now = new Date();
 
     await expect(service.purgeExpired(now)).resolves.toBe(1);
@@ -70,7 +72,7 @@ describe('ProjectPurgeService', () => {
         return [];
       },
     });
-    const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const service = new ProjectPurgeService(prisma, events as any, queue as any, files as any);
     const now = new Date('2026-12-01T00:15:00Z');
 
     await expect(service.purgeExpired(now)).resolves.toBe(1);
@@ -89,7 +91,7 @@ describe('ProjectPurgeService', () => {
       'environment.findMany': () => [{ id: 'env-1' }, { id: 'env-2' }],
     });
     events.emitAsync.mockRejectedValueOnce(new Error('CRM unreachable'));
-    const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const service = new ProjectPurgeService(prisma, events as any, queue as any, files as any);
 
     await service.purgeProject('p-1');
 
@@ -109,12 +111,36 @@ describe('ProjectPurgeService', () => {
 
   it('only purges a soft-deleted project that still exists', async () => {
     const { prisma, calls } = createPrisma({ 'project.findFirst': () => null });
-    const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const service = new ProjectPurgeService(prisma, events as any, queue as any, files as any);
 
     await service.purgeProject('p-1');
 
     expect(calls.map((call) => call.op)).toEqual(['project.findFirst']);
-    expect(calls[0].args.where).toEqual({ id: 'p-1', deletedAt: { not: null } });
+    expect(calls[0].args.where).toEqual({
+      id: 'p-1',
+      deletedAt: { not: null },
+      purgeAfter: { lte: expect.any(Date) },
+      subscriptionId: null,
+    });
+    expect(files.purgeProjectFiles).not.toHaveBeenCalled();
+  });
+
+  it('retains all project data and schedules a retry after a storage failure', async () => {
+    const { prisma, calls } = createPrisma({
+      'project.findMany': () => [{ id: 'p-1' }],
+    });
+    files.purgeProjectFiles.mockRejectedValueOnce(new Error('storage failure'));
+    const service = new ProjectPurgeService(prisma, events as any, queue as any, files as any);
+    const now = new Date();
+    await expect(service.purgeExpired(now)).resolves.toEqual(0);
+    expect(files.purgeProjectFiles).toHaveBeenCalledWith('p-1');
+    expect(events.emitAsync).not.toHaveBeenCalled();
+    expect(calls.map(({ op }) => op)).toEqual([
+      'project.findMany',
+      'project.findFirst',
+      'project.updateMany',
+    ]);
+    expect(calls[2].args.data.purgeAfter).toEqual(new Date(now.getTime() + 3600000));
   });
 
   it('deletes large tables in batches until they are empty', async () => {
@@ -124,7 +150,7 @@ describe('ProjectPurgeService', () => {
       'bizEvent.findMany': () => pages.shift() ?? [],
       'bizEvent.deleteMany': (args) => ({ count: args.where.id.in.length }),
     });
-    const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const service = new ProjectPurgeService(prisma, events as any, queue as any, files as any);
 
     await service.purgeProject('p-1');
 

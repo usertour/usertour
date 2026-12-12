@@ -5,6 +5,7 @@ import { Queue } from 'bullmq';
 import { PrismaService } from 'nestjs-prisma';
 
 import { ENVIRONMENT_DELETING } from '@/modules/environments/constants/environment-deleting.constant';
+import { FileCleanupService } from '@/modules/file/services/file-cleanup.service';
 import type { EnvironmentDeletingPayload } from '@/modules/environments/types/environment-deleting-payload.type';
 
 import { QUEUE_PROJECT_PURGE } from '../constants/project-purge-queue.constant';
@@ -33,6 +34,7 @@ export class ProjectPurgeService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly eventEmitter: EventEmitter2,
     @InjectQueue(QUEUE_PROJECT_PURGE) private readonly purgeQueue: Queue,
+    private readonly files: FileCleanupService,
   ) {}
 
   // Same cron pattern as the other maintenance jobs: BullMQ repeatable with a
@@ -71,8 +73,7 @@ export class ProjectPurgeService implements OnModuleInit {
     let purged = 0;
     for (const project of due) {
       try {
-        await this.purgeProject(project.id);
-        purged++;
+        if (await this.purgeProject(project.id, now)) purged++;
       } catch (error) {
         this.logger.error(`Failed to purge project ${project.id}`, error as Error);
         // Retry it behind the projects already due, so one that keeps failing
@@ -93,17 +94,26 @@ export class ProjectPurgeService implements OnModuleInit {
     return purged;
   }
 
-  async purgeProject(projectId: string): Promise<void> {
+  async purgeProject(projectId: string, now = new Date()): Promise<boolean> {
     const prisma = this.prisma;
     // Only ever purge a soft-deleted project. Once the row is gone this is a
     // no-op, so a rerun after an interrupted or overlapping run is harmless.
     const project = await prisma.project.findFirst({
-      where: { id: projectId, deletedAt: { not: null } },
+      where: {
+        id: projectId,
+        deletedAt: { not: null },
+        purgeAfter: { lte: now },
+        subscriptionId: null,
+      },
       select: { id: true },
     });
     if (!project) {
-      return;
+      return false;
     }
+
+    // Keep all ownership evidence on storage failure. purgeExpired retries the
+    // entire project, including any objects left by a partially successful batch.
+    await this.files.purgeProjectFiles(projectId);
 
     const envIds = (
       await prisma.environment.findMany({ where: { projectId }, select: { id: true } })
@@ -277,9 +287,10 @@ export class ProjectPurgeService implements OnModuleInit {
       (ids) => prisma.auditLog.deleteMany({ where: { id: { in: ids } } }),
     );
 
-    // Memberships, project API key links and SSO config cascade.
+    // Memberships, managed file rows, project API key links and SSO config cascade.
     await prisma.project.deleteMany({ where: { id: projectId } });
     this.logger.log(`Purged project ${projectId}`);
+    return true;
   }
 
   /** Deletes in id batches so one statement never locks millions of rows. */

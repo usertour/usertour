@@ -1,11 +1,12 @@
-import { ParamsError } from '@/modules/common/errors/errors';
+import { FileStorageUnavailableError, ParamsError } from '@/modules/common/errors/errors';
+import { FileStorageModule } from '@/modules/file-storage/file-storage.module';
 import { FileStorageService } from '@/modules/file-storage/services/file-storage.service';
 import { ConfigModule } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { FileModule } from '../file.module';
+import { PrismaService } from 'nestjs-prisma';
 import { FileService } from './file.service';
 
-describe('FileModule with path-style storage', () => {
+describe('FileService with path-style storage', () => {
   const s3 = {
     region: 'us-east-1',
     endpoint: 'https://storage.example.com',
@@ -25,12 +26,24 @@ describe('FileModule with path-style storage', () => {
           isGlobal: true,
           load: [() => ({ aws: { s3 } })],
         }),
-        FileModule,
+        FileStorageModule,
       ],
+      providers: [FileService, { provide: PrismaService, useValue: {} }],
     }).compile();
   });
 
   afterAll(async () => app.close());
+
+  it('requires opt-in before issuing managed uploads even when legacy signing is configured', async () => {
+    await expect(
+      app.get(FileService).createFileUpload('u1', {
+        fileName: 'test.png',
+        size: 128,
+        mimeType: 'image/png',
+        purpose: 'USER_AVATAR',
+      }),
+    ).rejects.toBeInstanceOf(FileStorageUnavailableError);
+  });
 
   it('keeps the one-hour legacy upload and CDN URL on the same key', async () => {
     const { signedUrl, cdnUrl } = await app.get(FileService).createLegacyUpload('test #1.png');
@@ -52,7 +65,9 @@ describe('FileModule with path-style storage', () => {
     const signed = await storage.signUpload(
       { owner: { type: 'project', id: 'p1' }, fileId: 'f1' },
       60,
+      128,
     );
     expect(new URL(signed).pathname).toBe('/assets/temporary/projects/p1/f1/upload');
+    expect(new URL(signed).searchParams.get('X-Amz-SignedHeaders')).toContain('content-length');
   });
 });

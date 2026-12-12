@@ -52,6 +52,7 @@ export interface Config {
   aws: {
     s3: {
       forcePathStyle: boolean;
+      managedUploadsEnabled: boolean;
       region: string;
       endpoint: string;
       accessKeyId: string;

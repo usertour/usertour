@@ -9,11 +9,13 @@ import { QUEUE_PROJECT_PURGE } from './constants/project-purge-queue.constant';
 import { PermissionGuard } from '@/modules/auth/permission/permission.guard';
 import { LicenseModule } from '@/modules/license/license.module';
 import { CommonModule } from '@/modules/common/common.module';
+import { FileModule } from '@/modules/file/file.module';
 
 @Module({
   imports: [
     LicenseModule,
     CommonModule,
+    FileModule,
     BullModule.registerQueue({ name: QUEUE_PROJECT_PURGE, prefix: 'project_cron' }),
   ],
   providers: [

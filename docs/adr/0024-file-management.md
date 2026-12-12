@@ -43,13 +43,15 @@ For new uploads the server derives both keys from the authorized owner and file 
 
 Reserve these prefixes for this instance. Storage and CDN rules must deny public reads of temporary objects. Serve final images under the existing `AWS_S3_DOMAIN`. An operator must verify those rules before enabling uploads, especially on an existing public bucket.
 
+Managed uploads default to off. Before setting `AWS_S3_MANAGED_UPLOADS_ENABLED=true`, verify that an anonymous GET of a temporary object fails at both the origin and the CDN. Configure a bucket lifecycle rule scoped to `temporary/` to expire current and noncurrent objects after two days and remove expired delete markers. This covers a late PUT after confirmation or a failed temporary delete. Check conditional copy support and grant the server permission to read bucket versioning, list objects and versions, and delete individual versions. Disabling new uploads leaves cleanup active for existing file records.
+
 Keep the current S3 settings. Add `AWS_S3_FORCE_PATH_STYLE` (default `false`) to the driver's S3 client for [MinIO and compatible deployments](https://github.com/usertour/usertour/issues/434). This option controls bucket addressing for signing and storage operations. The public CDN base URL remains independently configured.
 
 ### 3. Confirm the bytes before returning a usable URL
 
-1. `createFileUpload` takes the purpose, filename, declared size and type, and a project ID for project uploads. Check the live project and the permission for that action, or derive the personal owner from the session. Validate the request, create a `PENDING` row and return its ID and a short-lived PUT URL scoped to its temporary key.
+1. `createFileUpload` takes the purpose, filename, declared size and type, and a project ID for project uploads. Check the live project and the permission for that action, or derive the personal owner from the session. Validate the request, create a `PENDING` row and return its ID and a ten-minute PUT URL signed for its temporary key and declared byte count.
 2. The browser sends the file directly to storage once. Only the server can write the final key.
-3. `completeFileUpload(fileId)` checks the caller, ownership, permission for the stored purpose, project state and pending upload expiry again. Inspect the stored size and actual file type, enforce the limits for that purpose and sanitize supported SVGs or reject them.
+3. `completeFileUpload(fileId)` checks the caller, ownership, permission for the stored purpose, project state and pending upload expiry again. Decode PNG, JPEG, GIF or WebP within a 40-million-pixel limit across frames. Reject SVG until a sanitizer is available. The initial limits are 1 MiB for logos and icons, 2 MiB for theme images and personal avatars, and 10 MiB for content images.
 4. Promote exactly the inspected bytes. Bind the copy to the inspected object version or checksum. If the provider cannot do that, write the verified bytes from the server or reject completion. Write sanitized output when the content changed. A still-valid PUT URL must never let a later write replace the approved image.
 5. Mark the row `UPLOADED`, record the verified metadata and return `{ id, url }`. Remove the temporary object. A retry by an authorized caller returns the same result without copying again.
 

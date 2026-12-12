@@ -1,10 +1,18 @@
 import { FileStorageModule } from '@/modules/file-storage/file-storage.module';
+import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
+import { QUEUE_FILE_EXPIRY } from './constants/file-expiry-queue.constant';
+import { FileResolver } from './file.resolver';
+import { FileExpiryProcessor } from './processors/file-expiry.processor';
+import { FileCleanupService } from './services/file-cleanup.service';
 import { FileService } from './services/file.service';
 
 @Module({
-  imports: [FileStorageModule],
-  providers: [FileService],
-  exports: [FileService],
+  imports: [
+    FileStorageModule,
+    BullModule.registerQueue({ name: QUEUE_FILE_EXPIRY, prefix: 'file_cron' }),
+  ],
+  providers: [FileService, FileResolver, FileCleanupService, FileExpiryProcessor],
+  exports: [FileService, FileCleanupService],
 })
 export class FileModule {}

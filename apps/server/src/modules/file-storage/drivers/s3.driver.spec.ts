@@ -1,4 +1,8 @@
-import { ParamsError, S3ConfigNotSetError } from '@/modules/common/errors/errors';
+import {
+  ParamsError,
+  S3ConfigNotSetError,
+  UploadUnavailableError,
+} from '@/modules/common/errors/errors';
 import {
   CopyObjectCommand,
   DeleteObjectsCommand,
@@ -52,6 +56,7 @@ describe('S3Driver', () => {
     send.mockResolvedValueOnce({ Body: { transformToByteArray: async () => Uint8Array.of(42) } });
     expect(await driver.read(source, etag, 128)).toEqual(Uint8Array.of(42));
     expect(send.mock.calls[0][0].input).toMatchObject({ IfMatch: etag, Range: 'bytes=0-127' });
+    send.mockResolvedValueOnce({});
     await driver.copy(source, key, etag, 'image/png');
     expect(send.mock.calls[1][0]).toBeInstanceOf(CopyObjectCommand);
     expect(send.mock.calls[1][0].input).toMatchObject({
@@ -63,6 +68,15 @@ describe('S3Driver', () => {
     });
     await expect(driver.copy(source, key, '*', 'image/png')).rejects.toBeInstanceOf(ParamsError);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('maps missing or replaced temporary uploads to the same retry outcome', async () => {
+    send.mockRejectedValueOnce({ $metadata: { httpStatusCode: 404 } });
+    await expect(driver.stat(key)).rejects.toThrow(UploadUnavailableError);
+    send.mockRejectedValueOnce({ $metadata: { httpStatusCode: 412 } });
+    await expect(
+      driver.copy('temporary/projects/p1/f1/upload', key, '"stale"', 'image/png'),
+    ).rejects.toThrow(UploadUnavailableError);
   });
 
   it('follows continuation tokens when listing files', async () => {

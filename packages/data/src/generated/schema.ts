@@ -721,6 +721,14 @@ export type CreateEventInput = {
   projectId: Scalars['String']['input'];
 };
 
+export type CreateFileUploadInput = {
+  fileName: Scalars['String']['input'];
+  mimeType: Scalars['String']['input'];
+  projectId?: InputMaybe<Scalars['String']['input']>;
+  purpose: FilePurpose;
+  size: Scalars['Int']['input'];
+};
+
 export type CreateLocalizationInput = {
   code: Scalars['String']['input'];
   locale: Scalars['String']['input'];
@@ -852,6 +860,19 @@ export type Events = {
   projectId: Scalars['String']['output'];
   /** Identifies the date and time when the object was last updated. */
   updatedAt: Scalars['DateTime']['output'];
+};
+
+export type FilePurpose =
+  | 'CONTENT_IMAGE'
+  | 'ICON'
+  | 'PROJECT_LOGO'
+  | 'THEME_IMAGE'
+  | 'USER_AVATAR';
+
+export type FileUpload = {
+  __typename?: 'FileUpload';
+  id: Scalars['String']['output'];
+  signedUrl: Scalars['String']['output'];
 };
 
 export type GlobalConfig = {
@@ -1193,6 +1214,7 @@ export type Mutation = {
   changeEmail: User;
   changePassword: User;
   changeTeamMemberRole: Scalars['Boolean']['output'];
+  completeFileUpload: UploadedFile;
   confirmTwoFactorSetup: TwoFactorEnableResult;
   confirmTwoFactorSetupWithChallenge: TwoFactorEnableResult;
   copyTheme: Theme;
@@ -1206,6 +1228,7 @@ export type Mutation = {
   createContentVersion: Version;
   createEnvironments: Environment;
   createEvent: Events;
+  createFileUpload: FileUpload;
   createLocalization: Localization;
   createMagicLink: Register;
   createOidcSsoProvider: SsoProviderModel;
@@ -1370,6 +1393,11 @@ export type MutationChangeTeamMemberRoleArgs = {
 };
 
 
+export type MutationCompleteFileUploadArgs = {
+  fileId: Scalars['String']['input'];
+};
+
+
 export type MutationConfirmTwoFactorSetupArgs = {
   data: ConfirmTwoFactorSetupInput;
 };
@@ -1433,6 +1461,11 @@ export type MutationCreateEnvironmentsArgs = {
 
 export type MutationCreateEventArgs = {
   data: CreateEventInput;
+};
+
+
+export type MutationCreateFileUploadArgs = {
+  data: CreateFileUploadInput;
 };
 
 
@@ -2980,6 +3013,12 @@ export type UpdateWebhookInput = {
   id: Scalars['String']['input'];
   topics?: InputMaybe<Array<Scalars['String']['input']>>;
   url?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type UploadedFile = {
+  __typename?: 'UploadedFile';
+  id: Scalars['String']['output'];
+  url: Scalars['String']['output'];
 };
 
 export type UpsertIntegrationInput = {
