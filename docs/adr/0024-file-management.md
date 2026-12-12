@@ -25,6 +25,7 @@ Add a `File` table. A project owns its logo, theme assets and content images acr
 | `purpose` | The intended use, such as a project logo or a content image. It determines the permission and file limits to check again at completion. |
 | `path`, `name` | Unique final object key relative to the configured bucket, and the original display name. |
 | `size`, `mimeType` | Byte count (`BigInt`) and media type. Only verified values are authoritative after completion. |
+| `legacyStorageId`, `legacyETag` | A storage configuration fingerprint and the approved object's ETag. Only reviewed legacy rows carry this pair. |
 | `status`, `expiresAt` | `PENDING` until confirmed, then `UPLOADED`. Index pending uploads by expiry and clear the expiry on success. |
 | `createdAt`, `updatedAt`, `deletedAt` | Lifecycle timestamps. `deletedAt` defaults to null and is independent of upload status. |
 
@@ -96,7 +97,7 @@ Start a read-only inventory before purging projects whose only ownership evidenc
 - **One verified owner.** Confirm the key belongs to this installation and has no other owner across the inventory. Backfill an `UPLOADED` row with the existing key and verified metadata. Leave unknown attribution empty. Keep the object and published URLs in place.
 - **Shared, ambiguous or unreferenced.** Preserve the candidate key and reason in a restricted reconciliation report before removing the source rows. Resolve these separately. Never guess an owner or delete shared bytes on the first project's purge.
 
-Run a dry run, review the report, then apply and verify the backfill separately from schema migration. Recheck ownership before deletion and make repeat runs safe by key. Repeat the inventory after the old upload endpoint is retired and outstanding signatures expire.
+Follow the [legacy inventory runbook](../../apps/server/tools/legacy-files.md) to review, apply and verify the backfill separately from schema migration. Before purging a project, persist unresolved keys and reasons in `LegacyFileHold` outside the project cascade. Later scans exclude those keys from automatic adoption. Recheck ownership before deletion and make repeat runs safe by key. Repeat the inventory after the old upload endpoint is retired and outstanding signatures expire.
 
 ## Consequences
 

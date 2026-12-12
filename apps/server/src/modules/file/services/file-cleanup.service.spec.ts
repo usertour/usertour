@@ -2,7 +2,12 @@ import { FileCleanupService } from './file-cleanup.service';
 
 function setup() {
   const prisma = {
-    file: { findFirst: jest.fn(), findMany: jest.fn(), delete: jest.fn(), updateMany: jest.fn() },
+    file: {
+      findFirst: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
+      delete: jest.fn(),
+      updateMany: jest.fn(),
+    },
     $transaction: jest.fn((fn) => fn(prisma)),
     $queryRaw: jest.fn(),
   };
@@ -34,7 +39,7 @@ describe('FileCleanupService', () => {
 
   it('does not discard legacy evidence or follow paths outside the owner prefix', async () => {
     const { prisma, storage, service } = setup();
-    prisma.file.findFirst.mockResolvedValueOnce({ id: 'legacy' });
+    prisma.file.findMany.mockResolvedValueOnce([{ id: 'legacy', path: 'users/u1/file.png' }]);
     await expect(service.purgeProjectFiles('p1')).rejects.toThrow('reconciliation');
     expect(storage.deleteProjectFiles).not.toHaveBeenCalled();
   });
