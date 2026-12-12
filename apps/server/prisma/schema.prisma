@@ -69,6 +69,8 @@ model User {
   invites                Invite[]
   twoFactorRecoveryCodes TwoFactorRecoveryCode[]
   apiTokens              ApiToken[]
+  ownedFiles             File[]                  @relation("UserOwnedFiles")
+  uploadedFiles          File[]                  @relation("FileUploader")
 }
 
 /// One-time backup codes for 2FA account recovery. Stored as bcrypt hash.
@@ -192,8 +194,49 @@ model Project {
   segments            Segment[]
   ssoProviders        ProjectSSOIdentityProvider[]
   ssoSettings         ProjectSsoSettings?
+  files               File[]
 
   @@index([deletedAt, purgeAfter])
+}
+
+enum FileStatus {
+  PENDING
+  UPLOADED
+}
+
+enum FilePurpose {
+  CONTENT_IMAGE
+  PROJECT_LOGO
+  THEME_IMAGE
+  ICON
+  USER_AVATAR
+}
+
+/// The database enforces exactly one owner. The uploader may leave the project.
+model File {
+  id          String      @id @default(cuid())
+  projectId   String?
+  project     Project?    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?       @relation("UserOwnedFiles", fields: [userId], references: [id], onDelete: Cascade)
+  createdById String?
+  createdBy   User?       @relation("FileUploader", fields: [createdById], references: [id], onDelete: SetNull)
+  purpose     FilePurpose
+  /// Final object key relative to the bucket. The original name is for display only.
+  path        String      @unique
+  name        String
+  size        BigInt
+  mimeType    String
+  status      FileStatus  @default(PENDING)
+  expiresAt   DateTime?   @db.Timestamptz(6)
+  createdAt   DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(6)
+  deletedAt   DateTime?   @db.Timestamptz(6)
+
+  @@index([projectId, status])
+  @@index([userId])
+  @@index([createdById])
+  @@index([status, expiresAt])
 }
 
 /// Project-level SSO settings: enforcement (requireSso) and JIT provisioning

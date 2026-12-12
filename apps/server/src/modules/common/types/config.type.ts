@@ -51,6 +51,7 @@ export interface Config {
   };
   aws: {
     s3: {
+      forcePathStyle: boolean;
       region: string;
       endpoint: string;
       accessKeyId: string;

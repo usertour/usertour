@@ -98,7 +98,7 @@ Run a dry run, review the report, then apply and verify the backfill separately 
 
 ## Consequences
 
-- Ship the storage and database changes first, then completion and purge support, then switch the dashboard. Retire `createPresignedUrl` after clients migrate. Run the reviewed legacy backfill independently. Old SDKs can continue rendering the same URLs throughout.
+- Review the changes in separate PRs targeting `feat/file-management`. Once the database, storage, upload, purge, dashboard and legacy tooling work together, release them through a single PR to `staging`. Retire `createPresignedUrl` after clients migrate. Run the reviewed legacy backfill independently. Old SDKs can continue rendering the same URLs throughout.
 - Uploads gain a confirmation round trip and storage operations. Local previews let authors keep editing. Deployments need temporary-object isolation and permissions to inspect, copy, list and delete objects.
 - A storage outage can delay database erasure. The project remains inaccessible and the worker retains enough information to retry. Unresolved legacy objects require explicit follow-up.
 
