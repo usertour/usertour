@@ -1395,3 +1395,58 @@ export class ProjectDeletionDisabledError extends BaseError {
     'zh-CN': '当前实例已关闭删除项目功能，请联系管理员。',
   };
 }
+
+export class FileTypeNotAllowedError extends BaseError {
+  code = 'E0079';
+  messageDict = {
+    en: 'This file type is not supported. Upload a PNG, JPEG, GIF, WebP or SVG image.',
+    'zh-CN': '不支持该文件类型，请上传 PNG、JPEG、GIF、WebP 或 SVG 图片。',
+  };
+}
+
+export class FileTooLargeError extends BaseError {
+  code = 'E0080';
+  messageDict = {
+    en: 'The file is too large.',
+    'zh-CN': '文件过大。',
+  };
+
+  constructor(maxBytes: number) {
+    super();
+    const limit = formatMegabytes(maxBytes);
+    this.messageDict = {
+      en: `The file is too large. The limit is ${limit} MB.`,
+      'zh-CN': `文件过大，最大 ${limit} MB。`,
+    };
+    this.details = { maxBytes };
+  }
+}
+
+const formatMegabytes = (bytes: number) => String(Math.round((bytes / 1024 / 1024) * 10) / 10);
+
+/** The client retries completeFileUpload after a short delay. */
+export class FileUploadInProgressError extends BaseError {
+  code = 'E0081';
+  messageDict = {
+    en: 'The file is still being processed. Try again in a moment.',
+    'zh-CN': '文件仍在处理中，请稍后重试。',
+  };
+}
+
+/** Unknown, expired or abandoned upload, or the file never reached storage. */
+export class FileUploadNotFoundError extends BaseError {
+  code = 'E0082';
+  messageDict = {
+    en: 'The upload was not found or has expired. Upload the file again.',
+    'zh-CN': '上传不存在或已过期，请重新上传文件。',
+  };
+}
+
+/** The stored bytes aren't a valid image of an allowed type, or changed while being checked. */
+export class FileContentInvalidError extends BaseError {
+  code = 'E0083';
+  messageDict = {
+    en: 'The uploaded file is not a valid image, or it changed during upload. Upload it again.',
+    'zh-CN': '上传的文件不是有效的图片，或在上传过程中被修改，请重新上传。',
+  };
+}

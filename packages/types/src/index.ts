@@ -27,3 +27,4 @@ export * from './types/editor';
 export * from './types/button';
 export * from './types/permission';
 export * from './types/definition-reference';
+export * from './types/file';

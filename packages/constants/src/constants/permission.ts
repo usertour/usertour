@@ -72,6 +72,9 @@ const WRITE: Capability[] = [
   Capability.WebhookManage,
   Capability.AccessTokenRead,
   Capability.AccessTokenManage,
+  // Images for content, themes and the project logo; using one still needs
+  // the capability that saves it.
+  Capability.FileUpload,
 ];
 
 // Who gets in, who can log in, what the project is called — plus the
