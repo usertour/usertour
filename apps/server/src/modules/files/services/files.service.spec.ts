@@ -233,6 +233,23 @@ describe('FilesService', () => {
       expect(await storage.head(`pending/${fileId}`)).toBeNull();
     });
 
+    it('publishes the bytes it checked, even if the upload is replaced right after', async () => {
+      const fileId = await uploaded(PNG);
+      const read = storage.read.bind(storage);
+      jest.spyOn(storage, 'read').mockImplementation(async (key, range) => {
+        const result = await read(key, range);
+        if (key === `pending/${fileId}` && !range) {
+          await storage.write(key, Buffer.from('<html><script>alert(1)</script></html>'), OCTET);
+        }
+        return result;
+      });
+
+      const { url } = await service.completeFileUpload(OWNER, fileId, API);
+
+      expect(url).toBe(`${API}/api/files/projects/${PROJECT}/${fileId}.png`);
+      expect((await read(`projects/${PROJECT}/${fileId}.png`))?.body).toEqual(PNG);
+    });
+
     it('answers a repeated complete with the same URL, and one still running with "in progress"', async () => {
       const fileId = await uploaded(PNG);
       const first = await service.completeFileUpload(OWNER, fileId, API);
