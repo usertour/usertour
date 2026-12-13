@@ -6,7 +6,9 @@ import { imageExtension } from './sniff-image-type.util';
  * Where uploads wait until completeFileUpload has verified them. Outside
  * `projects/`, so nothing unverified ever sits under a published prefix.
  */
-export const pendingFileKey = (fileId: string): string => `pending/${fileId}`;
+export const PENDING_FILES_PREFIX = 'pending/';
+
+export const pendingFileKey = (fileId: string): string => `${PENDING_FILES_PREFIX}${fileId}`;
 
 /** Every published object of a project; a project purge sweeps it. */
 export const projectFilesPrefix = (projectId: string): string => `projects/${projectId}/`;

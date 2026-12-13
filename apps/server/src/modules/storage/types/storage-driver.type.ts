@@ -50,6 +50,14 @@ export interface StorageDriver {
   deletePrefix(prefix: string): Promise<number>;
 
   /**
+   * Deletes the objects directly under the directory `prefix` (ending in `/`)
+   * last written before `before`, along with writes abandoned there; returns
+   * how many objects it deleted. Only for backends that can't expire objects
+   * themselves: on S3 a bucket lifecycle rule does this (ADR 0024).
+   */
+  deleteOlderThan?(prefix: string, before: Date): Promise<number>;
+
+  /**
    * A URL the browser PUTs the object to directly, or null when the backend
    * has none (the local driver: the server receives those uploads itself).
    */

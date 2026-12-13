@@ -8,7 +8,7 @@ import { StorageService } from '@/modules/storage/services/storage.service';
 
 import { QUEUE_FILE_CLEANUP } from '../constants/file-cleanup-queue.constant';
 import { ABANDONED_UPLOAD_AGE_MS } from '../constants/file-upload.constant';
-import { pendingFileKey, publishedFilePrefix } from '../utils/file-key.util';
+import { PENDING_FILES_PREFIX, pendingFileKey, publishedFilePrefix } from '../utils/file-key.util';
 
 const BATCH_SIZE = 200;
 /** Bounds one run; the next hourly run picks up whatever is left. */
@@ -20,7 +20,7 @@ type AbandonedUpload = { id: string; projectId: string; status: FileStatus };
  * Removes uploads that were never completed: their pending object, anything
  * published for them before the request died, then the row. Only rows far
  * older than completeFileUpload accepts, so no request can still be working
- * on one.
+ * on one. Then sweeps what is left in `pending/` from before that age.
  */
 @Injectable()
 export class FileCleanupService implements OnModuleInit {
@@ -87,7 +87,25 @@ export class FileCleanupService implements OnModuleInit {
         break;
       }
     }
+    await this.sweepPending(before);
     return removed;
+  }
+
+  /**
+   * Whatever is still in `pending/` after a day no upload can use: a write a
+   * crash cut short, or the pending copy of a published file that couldn't
+   * be deleted after publishing. Only the local driver needs this; on S3 the
+   * bucket's lifecycle rule expires them.
+   */
+  private async sweepPending(before: Date): Promise<void> {
+    try {
+      const swept = await this.storage.deleteOlderThan(PENDING_FILES_PREFIX, before);
+      if (swept > 0) {
+        this.logger.log(`Removed ${swept} stale pending uploads`);
+      }
+    } catch (error) {
+      this.logger.warn(`Couldn't sweep stale pending uploads: ${error}`);
+    }
   }
 
   private async remove(upload: AbandonedUpload): Promise<number> {

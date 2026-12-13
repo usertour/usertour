@@ -1,4 +1,13 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -179,18 +188,33 @@ describe('LocalStorageDriver', () => {
       expect(await driver.head('projects/p2/f1.png')).toEqual({ size: 13 });
     });
 
-    it('keeps a directory that an in-flight write still uses', async () => {
-      await writeFile(join(root, 'projects/p1/.f9.png.tmp'), 'partial');
+    it('deletes a whole directory along with the partial writes in it', async () => {
+      await writeFile(join(root, 'projects/p1/.f9.png.0.tmp'), 'partial');
+      await writeFile(join(root, 'projects/p1/nested/.f4.png.0.tmp'), 'partial');
 
       expect(await driver.deletePrefix('projects/p1/')).toBe(4);
 
-      expect(await files('projects/p1')).toEqual(['.f9.png.tmp']);
+      expect(await files('projects')).toEqual(['p2']);
     });
 
     it('deletes the entries of a directory whose names start with a prefix', async () => {
       expect(await driver.deletePrefix('projects/p1/f1')).toBe(2);
 
       expect((await files('projects/p1')).sort()).toEqual(['f2.png', 'nested']);
+    });
+
+    it('deletes the partial writes of the entries it deletes, and only those', async () => {
+      await writeFile(join(root, 'projects/p1/.f1.png.0.tmp'), 'partial');
+      await writeFile(join(root, 'projects/p1/.f2.png.0.tmp'), 'partial');
+
+      expect(await driver.deletePrefix('projects/p1/f1.')).toBe(1);
+
+      expect((await files('projects/p1')).sort()).toEqual([
+        '.f2.png.0.tmp',
+        'f12.webp',
+        'f2.png',
+        'nested',
+      ]);
     });
 
     it('deletes nothing under a missing directory', async () => {
@@ -203,6 +227,47 @@ describe('LocalStorageDriver', () => {
       await expect(driver.deletePrefix('/')).rejects.toThrow(/Invalid storage prefix/);
 
       expect(await readFile(join(root, 'projects/p2/f1.png'), 'utf8')).toBe('other project');
+    });
+  });
+
+  describe('deleteOlderThan', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const cutoff = new Date(Date.now() - DAY);
+    const age = (path: string, ms: number) => {
+      const time = new Date(Date.now() - ms);
+      return utimes(join(root, path), time, time);
+    };
+
+    beforeEach(async () => {
+      await driver.write('pending/old', Buffer.from('1'), PNG);
+      await driver.write('pending/fresh', Buffer.from('2'), PNG);
+      await writeFile(join(root, 'pending/.old.0.tmp'), 'partial');
+      await writeFile(join(root, 'pending/.fresh.0.tmp'), 'partial');
+      await driver.write('pending/nested/old', Buffer.from('3'), PNG);
+      for (const path of ['pending/old', 'pending/.old.0.tmp', 'pending/nested/old']) {
+        await age(path, DAY + 60_000);
+      }
+    });
+
+    it('deletes the files written before the cutoff, partial writes included', async () => {
+      expect(await driver.deleteOlderThan('pending/', cutoff)).toBe(1);
+
+      expect((await files('pending')).sort()).toEqual(['.fresh.0.tmp', 'fresh', 'nested']);
+      expect(await files('pending/nested')).toEqual(['old']);
+    });
+
+    it('deletes nothing under a missing directory', async () => {
+      expect(await driver.deleteOlderThan('missing/', cutoff)).toBe(0);
+    });
+
+    it('only takes a directory', async () => {
+      await expect(driver.deleteOlderThan('pending/old', cutoff)).rejects.toThrow(
+        /not a directory/,
+      );
+      await expect(driver.deleteOlderThan('/', cutoff)).rejects.toThrow(/Invalid storage prefix/);
+      await expect(driver.deleteOlderThan('.cache/', cutoff)).rejects.toThrow(
+        /hidden names are reserved/,
+      );
     });
   });
 

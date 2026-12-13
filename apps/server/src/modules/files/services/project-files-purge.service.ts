@@ -9,7 +9,7 @@ import { PROJECT_PURGING } from '@/modules/projects/constants/project-purging.co
 import type { ProjectPurgingPayload } from '@/modules/projects/types/project-purging-payload.type';
 import { StorageService } from '@/modules/storage/services/storage.service';
 
-import { projectFilesPrefix } from '../utils/file-key.util';
+import { pendingFileKey, projectFilesPrefix } from '../utils/file-key.util';
 import { LegacyFilesService } from './legacy-files.service';
 
 const BATCH_SIZE = 200;
@@ -79,15 +79,19 @@ export class ProjectFilesPurgeService {
   }
 
   /**
-   * The objects these rows own. A legacy object's URL may be used by several
-   * projects, so it is deleted only with the last row that has its key.
+   * The objects these rows own: a file's object and its pending upload (the
+   * pending copy of a published file stays when deleting it after publishing
+   * failed). A legacy object's URL may be used by several projects, so it is
+   * deleted only with the last row that has its key.
    */
   private async keysToDelete(
     projectId: string,
     rows: FileToPurge[],
     keepLegacy: boolean,
   ): Promise<string[]> {
-    const keys = rows.filter((row) => !row.legacy).map((row) => row.key);
+    const keys = new Set(
+      rows.filter((row) => !row.legacy).flatMap((row) => [row.key, pendingFileKey(row.id)]),
+    );
     const legacyKeys = keepLegacy ? [] : rows.filter((row) => row.legacy).map((row) => row.key);
     if (legacyKeys.length > 0) {
       const shared = await this.prisma.file.findMany({
@@ -96,9 +100,13 @@ export class ProjectFilesPurgeService {
         distinct: ['key'],
       });
       const sharedKeys = new Set(shared.map((row) => row.key));
-      keys.push(...legacyKeys.filter((key) => !sharedKeys.has(key)));
+      for (const key of legacyKeys) {
+        if (!sharedKeys.has(key)) {
+          keys.add(key);
+        }
+      }
     }
-    return keys;
+    return [...keys];
   }
 
   private async deleteObjects(keys: string[]): Promise<void> {

@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { constants, type Dirent } from 'node:fs';
-import { mkdir, open, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 import { type Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -16,6 +26,10 @@ import { assertStorageKey, assertStoragePrefix } from '../utils/storage-key.util
 
 const isErrorCode = (error: unknown, ...codes: string[]) =>
   codes.includes((error as NodeJS.ErrnoException)?.code ?? '');
+
+/** Writes go to `.{name}.{uuid}.tmp` beside the target, then are renamed into place. */
+const TEMP_SUFFIX = '.tmp';
+const isHidden = (name: string) => name.startsWith('.');
 
 /** Fails a stream as soon as it passes `limit` bytes, so an oversized upload never fills the disk. */
 const byteLimit = (limit: number, key: string) => {
@@ -43,7 +57,8 @@ const byteLimit = (limit: number, key: string) => {
  * reach outside the root, and files are opened with O_NOFOLLOW. Names that
  * start with a dot are reserved for in-flight writes: a write goes to a
  * hidden temp file and is renamed into place, so a reader never sees half a
- * file.
+ * file. A crash mid-write leaves that temp file behind, so prefix deletes
+ * take the partial writes of what they delete, and deleteOlderThan sweeps them.
  *
  * Metadata is not stored: the route that serves local files derives the
  * headers from the key. The local driver never copies conditionally either —
@@ -110,7 +125,7 @@ export class LocalStorageDriver implements StorageDriver {
 
   async write(key: string, body: Buffer | Readable, options: WriteObjectOptions): Promise<void> {
     const target = await this.resolve(key, { createParent: true });
-    const temp = join(dirname(target), `.${basename(target)}.${randomUUID()}.tmp`);
+    const temp = join(dirname(target), `.${basename(target)}.${randomUUID()}${TEMP_SUFFIX}`);
     try {
       if (Buffer.isBuffer(body)) {
         if (options.contentLength !== undefined && body.length !== options.contentLength) {
@@ -158,32 +173,67 @@ export class LocalStorageDriver implements StorageDriver {
     if (!directory) {
       return 0;
     }
-    let entries: Dirent[];
-    try {
-      entries = await readdir(directory, { withFileTypes: true });
-    } catch (error) {
-      if (isErrorCode(error, 'ENOENT', 'ENOTDIR')) {
-        return 0;
-      }
-      throw error;
-    }
     let deleted = 0;
-    for (const entry of entries) {
-      if (!entry.name.startsWith(namePrefix) || (namePrefix === '' && entry.name.startsWith('.'))) {
+    for (const entry of await this.list(directory)) {
+      // A whole directory goes with everything in it; otherwise the entries
+      // named c*, and the partial writes of them (`.c*.tmp`), which a crash
+      // mid-write leaves behind.
+      const matches =
+        namePrefix === '' ||
+        entry.name.startsWith(namePrefix) ||
+        (entry.name.startsWith(`.${namePrefix}`) && entry.name.endsWith(TEMP_SUFFIX));
+      if (!matches) {
         continue;
       }
       const path = join(directory, entry.name);
-      deleted += entry.isDirectory() ? await this.countFiles(path) : 1;
+      if (entry.isDirectory()) {
+        deleted += await this.countFiles(path);
+      } else if (!isHidden(entry.name)) {
+        deleted += 1;
+      }
       await rm(path, { recursive: true, force: true });
     }
-    // A whole-directory prefix leaves no empty directory behind (a purged
-    // project's folder). Only removed when empty: an in-flight write keeps it.
+    // A whole-directory prefix leaves no directory behind (a purged project's
+    // folder). A write in flight there fails, as its temp file is gone; only
+    // one that starts meanwhile can keep the directory.
     if (namePrefix === '') {
       await rmdir(directory).catch((error) => {
         if (!isErrorCode(error, 'ENOENT', 'ENOTEMPTY', 'EEXIST')) {
           throw error;
         }
       });
+    }
+    return deleted;
+  }
+
+  async deleteOlderThan(prefix: string, before: Date): Promise<number> {
+    assertStoragePrefix(prefix);
+    if (!prefix.endsWith('/')) {
+      throw new Error(`Invalid storage prefix ${JSON.stringify(prefix)}: not a directory`);
+    }
+    const directory = await this.resolveDirectory(prefix.slice(0, -1).split('/'));
+    if (!directory) {
+      return 0;
+    }
+    let deleted = 0;
+    for (const entry of await this.list(directory)) {
+      if (!entry.isFile()) {
+        continue;
+      }
+      const path = join(directory, entry.name);
+      let modified: number;
+      try {
+        modified = (await lstat(path)).mtimeMs;
+      } catch (error) {
+        if (isErrorCode(error, 'ENOENT')) {
+          continue;
+        }
+        throw error;
+      }
+      if (modified < before.getTime()) {
+        await rm(path, { force: true });
+        deleted += isHidden(entry.name) ? 0 : 1;
+      }
     }
     return deleted;
   }
@@ -280,10 +330,27 @@ export class LocalStorageDriver implements StorageDriver {
     }
   }
 
+  /** The entries of a directory; none when it is gone. */
+  private async list(directory: string): Promise<Dirent[]> {
+    try {
+      return await readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      if (isErrorCode(error, 'ENOENT', 'ENOTDIR')) {
+        return [];
+      }
+      throw error;
+    }
+  }
+
+  /** The objects under a directory; partial writes aren't objects. */
   private async countFiles(directory: string): Promise<number> {
     let count = 0;
     for (const entry of await readdir(directory, { withFileTypes: true })) {
-      count += entry.isDirectory() ? await this.countFiles(join(directory, entry.name)) : 1;
+      if (entry.isDirectory()) {
+        count += await this.countFiles(join(directory, entry.name));
+      } else if (!isHidden(entry.name)) {
+        count += 1;
+      }
     }
     return count;
   }

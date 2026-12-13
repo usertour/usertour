@@ -115,6 +115,12 @@ export class StorageService implements OnModuleInit {
     return this.requireDriver().deletePrefix(prefix);
   }
 
+  /** StorageDriver.deleteOlderThan; 0 on a backend that expires objects itself. */
+  async deleteOlderThan(prefix: string, before: Date): Promise<number> {
+    const driver = this.requireDriver();
+    return driver.deleteOlderThan ? driver.deleteOlderThan(prefix, before) : 0;
+  }
+
   async createUploadUrl(key: string, options: UploadUrlOptions): Promise<string | null> {
     return this.requireDriver().createUploadUrl(key, options);
   }

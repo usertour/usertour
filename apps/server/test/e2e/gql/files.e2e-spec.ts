@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -247,10 +247,24 @@ describe('GraphQL files (e2e, local storage)', () => {
       await store(`projects/${projectId}/${crashed.fileId}.png`);
       const fresh = await createUpload('image/png', PNG.length);
       await put(fresh.uploadUrl, PNG).expect(200);
+      const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
       await prisma.file.updateMany({
         where: { id: { in: [stale.fileId, crashed.fileId] } },
-        data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
+        data: { createdAt: dayAgo },
       });
+      // Writes a crash cut short, and a published file's pending copy that
+      // couldn't be deleted: no row leads to them.
+      const crashedWrite = `projects/${projectId}/.${crashed.fileId}.png.${randomUUID()}.tmp`;
+      const stalePartial = `pending/.${randomUUID()}.${randomUUID()}.tmp`;
+      const freshPartial = `pending/.${randomUUID()}.${randomUUID()}.tmp`;
+      const leftover = `pending/${randomUUID()}`;
+      await store(leftover);
+      for (const key of [crashedWrite, stalePartial, freshPartial]) {
+        await writeFile(join(root, key), 'partial');
+      }
+      for (const key of [leftover, stalePartial]) {
+        await utimes(join(root, key), dayAgo, dayAgo);
+      }
 
       await app.get(FileCleanupService).cleanAbandonedUploads();
 
@@ -261,6 +275,16 @@ describe('GraphQL files (e2e, local storage)', () => {
       expect(await stored(`projects/${projectId}/${crashed.fileId}.png`)).toBe(false);
       expect(await prisma.file.count({ where: { id: fresh.fileId } })).toBe(1);
       expect(await stored(`pending/${fresh.fileId}`)).toBe(true);
+      expect(await stored(leftover)).toBe(false);
+      const left = [
+        ...(await readdir(join(root, 'pending'))).map((name) => `pending/${name}`),
+        ...(await readdir(join(root, 'projects', projectId))).map(
+          (name) => `projects/${projectId}/${name}`,
+        ),
+      ];
+      expect(left).toContain(freshPartial);
+      expect(left).not.toContain(stalePartial);
+      expect(left).not.toContain(crashedWrite);
     });
 
     it("deletes a purged project's files, but not a legacy file another project uses", async () => {
@@ -274,7 +298,14 @@ describe('GraphQL files (e2e, local storage)', () => {
       for (const key of [published, `pending/${pendingId}`, unrecorded, ownLegacy, sharedLegacy]) {
         await store(key);
       }
-      await addFile(doomed, published);
+      // Its pending copy stayed: deleting it after publishing failed.
+      const publishedLeftover = `pending/${(await addFile(doomed, published)).id}`;
+      await store(publishedLeftover);
+      // A write a crash cut short.
+      await writeFile(
+        join(root, `projects/${doomed}/.${randomUUID()}.png.${randomUUID()}.tmp`),
+        '',
+      );
       await prisma.file.create({
         data: {
           id: pendingId,
@@ -294,9 +325,16 @@ describe('GraphQL files (e2e, local storage)', () => {
 
       expect(await prisma.project.findUnique({ where: { id: doomed } })).toBeNull();
       expect(await prisma.file.count({ where: { projectId: doomed } })).toBe(0);
-      for (const key of [published, `pending/${pendingId}`, unrecorded, ownLegacy]) {
+      for (const key of [
+        published,
+        publishedLeftover,
+        `pending/${pendingId}`,
+        unrecorded,
+        ownLegacy,
+      ]) {
         expect({ key, stored: await stored(key) }).toEqual({ key, stored: false });
       }
+      expect(await readdir(join(root, 'projects'))).not.toContain(doomed);
       expect(await stored(sharedLegacy)).toBe(true);
       expect(await prisma.file.count({ where: { projectId, key: sharedLegacy } })).toBe(1);
     });
