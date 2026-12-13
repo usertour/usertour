@@ -721,6 +721,13 @@ export type CreateEventInput = {
   projectId: Scalars['String']['input'];
 };
 
+export type CreateFileUploadInput = {
+  contentType: Scalars['String']['input'];
+  projectId: Scalars['String']['input'];
+  purpose: FilePurpose;
+  size: Scalars['Int']['input'];
+};
+
 export type CreateLocalizationInput = {
   code: Scalars['String']['input'];
   locale: Scalars['String']['input'];
@@ -854,6 +861,19 @@ export type Events = {
   updatedAt: Scalars['DateTime']['output'];
 };
 
+export type FilePurpose =
+  | 'CONTENT_ICON'
+  | 'CONTENT_IMAGE'
+  | 'PROJECT_LOGO'
+  | 'THEME_AVATAR'
+  | 'THEME_IMAGE';
+
+export type FileUploadTarget = {
+  __typename?: 'FileUploadTarget';
+  fileId: Scalars['String']['output'];
+  uploadUrl: Scalars['String']['output'];
+};
+
 export type GlobalConfig = {
   __typename?: 'GlobalConfig';
   allowPrivateNetworkEgress: Scalars['Boolean']['output'];
@@ -862,6 +882,7 @@ export type GlobalConfig = {
   apiUrl: Scalars['String']['output'];
   authProviders: Array<Scalars['String']['output']>;
   configuredOAuthProviders: Array<Scalars['String']['output']>;
+  fileUploadEnabled: Scalars['Boolean']['output'];
   isSelfHostedMode: Scalars['Boolean']['output'];
   machineTranslationEnabled: Scalars['Boolean']['output'];
   mcpServerUrl: Scalars['String']['output'];
@@ -1193,6 +1214,7 @@ export type Mutation = {
   changeEmail: User;
   changePassword: User;
   changeTeamMemberRole: Scalars['Boolean']['output'];
+  completeFileUpload: UploadedFile;
   confirmTwoFactorSetup: TwoFactorEnableResult;
   confirmTwoFactorSetupWithChallenge: TwoFactorEnableResult;
   copyTheme: Theme;
@@ -1206,12 +1228,12 @@ export type Mutation = {
   createContentVersion: Version;
   createEnvironments: Environment;
   createEvent: Events;
+  createFileUpload: FileUploadTarget;
   createLocalization: Localization;
   createMagicLink: Register;
   createOidcSsoProvider: SsoProviderModel;
   createOwnedProject: Project;
   createPortalSession: Scalars['String']['output'];
-  createPresignedUrl: Storage;
   createSegment: Segment;
   createSigningSecret: EnvironmentSigningSecret;
   createTheme: Theme;
@@ -1370,6 +1392,11 @@ export type MutationChangeTeamMemberRoleArgs = {
 };
 
 
+export type MutationCompleteFileUploadArgs = {
+  fileId: Scalars['String']['input'];
+};
+
+
 export type MutationConfirmTwoFactorSetupArgs = {
   data: ConfirmTwoFactorSetupInput;
 };
@@ -1436,6 +1463,11 @@ export type MutationCreateEventArgs = {
 };
 
 
+export type MutationCreateFileUploadArgs = {
+  data: CreateFileUploadInput;
+};
+
+
 export type MutationCreateLocalizationArgs = {
   data: CreateLocalizationInput;
 };
@@ -1459,11 +1491,6 @@ export type MutationCreateOwnedProjectArgs = {
 
 export type MutationCreatePortalSessionArgs = {
   projectId: Scalars['String']['input'];
-};
-
-
-export type MutationCreatePresignedUrlArgs = {
-  data: CreatePresignedUrlInput;
 };
 
 
@@ -2704,12 +2731,6 @@ export type StepInput = {
   type: Scalars['String']['input'];
 };
 
-export type Storage = {
-  __typename?: 'Storage';
-  cdnUrl: Scalars['String']['output'];
-  signedUrl: Scalars['String']['output'];
-};
-
 export type SubscriptionModel = {
   __typename?: 'SubscriptionModel';
   cancelAt?: Maybe<Scalars['String']['output']>;
@@ -2982,6 +3003,12 @@ export type UpdateWebhookInput = {
   url?: InputMaybe<Scalars['String']['input']>;
 };
 
+export type UploadedFile = {
+  __typename?: 'UploadedFile';
+  id: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
 export type UpsertIntegrationInput = {
   config?: InputMaybe<IntegrationConfigInput>;
   enabled?: InputMaybe<Scalars['Boolean']['input']>;
@@ -3172,10 +3199,4 @@ export type WebhookMessageEdge = {
 export type WebhookMessageInput = {
   messageId: Scalars['String']['input'];
   webhookId: Scalars['String']['input'];
-};
-
-export type CreatePresignedUrlInput = {
-  contentType?: InputMaybe<Scalars['String']['input']>;
-  fileName: Scalars['String']['input'];
-  storageType: Scalars['String']['input'];
 };

@@ -29,7 +29,7 @@ export * from './hooks/team';
 export * from './hooks/themes';
 export * from './hooks/utilities';
 export { useInvalidateLicenseScopedCache } from './hooks/use-invalidate-license-scoped-cache';
-export * from './hooks/storage';
+export * from './hooks/files';
 export * from './hooks/localizations';
 export * from './hooks/account';
 export * from './hooks/events';

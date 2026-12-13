@@ -1,0 +1,13 @@
+mutation CreateFileUpload($data: CreateFileUploadInput!) {
+  createFileUpload(data: $data) {
+    fileId
+    uploadUrl
+  }
+}
+
+mutation CompleteFileUpload($fileId: String!) {
+  completeFileUpload(fileId: $fileId) {
+    id
+    url
+  }
+}

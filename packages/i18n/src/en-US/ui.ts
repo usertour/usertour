@@ -268,12 +268,12 @@ const translations = {
       remove: 'Remove',
       uploading: 'Uploading',
       uploadedImage: 'Uploaded image',
-      invalidImageFile: 'Please select a valid image file.',
-      unsupportedImageType: 'Only PNG, JPG, or SVG files are supported.',
+      unsupportedImageType: 'Only PNG, JPEG, GIF, WebP or SVG images are supported.',
       maxFileSizeExceeded: 'Max file size is {{mb}}MB.',
       invalidFile: 'Please select a valid file',
       uploadFailed: 'Failed to upload file',
-      generateUrlFailed: 'Unable to generate upload URL. Please try again later.',
+      unavailable: 'Uploads are off because this instance has no file storage set up.',
+      setUpStorage: 'Set up file storage',
     },
   },
   dataTable: {
@@ -3398,7 +3398,7 @@ const translations = {
       uploadedAvatar: 'Uploaded avatar',
       removeAvatar: 'Remove avatar',
       uploadAvatarTitle: 'Upload an avatar',
-      uploadAvatarHint: 'PNG, JPG, GIF or SVG. Max 1MB.',
+      uploadAvatarHint: 'PNG, JPG, GIF, WebP or SVG. Max 2MB.',
     },
     aria: {
       back: 'Back',
@@ -4017,8 +4017,6 @@ const translations = {
       expandPanel: 'Expand panel',
     },
     iconPicker: {
-      invalidFile: 'Please select a valid file',
-      uploadFailed: 'Failed to upload icon',
       invalidUrl: 'Please enter a valid URL',
       tabDefault: 'Default',
       tabBuiltin: 'Built-in',

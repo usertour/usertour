@@ -1,47 +1,61 @@
 // Image-specific action buttons with replace functionality
 
+import { cn } from '@usertour/tailwind';
 import { Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@usertour/ui';
 import { ImageEditIcon } from '@usertour/icons';
 import Upload from 'rc-upload';
+import type { UploadRequestOption } from 'rc-upload/lib/interface';
 import { memo, useCallback } from 'react';
 
-import type { ContentEditorUploadRequestOption } from '../../../types/editor';
+import { FileUploadUnavailable, UPLOAD_IMAGE_ACCEPT } from '@/components/upload';
 import { ActionButtonsBase } from '../../shared';
 
 export interface ImageActionButtonsProps {
   onDelete: () => void;
-  onReplace: (option: ContentEditorUploadRequestOption) => Promise<void>;
+  customRequest: (option: UploadRequestOption) => void;
+  uploadEnabled: boolean;
   onAddLeft: () => void;
   onAddRight: () => void;
   isLoading: boolean;
 }
 
 export const ImageActionButtons = memo(
-  ({ onDelete, onReplace, onAddLeft, onAddRight, isLoading }: ImageActionButtonsProps) => {
-    const handleReplace = useCallback(
-      (option: unknown) => {
-        onReplace(option as ContentEditorUploadRequestOption);
-      },
-      [onReplace],
-    );
-
-    // Render the replace image button as middle action
+  ({
+    onDelete,
+    customRequest,
+    uploadEnabled,
+    onAddLeft,
+    onAddRight,
+    isLoading,
+  }: ImageActionButtonsProps) => {
+    // Without storage the button stays hoverable so its tooltip can say why.
     const renderReplaceButton = useCallback(
       () => (
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button className="flex-none" variant="ghost" size="icon" disabled={isLoading}>
-                <Upload accept="image/*" customRequest={handleReplace}>
+              <Button
+                className={cn('flex-none', !uploadEnabled && 'cursor-not-allowed opacity-50')}
+                variant="ghost"
+                size="icon"
+                disabled={isLoading}
+              >
+                <Upload
+                  accept={UPLOAD_IMAGE_ACCEPT}
+                  disabled={!uploadEnabled}
+                  customRequest={customRequest}
+                >
                   <ImageEditIcon className="mx-1 fill-foreground" />
                 </Upload>
               </Button>
             </TooltipTrigger>
-            <TooltipContent className="max-w-xs">Replace image</TooltipContent>
+            <TooltipContent className="max-w-xs">
+              {uploadEnabled ? 'Replace image' : <FileUploadUnavailable />}
+            </TooltipContent>
           </Tooltip>
         </TooltipProvider>
       ),
-      [handleReplace, isLoading],
+      [customRequest, isLoading, uploadEnabled],
     );
 
     return (

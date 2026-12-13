@@ -17,7 +17,6 @@ import { useTranslation } from 'react-i18next';
 
 import { ContentEditor } from '@/components/editor';
 import { useAttributeList } from '@/hooks/use-attribute-list';
-import { useUpload } from '@/hooks/use-upload';
 import { BrowserPreview } from '@/pages/contents/components/builder/banner/components/browser-preview';
 import {
   useBuilderContentRef,
@@ -142,7 +141,6 @@ export const EmbedStepCanvas = () => {
   const { data } = useEmbedEditor();
   const { contents } = useContentList();
   const { attributeList } = useAttributeList();
-  const { upload } = useUpload();
   const getOembedInfo = useOembedInfo();
 
   if (!currentStep || !projectId) {
@@ -162,7 +160,6 @@ export const EmbedStepCanvas = () => {
       <EmbedPreview key={stepKey} ref={contentRef as Ref<HTMLDivElement> | undefined}>
         <ContentEditor
           zIndex={BUILDER_Z.canvas}
-          customUploadRequest={upload}
           initialValue={currentStep.data as ContentEditorRoot[]}
           onValueChange={handleContentChange}
           projectId={projectId}

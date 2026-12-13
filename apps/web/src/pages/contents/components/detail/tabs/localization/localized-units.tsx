@@ -5,11 +5,11 @@ import {
   getErrorMessage,
 } from '@usertour/helpers';
 import { useQueryOembedInfoLazyQuery } from '@usertour/data';
-import { useUpload } from '@/hooks/use-upload';
+import { FileUploadUnavailable, UPLOAD_IMAGE_ACCEPT, useUploadRequest } from '@/components/upload';
 import { ImageEditIcon, RiSparkling2Line, SpinnerIcon } from '@usertour/icons';
 import { cn } from '@usertour/tailwind';
 import type { ContentEditorEmebedElement, ResourceCenterData } from '@usertour/types';
-import { ContentDataType } from '@usertour/types';
+import { ContentDataType, FilePurpose } from '@usertour/types';
 import {
   Button,
   Input,
@@ -22,7 +22,6 @@ import {
   useToast,
 } from '@usertour/ui';
 import Upload from 'rc-upload';
-import { UploadRequestOption } from 'rc-upload/lib/interface';
 import { Fragment, ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -328,9 +327,7 @@ const DestinationUnitRow = (props: UnitRowProps) => {
 const ImageUnitRow = (props: UnitRowProps) => {
   const { unit, disabled, outdated, onOutdatedResolved, onUnitChange } = props;
   const { t } = useTranslation();
-  const { upload } = useUpload();
   const [remoteImageUrl, setRemoteImageUrl] = useState<string>('');
-  const [isUploading, setIsUploading] = useState<boolean>(false);
 
   const handleUrlChange = (url: string) => {
     if (outdated) {
@@ -339,15 +336,11 @@ const ImageUnitRow = (props: UnitRowProps) => {
     onUnitChange({ path: unit.path, value: url.trim() === '' ? null : url });
   };
 
-  const handleCustomUploadRequest = async (option: UploadRequestOption) => {
-    setIsUploading(true);
-    try {
-      const url = await upload(option.file as File);
-      handleUrlChange(url);
-    } finally {
-      setIsUploading(false);
-    }
-  };
+  const { customRequest, isUploading, uploadEnabled } = useUploadRequest({
+    purpose: FilePurpose.CONTENT_IMAGE,
+    onUploaded: handleUrlChange,
+  });
+  const uploadDisabled = disabled || !uploadEnabled || isUploading;
 
   return (
     <Popover>
@@ -370,15 +363,13 @@ const ImageUnitRow = (props: UnitRowProps) => {
           )}
           <div className="flex flex-row flex-wrap gap-1">
             <Upload
-              accept="image/*"
-              disabled={disabled}
-              customRequest={(option) => {
-                void handleCustomUploadRequest(option as UploadRequestOption);
-              }}
+              accept={UPLOAD_IMAGE_ACCEPT}
+              disabled={uploadDisabled}
+              customRequest={customRequest}
             >
               <Button
                 variant="ghost"
-                disabled={disabled}
+                disabled={uploadDisabled}
                 className="h-auto w-auto p-1 text-primary hover:text-primary"
               >
                 <ImageEditIcon className="mx-1 fill-primary" />
@@ -405,6 +396,7 @@ const ImageUnitRow = (props: UnitRowProps) => {
               {t('contents.localization.image.useOriginal')}
             </Button>
           </div>
+          {!uploadEnabled && <FileUploadUnavailable />}
         </div>
       </div>
       <PopoverContent

@@ -48,7 +48,6 @@ jest.mock('@/pages/contents/components/builder/banner/components/browser-preview
 // These imports serve the step editor in the same module, not the overview.
 jest.mock('@/components/editor', () => ({}));
 jest.mock('@/hooks/use-attribute-list', () => ({}));
-jest.mock('@/hooks/use-upload', () => ({}));
 jest.mock('@/pages/contents/components/builder/flow/use-flow-editor', () => ({}));
 jest.mock('@/pages/contents/components/builder/hooks/use-content-list', () => ({}));
 jest.mock('@/pages/contents/components/builder/hooks/use-oembed-info', () => ({}));

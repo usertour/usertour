@@ -2,10 +2,12 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { isEmptyString } from '@usertour/helpers';
+import { FilePurpose } from '@usertour/types';
 import { Popover, PopoverContent, PopoverTrigger, useToast } from '@usertour/ui';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useUploadRequest } from '@/components/upload';
 import { useContentEditorContext } from '../../../contexts/content-editor-context';
 import {
   ContentEditorElementInsertDirection,
@@ -18,7 +20,6 @@ import {
   IMAGE_WIDTH_TYPE_OPTIONS,
   WIDTH_TYPES,
 } from '../../constants';
-import { useImageUpload } from '../../hooks';
 import { LinkControls, LoadingSpinner, MarginControls, WidthControls } from '../../shared';
 import {
   EditorErrorTooltip,
@@ -65,14 +66,8 @@ export interface ContentEditorImageProps {
 
 export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
   const { element, path, id } = props;
-  const {
-    zIndex,
-    customUploadRequest,
-    insertElementInColumn,
-    deleteElementInColumn,
-    updateElement,
-    attributes,
-  } = useContentEditorContext();
+  const { zIndex, insertElementInColumn, deleteElementInColumn, updateElement, attributes } =
+    useContentEditorContext();
   const { toast } = useToast();
   const { t } = useTranslation();
   const [isImageLoaded, setIsImageLoaded] = useState<boolean>(false);
@@ -101,10 +96,13 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
     [element, id, updateElement],
   );
 
-  // Use image upload hook
-  const { upload, isLoading } = useImageUpload({
-    customUploadRequest,
-    onSuccess: handleUploadSuccess,
+  const {
+    customRequest,
+    isUploading: isLoading,
+    uploadEnabled,
+  } = useUploadRequest({
+    purpose: FilePurpose.CONTENT_IMAGE,
+    onUploaded: handleUploadSuccess,
   });
 
   // Event handlers
@@ -194,7 +192,11 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
           {/* Wrapper div gives Radix Slot a real ref target — ImageUploadArea
               (memo) doesn't forward one. `w-fit` keeps the anchor tight. */}
           <div className="w-fit">
-            <ImageUploadArea isLoading={isLoading} onUpload={upload} />
+            <ImageUploadArea
+              isLoading={isLoading}
+              uploadEnabled={uploadEnabled}
+              customRequest={customRequest}
+            />
           </div>
         </EditorErrorTooltipTrigger>
         <EditorErrorTooltipContent style={{ zIndex: zIndex }}>
@@ -243,7 +245,8 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
 
           <ImageActionButtons
             onDelete={handleDelete}
-            onReplace={upload}
+            customRequest={customRequest}
+            uploadEnabled={uploadEnabled}
             onAddLeft={handleAddLeft}
             onAddRight={handleAddRight}
             isLoading={isLoading}

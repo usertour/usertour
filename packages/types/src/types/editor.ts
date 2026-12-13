@@ -36,15 +36,6 @@ export enum ContentEditorSideBarType {
   BOTTOM = 'bottom',
 }
 
-export interface ContentEditorUploadRequestOption {
-  onProgress?: (event: { percent?: number }) => void;
-  onError?: (event: Error, body?: any) => void;
-  onSuccess?: (body: { url: string }) => void;
-  file: File;
-}
-
-export type ContentEditorUploadFunc = (options: ContentEditorUploadRequestOption) => void;
-
 export type ContentEditorButtonData = {
   /**
    * Stable identity of the button across edits and translations, the key

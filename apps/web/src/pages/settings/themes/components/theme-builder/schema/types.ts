@@ -1,4 +1,4 @@
-import type { ThemeDetailPreviewType, ThemeTypesSetting } from '@usertour/types';
+import type { FilePurpose, ThemeDetailPreviewType, ThemeTypesSetting } from '@usertour/types';
 
 // `(s) => boolean` for conditional visibility. Receives the active settings
 // (base or active variation), so rules like `s.progress.enabled` work.
@@ -166,7 +166,8 @@ export type FieldDef =
       path: string;
       label: string;
       description?: string;
-      maxSizeBytes?: number;
+      /** What the image is for; sets the upload size limit. */
+      purpose: FilePurpose;
       previewAspect?: 'square' | 'wide';
     });
 

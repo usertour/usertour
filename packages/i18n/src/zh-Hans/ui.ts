@@ -258,12 +258,12 @@ const translations = {
       remove: '移除',
       uploading: '上传中',
       uploadedImage: '已上传图片',
-      invalidImageFile: '请选择有效的图片文件。',
-      unsupportedImageType: '仅支持 PNG、JPG 或 SVG 格式。',
+      unsupportedImageType: '仅支持 PNG、JPEG、GIF、WebP 或 SVG 图片。',
       maxFileSizeExceeded: '文件大小不能超过 {{mb}}MB。',
       invalidFile: '请选择有效的文件',
       uploadFailed: '文件上传失败',
-      generateUrlFailed: '无法生成上传地址，请稍后重试。',
+      unavailable: '当前实例未配置文件存储，无法上传。',
+      setUpStorage: '配置文件存储',
     },
   },
   dataTable: {
@@ -3226,7 +3226,7 @@ const translations = {
       uploadedAvatar: '已上传头像',
       removeAvatar: '移除头像',
       uploadAvatarTitle: '上传头像',
-      uploadAvatarHint: '支持 PNG / JPG / GIF / SVG,最大 1MB。',
+      uploadAvatarHint: '支持 PNG / JPG / GIF / WebP / SVG,最大 2MB。',
     },
     aria: {
       back: '返回',
@@ -3836,8 +3836,6 @@ const translations = {
       expandPanel: '展开面板',
     },
     iconPicker: {
-      invalidFile: '请选择有效的文件',
-      uploadFailed: '图标上传失败',
       invalidUrl: '请输入有效的 URL',
       tabDefault: '默认',
       tabBuiltin: '内置',

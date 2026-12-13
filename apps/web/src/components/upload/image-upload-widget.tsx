@@ -1,23 +1,19 @@
-import { Button, useToast } from '@usertour/ui';
+import type { FilePurpose } from '@usertour/types';
+import { Button } from '@usertour/ui';
 import { RiDeleteBinFill, RiImageLine, RiUpload2Fill, SpinnerIcon } from '@usertour/icons';
 import Upload from 'rc-upload';
-import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useImageUpload } from './use-image-upload';
 
-const ACCEPT_IMAGE_TYPES = 'image/svg+xml,image/png,image/jpeg';
-
-type UploadOption = {
-  file: File | Blob | string;
-  onError?: (error: Error, body?: unknown) => void;
-  onSuccess?: (body: { url: string }) => void;
-};
+import { UPLOAD_IMAGE_ACCEPT } from './constants';
+import { FileUploadUnavailable } from './file-upload-unavailable';
+import { useUploadRequest } from './use-upload-request';
 
 export interface ImageUploadWidgetProps {
   value: string | undefined;
   onChange: (url: string) => void;
+  /** What the image is for; sets the size limit. */
+  purpose: FilePurpose;
   description?: string;
-  maxSizeBytes?: number;
   previewAspect?: 'square' | 'wide';
   /**
    * `dropzone` (default) is the large dashed drop area for builder image
@@ -32,44 +28,19 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
   const {
     value,
     onChange,
+    purpose,
     description,
-    maxSizeBytes,
     previewAspect = 'square',
     layout = 'dropzone',
     disabled = false,
   } = props;
-  const { toast } = useToast();
   const { t } = useTranslation();
-  const { handleUpload, isUploading } = useImageUpload({
-    onUploadSuccess: (url) => onChange(url),
+  const { customRequest, isUploading, uploadEnabled } = useUploadRequest({
+    purpose,
+    onUploaded: onChange,
   });
-
-  const handleFile = useCallback(
-    (option: UploadOption) => {
-      const file = option.file;
-      if (!(file instanceof File)) {
-        toast({ variant: 'destructive', title: t('components.upload.invalidImageFile') });
-        option.onError?.(new Error('Invalid file type'));
-        return;
-      }
-      if (!['image/png', 'image/jpeg', 'image/svg+xml'].includes(file.type)) {
-        toast({ variant: 'destructive', title: t('components.upload.unsupportedImageType') });
-        option.onError?.(new Error('Unsupported file type'));
-        return;
-      }
-      if (maxSizeBytes && file.size > maxSizeBytes) {
-        const mb = Math.round(maxSizeBytes / 1024 / 1024);
-        toast({
-          variant: 'destructive',
-          title: t('components.upload.maxFileSizeExceeded', { mb }),
-        });
-        option.onError?.(new Error('File too large'));
-        return;
-      }
-      handleUpload(option);
-    },
-    [handleUpload, maxSizeBytes, toast],
-  );
+  // Removing an image needs no storage; choosing one does.
+  const uploadDisabled = disabled || !uploadEnabled || isUploading;
 
   const previewSizeClass = previewAspect === 'wide' ? 'h-12 w-24' : 'h-12 w-12';
 
@@ -86,12 +57,12 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <Upload
-              accept={ACCEPT_IMAGE_TYPES}
-              customRequest={handleFile}
-              disabled={disabled || isUploading}
+              accept={UPLOAD_IMAGE_ACCEPT}
+              customRequest={customRequest}
+              disabled={uploadDisabled}
               className="inline-block"
             >
-              <Button type="button" variant="outline" size="sm" disabled={disabled || isUploading}>
+              <Button type="button" variant="outline" size="sm" disabled={uploadDisabled}>
                 {isUploading ? (
                   <span className="inline-flex items-center">
                     <SpinnerIcon className="mr-2 animate-spin" />
@@ -117,6 +88,7 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
             )}
           </div>
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
+          {!uploadEnabled && <FileUploadUnavailable />}
         </div>
       </div>
     );
@@ -125,15 +97,16 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
   return (
     <div className="rounded-lg border bg-card p-4">
       {description && <p className="mb-3 text-sm text-muted-foreground">{description}</p>}
+      {!uploadEnabled && <FileUploadUnavailable className="mb-3 block" />}
       <Upload
-        accept={ACCEPT_IMAGE_TYPES}
-        customRequest={handleFile}
-        disabled={disabled || isUploading}
+        accept={UPLOAD_IMAGE_ACCEPT}
+        customRequest={customRequest}
+        disabled={uploadDisabled}
         className="block min-w-0"
       >
         <div
           className={`flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-md border-2 p-4 transition-colors ${
-            disabled || isUploading
+            uploadDisabled
               ? 'cursor-not-allowed border-muted/50 bg-muted/30'
               : 'border-dashed border-muted bg-transparent'
           }`}
@@ -141,11 +114,7 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
           <div className="flex h-14 w-14 items-center justify-center rounded-md bg-muted">
             <RiUpload2Fill className="text-muted-foreground/70" size={20} />
           </div>
-          <Button
-            variant="outline"
-            className="whitespace-nowrap"
-            disabled={disabled || isUploading}
-          >
+          <Button variant="outline" className="whitespace-nowrap" disabled={uploadDisabled}>
             {isUploading ? (
               <span className="inline-flex items-center">
                 <SpinnerIcon className="mr-2 animate-spin" />

@@ -5,18 +5,20 @@ import Upload from 'rc-upload';
 import { Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@usertour/ui';
 import { RiDeleteBinFill, RiUpload2Fill, SpinnerIcon } from '@usertour/icons';
 
-import { useImageUpload } from '@/components/upload';
-import { ACCEPT_FILE_TYPES } from './constants';
+import { FilePurpose } from '@usertour/types';
+
+import { FileUploadUnavailable, UPLOAD_IMAGE_ACCEPT, useUploadRequest } from '@/components/upload';
 import type { UploadAvatarTabProps } from './types';
 
 export const UploadAvatarTab = memo<UploadAvatarTabProps>((props) => {
   const { avatarUrl, isCurrentUpload, onUploadSuccess, onRemove, disabled } = props;
   const { t } = useTranslation();
-  const { handleUpload, isUploading } = useImageUpload({
-    onUploadSuccess,
+  const { customRequest, isUploading, uploadEnabled } = useUploadRequest({
+    purpose: FilePurpose.THEME_AVATAR,
+    onUploaded: onUploadSuccess,
   });
   const showPreview = isCurrentUpload && avatarUrl;
-  const isDisabledOrUploading = disabled || isUploading;
+  const isDisabledOrUploading = disabled || !uploadEnabled || isUploading;
   const uploadedAvatarLabel = t('themeBuilder.actions.uploadedAvatar');
 
   return (
@@ -28,11 +30,12 @@ export const UploadAvatarTab = memo<UploadAvatarTabProps>((props) => {
         <p className="text-sm text-muted-foreground">
           {t('themeBuilder.actions.uploadAvatarHint')}
         </p>
+        {!uploadEnabled && <FileUploadUnavailable />}
       </div>
 
       <Upload
-        accept={ACCEPT_FILE_TYPES}
-        customRequest={handleUpload}
+        accept={UPLOAD_IMAGE_ACCEPT}
+        customRequest={customRequest}
         disabled={isDisabledOrUploading}
         className="block min-w-0"
       >

@@ -2,19 +2,20 @@ import React from 'react';
 import Upload from 'rc-upload';
 import { Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@usertour/ui';
 import { RiDeleteBinLine, RiUpload2Line, SpinnerIcon } from '@usertour/icons';
-import { LauncherIconSource } from '@usertour/types';
-import { ACCEPT_FILE_TYPES } from '@/pages/contents/components/builder/components/icon-picker/constants';
+import { FilePurpose, LauncherIconSource } from '@usertour/types';
+import { FileUploadUnavailable, UPLOAD_IMAGE_ACCEPT, useUploadRequest } from '@/components/upload';
 import { IconPreview } from '@/pages/contents/components/builder/components/icon-picker/icon-preview';
-import { useIconUpload } from '@/pages/contents/components/builder/components/icon-picker/hooks/use-icon-upload';
 import type { UploadIconTabProps } from '@/pages/contents/components/builder/components/icon-picker/types';
 import { useTranslation } from 'react-i18next';
 
 export const UploadIconTab = React.memo<UploadIconTabProps>(
   ({ iconUrl, iconSource, onUploadSuccess, onRemove }) => {
-    const { handleUpload, isUploading } = useIconUpload({
-      onUploadSuccess,
+    const { customRequest, isUploading, uploadEnabled } = useUploadRequest({
+      purpose: FilePurpose.CONTENT_ICON,
+      onUploaded: onUploadSuccess,
     });
     const { t } = useTranslation();
+    const uploadDisabled = !uploadEnabled || isUploading;
     const showPreview = iconSource === LauncherIconSource.UPLOAD && iconUrl;
 
     return (
@@ -26,20 +27,21 @@ export const UploadIconTab = React.memo<UploadIconTabProps>(
           <p className="text-xs text-muted-foreground">
             {t('contentBuilder.iconPicker.uploadHint')}
           </p>
+          {!uploadEnabled && <FileUploadUnavailable />}
         </div>
 
         <Upload
-          accept={ACCEPT_FILE_TYPES}
-          customRequest={handleUpload}
-          disabled={isUploading}
+          accept={UPLOAD_IMAGE_ACCEPT}
+          customRequest={customRequest}
+          disabled={uploadDisabled}
           className="block min-w-0"
         >
           <div
             className={`w-full min-w-0 rounded-md border-2 ${
-              isUploading
-                ? 'border-muted/50 bg-muted/30'
-                : 'border-dashed border-muted bg-transparent'
-            } p-4 flex flex-col md:flex-row items-center gap-4 cursor-pointer transition-colors`}
+              uploadDisabled
+                ? 'border-muted/50 bg-muted/30 cursor-not-allowed'
+                : 'border-dashed border-muted bg-transparent cursor-pointer'
+            } p-4 flex flex-col md:flex-row items-center gap-4 transition-colors`}
             aria-hidden={isUploading}
           >
             <div className="flex-1 min-w-0 flex items-center justify-center gap-4 min-h-[88px] w-full md:w-auto">
@@ -50,7 +52,7 @@ export const UploadIconTab = React.memo<UploadIconTabProps>(
               </div>
 
               <div className="hidden md:block flex-shrink-0">
-                <Button variant="outline" className="whitespace-nowrap" disabled={isUploading}>
+                <Button variant="outline" className="whitespace-nowrap" disabled={uploadDisabled}>
                   {isUploading ? (
                     <span className="inline-flex items-center">
                       <SpinnerIcon className="mr-2 animate-spin" />
@@ -64,7 +66,7 @@ export const UploadIconTab = React.memo<UploadIconTabProps>(
             </div>
 
             <div className="md:hidden w-full flex-shrink-0">
-              <Button variant="outline" className="w-full" disabled={isUploading}>
+              <Button variant="outline" className="w-full" disabled={uploadDisabled}>
                 {isUploading ? (
                   <span className="inline-flex items-center justify-center w-full">
                     <SpinnerIcon className="mr-2 animate-spin" />
