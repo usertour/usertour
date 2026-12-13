@@ -83,7 +83,7 @@ Uploads never turn into `data:` URLs anymore. Existing ones keep rendering; noth
 - Upload takes three requests instead of two, and the S3 IAM user needs `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:ListBucket` (the purge sweep lists the project prefix).
 - Browser tabs open across the upgrade use the removed mutation and must reload before uploading.
 - Project purges pause until the legacy backfill has run. In `off` mode, images uploaded before this change stay in storage after their project is deleted.
-- A legacy URL copied into a live project after the backfill has no row there; if the project it came from is purged first, the image is deleted from both. Legacy URLs under a domain other than the configured ones aren't found.
+- A file belongs to the project it was uploaded in. Content copied into another project keeps pointing at it, so purging the source project breaks the image there too; it has to be uploaded again in the other project. The same goes for a legacy URL copied into a live project after the backfill: it has no row there, so the purge of the project it came from deletes it. That is the intended outcome, since the file is the purged project's data. Legacy URLs under a domain other than the configured ones aren't found.
 - Only images can go in this bucket. Anything that must not be public (attachments, survey file answers, exports) needs a private bucket and signed URLs.
 
 ## Alternatives Considered
