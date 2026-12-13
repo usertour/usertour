@@ -15,6 +15,7 @@ import {
   FileTypeNotAllowedError,
   FileUploadInProgressError,
   FileUploadNotFoundError,
+  ImageTooLargeError,
   StorageUnavailableError,
 } from '@/modules/common/errors/errors';
 import { StorageService } from '@/modules/storage/services/storage.service';
@@ -28,11 +29,35 @@ const PROJECT = 'p1';
 const OWNER = 'u-owner';
 const VIEWER = 'u-viewer';
 
-const PNG = Buffer.concat([
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  Buffer.alloc(64, 1),
-]);
-const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 2)]);
+/** A PNG header claiming `width` × `height`, with some bytes after it. */
+const png = (width: number, height: number) => {
+  const bytes = Buffer.alloc(72, 1);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).copy(bytes);
+  bytes.write('IHDR', 12, 'latin1');
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return bytes;
+};
+
+/** A 64 × 48 JPEG whose frame header follows `metadata` bytes of APP1 segments. */
+const jpeg = (metadata = 16) => {
+  const segments = [Buffer.from([0xff, 0xd8])];
+  for (let left = metadata; left > 0; left -= 0xfff0) {
+    const app1 = Buffer.alloc(4 + Math.min(left, 0xfff0), 2);
+    app1.writeUInt16BE(0xffe1, 0);
+    app1.writeUInt16BE(app1.length - 2, 2);
+    segments.push(app1);
+  }
+  const frameHeader = Buffer.alloc(19, 2);
+  frameHeader.writeUInt16BE(0xffc0, 0);
+  frameHeader.writeUInt16BE(17, 2);
+  frameHeader.writeUInt16BE(48, 5);
+  frameHeader.writeUInt16BE(64, 7);
+  return Buffer.concat([...segments, frameHeader, Buffer.alloc(64, 2)]);
+};
+
+const PNG = png(64, 64);
+const JPEG = jpeg();
 const OCTET = { contentType: 'application/octet-stream' };
 
 /**
@@ -323,6 +348,21 @@ describe('FilesService', () => {
       expect(db.rows.has(fileId)).toBe(false);
     });
 
+    it.each([
+      ['more pixels than browsers should decode', png(10_000, 5_001), ImageTooLargeError],
+      ['image headers that never give its size', PNG.subarray(0, 20), FileContentInvalidError],
+    ])('discards a small file with %s', async (_, bytes, error) => {
+      const fileId = await uploaded(
+        bytes,
+        imageUpload(FilePurpose.CONTENT_IMAGE, 'image/png', bytes.length),
+      );
+
+      await expect(service.completeFileUpload(OWNER, fileId, API)).rejects.toBeInstanceOf(error);
+      expect(db.rows.has(fileId)).toBe(false);
+      expect(await storage.head(`pending/${fileId}`)).toBeNull();
+      expect(await projectFiles()).toEqual([]);
+    });
+
     it('publishes a sanitized SVG', async () => {
       const svg = Buffer.from(
         '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><circle r="1"/></svg>',
@@ -405,7 +445,7 @@ describe('FilesService', () => {
       const key = `projects/${PROJECT}/${fileId}.png`;
       expect(url).toBe(`https://assets.example.com/${key}`);
       expect(storage.read).toHaveBeenCalledTimes(1);
-      expect(storage.read).toHaveBeenCalledWith(`pending/${fileId}`, { start: 0, end: 4095 });
+      expect(storage.read).toHaveBeenCalledWith(`pending/${fileId}`, { start: 0, end: 65535 });
       expect(storage.copyIfMatch).toHaveBeenCalledWith(`pending/${fileId}`, key, ETAG, {
         contentType: 'image/png',
         cacheControl: PUBLISHED_FILE_CACHE_CONTROL,
@@ -441,6 +481,30 @@ describe('FilesService', () => {
       expect(storage.read).toHaveBeenLastCalledWith(`pending/${fileId}`);
       expect(storage.write).not.toHaveBeenCalled();
       expect(db.rows.has(fileId)).toBe(false);
+    });
+
+    it('reads the whole file when its dimensions lie past the first read, and publishes that buffer', async () => {
+      const photo = jpeg(100_000);
+      storage.read.mockImplementation(
+        async (_key: string, range?: { start: number; end: number }) => ({
+          body: range ? photo.subarray(range.start, range.end + 1) : photo,
+          size: photo.length,
+          etag: ETAG,
+        }),
+      );
+      const fileId = await created(
+        imageUpload(FilePurpose.CONTENT_IMAGE, 'image/jpeg', photo.length),
+      );
+
+      await service.completeFileUpload(OWNER, fileId, API);
+
+      expect(storage.read).toHaveBeenCalledTimes(2);
+      expect(storage.copyIfMatch).not.toHaveBeenCalled();
+      expect(storage.write).toHaveBeenCalledWith(
+        `projects/${PROJECT}/${fileId}.jpg`,
+        photo,
+        expect.objectContaining({ contentType: 'image/jpeg', contentLength: photo.length }),
+      );
     });
 
     it('writes SVGs from the sanitized buffer as attachments, never by copying', async () => {

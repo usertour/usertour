@@ -25,6 +25,22 @@ export const DIRECT_UPLOAD_CONTENT_TYPE = 'application/octet-stream';
 export const MAX_SANITIZABLE_SVG_BYTES = 3 * 1024 * 1024;
 
 /**
+ * Showing an image takes about 4 bytes per pixel whatever the file size: a
+ * PNG of a few kilobytes can claim gigapixels and make every browser that
+ * shows it allocate gigabytes. 50 megapixels still takes a full-size photo
+ * from a 48–50 MP phone camera.
+ */
+export const MAX_IMAGE_PIXELS = 50_000_000;
+
+/**
+ * How much of an upload is read before deciding how to publish it. Enough
+ * for the type and, for nearly every file, the dimensions: a JPEG's frame
+ * header follows its metadata, which rarely passes 64 KiB. When it does,
+ * the whole file is read.
+ */
+export const INSPECT_BYTES = 64 * 1024;
+
+/**
  * Published objects never change (a new upload gets a new id): browsers keep
  * them for a year, while CDNs keep them a day, so a deleted file leaves edge
  * caches within a day of the purge.

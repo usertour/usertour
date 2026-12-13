@@ -35,7 +35,7 @@ Images (project logo, theme images and avatar, content images and icons) were up
 1. `createFileUpload(projectId, purpose, contentType, size)` (capability `file:upload`, Editor and above) checks the type against the image allowlist and the size against the purpose's limit (§5), creates a `PENDING` row and returns an upload URL valid for 15 minutes. It takes no file name: the published name is the file id and the extension of the type the bytes turn out to be.
 2. The browser PUTs to `pending/{id}`. The presigned URL signs only `Content-Type: application/octet-stream` and `Content-Length`, so whatever the bytes are, a pending object is served as a download and never rendered, even from a public bucket.
 3. `completeFileUpload(fileId)` claims the row with one conditional update (`PENDING` → `PROCESSING`, caller still has the capability on the project, project not deleted, created less than an hour ago). Only the claimer works; a concurrent call gets "in progress" and retries, and a call on an `UPLOADED` row gets its URL. Nothing is deleted on this path, so a losing request can't remove the winner's file.
-4. The claimer reads the object: size against the limit, the real type from its first bytes (a JPEG declared as `image/png` is published as `.jpg`), SVGs sanitized. It then publishes to the final key with that type. The copy is conditional on the ETag it inspected, so a second PUT to the still-valid upload URL can't swap the bytes after the check. Where the backend can't copy conditionally, and for SVGs and the local driver, it writes the inspected bytes instead. It never falls back to an unconditional copy.
+4. The claimer reads the first 64 KiB of the object: size against the limit, the real type from its first bytes (a JPEG declared as `image/png` is published as `.jpg`), and for raster images the dimensions in the header against the pixel limit (§5). SVGs are sanitized. It then publishes to the final key with that type. The copy is conditional on the ETag it inspected, so a second PUT to the still-valid upload URL can't swap the bytes after the check. Where the backend can't copy conditionally, for SVGs and the local driver, and for an image whose dimensions lie past the first 64 KiB (a JPEG with large metadata), it reads the whole file, checks it again and writes those bytes instead. It never falls back to an unconditional copy.
 5. A failure before publishing deletes the pending object and the row. After publishing, it re-reads the row first (the update may have committed before the error) and cleans up only what isn't `UPLOADED`.
 
 ### 4. Public URLs and caching
@@ -46,9 +46,11 @@ Images (project logo, theme images and avatar, content images and icons) were up
 - Files served by the local driver come from the app's own origin, so they also get `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox; default-src 'none'`.
 - The bucket stays one public bucket; no prefix policy. Legacy files sit at its root (§7), and some services (R2) only offer bucket-wide public access. For Usertour Cloud the bucket itself isn't public: only the CDN reads it, and the CDN blocks `/pending/*`.
 
-### 5. Size limits per purpose
+### 5. Size limits per purpose, and a pixel limit
 
 `PROJECT_LOGO` 1 MiB, `CONTENT_ICON` 1 MiB, `THEME_IMAGE` 2 MiB, `THEME_AVATAR` 2 MiB, `CONTENT_IMAGE` 10 MiB, in `@usertour/constants` and shared by server and web. The server enforces them on the declared size at create and on the stored size at complete; the web checks first only to fail fast. The purpose doesn't change permissions: setting a logo is still gated by the project update.
+
+Raster images of any purpose are also limited to 50 megapixels. A small, highly compressed file can declare dimensions that take gigabytes to display (about 4 bytes per pixel), in the builder and in every end user's browser the SDK shows it in. The server reads the dimensions from the header without decoding the image; the web doesn't check first, and the error shows in the upload toast. 50 MP still lets full-size photos from 48–50 MP phone cameras through. SVG has no pixel size and isn't checked. Animation frames aren't counted: APNG and WebP frames must fit the canvas, and browsers enlarge a GIF's canvas only for its first frame, which the check includes.
 
 ### 6. Deletion
 
@@ -93,6 +95,7 @@ Uploads never turn into `data:` URLs anymore. Existing ones keep rendering; noth
 - **A private `pending/` prefix through a bucket policy.** Needs policy changes on every existing bucket, and R2's public access is bucket-wide. Signing `application/octet-stream` makes pending objects inert without touching bucket settings.
 - **Signing `Content-Disposition` on the upload URL.** Would need a CORS `AllowedHeaders` change on existing buckets.
 - **An unconditional copy when the conditional copy isn't supported.** Lets a second PUT publish unchecked bytes to a public bucket; writing the inspected bytes costs one read of at most 10 MB.
+- **Decoding images on the server to check them.** Needs a native image library, and decoding a 50 MP image takes hundreds of MB of memory. The pixel limit only needs the dimensions, which the header holds.
 - **Storing `fileId` in content JSON instead of the URL.** The URL already contains project and file id, and the SDK and themes read URLs. Not worth a data migration.
 - **Rejecting SVG.** The image block, icon picker and theme avatar accept SVG today; sanitizing plus `attachment` keeps it safe.
 - **Keeping the base64 fallback.** It bloats content JSON and SDK payloads, and with the local driver every instance has storage.

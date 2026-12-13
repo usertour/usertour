@@ -38,10 +38,11 @@ import { buildAuthorizedUser, teardownProject } from './_support';
  * covered by permission.e2e-spec; the S3 driver by its own specs.
  */
 describe('GraphQL files (e2e, local storage)', () => {
-  const PNG = Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    Buffer.alloc(32, 7),
-  ]);
+  const PNG = Buffer.alloc(40, 7);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).copy(PNG);
+  PNG.write('IHDR', 12, 'latin1');
+  PNG.writeUInt32BE(16, 16);
+  PNG.writeUInt32BE(16, 20);
   const SVG = Buffer.from(
     '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><circle r="1"/></svg>',
   );

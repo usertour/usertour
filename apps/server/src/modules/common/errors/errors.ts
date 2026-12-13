@@ -1450,3 +1450,21 @@ export class FileContentInvalidError extends BaseError {
     'zh-CN': '上传的文件不是有效的图片，或在上传过程中被修改，请重新上传。',
   };
 }
+
+/** More pixels than browsers should be made to decode, whatever the file size. */
+export class ImageTooLargeError extends BaseError {
+  code = 'E0084';
+  messageDict = {
+    en: 'The image has too many pixels. Resize it and upload it again.',
+    'zh-CN': '图片像素过多，请缩小尺寸后重新上传。',
+  };
+
+  constructor(width: number, height: number, maxPixels: number) {
+    super();
+    this.messageDict = {
+      en: `The image is ${width} × ${height} pixels, more than the ${maxPixels / 1_000_000} megapixels allowed. Resize it and upload it again.`,
+      'zh-CN': `图片为 ${width} × ${height} 像素，超过上限 ${maxPixels / 10_000} 万像素，请缩小尺寸后重新上传。`,
+    };
+    this.details = { width, height, maxPixels };
+  }
+}

@@ -13,6 +13,7 @@ import {
   FileTypeNotAllowedError,
   FileUploadInProgressError,
   FileUploadNotFoundError,
+  ImageTooLargeError,
   StorageUnavailableError,
 } from '@/modules/common/errors/errors';
 import { LOCAL_FILES_ROUTE } from '@/modules/storage/constants/local-files-route.constant';
@@ -22,6 +23,8 @@ import type { WriteObjectOptions } from '@/modules/storage/types/write-object-op
 import {
   COMPLETE_UPLOAD_WINDOW_MS,
   DIRECT_UPLOAD_CONTENT_TYPE,
+  INSPECT_BYTES,
+  MAX_IMAGE_PIXELS,
   PUBLISHED_FILE_CACHE_CONTROL,
   UPLOAD_URL_TTL_SECONDS,
 } from '../constants/file-upload.constant';
@@ -29,6 +32,7 @@ import type { FileUploadTarget } from '../types/file-upload-target.type';
 import type { UploadedFile } from '../types/uploaded-file.type';
 import type { NewFileUpload } from '../types/new-file-upload.type';
 import { pendingFileKey, publishedFileKey } from '../utils/file-key.util';
+import { imageDimensions } from '../utils/image-dimensions.util';
 import { sanitizeSvg } from '../utils/sanitize-svg.util';
 import { SNIFF_BYTES, sniffImageType } from '../utils/sniff-image-type.util';
 import { isUploadImageMimeType, maxUploadBytes } from '../utils/upload-limits.util';
@@ -198,19 +202,20 @@ export class FilesService {
    * Publishes only bytes it has checked: the upload URL stays valid after the
    * check, so the pending object may be replaced at any moment. A conditional
    * copy publishes the checked version or nothing; otherwise (SVGs, which are
-   * rewritten, and backends without conditional copies) the whole file is
-   * read once, checked, and written from that buffer.
+   * rewritten, files whose dimensions lie past the first bytes, and backends
+   * without conditional copies) the whole file is read once, checked, and
+   * written from that buffer.
    */
   private async publish(file: File, apiOrigin: string): Promise<UploadedFile> {
     const purpose = file.purpose as FilePurpose;
     let publishedKey: string | null = null;
     try {
-      const head = await this.storage.read(file.key, { start: 0, end: SNIFF_BYTES - 1 });
+      const head = await this.storage.read(file.key, { start: 0, end: INSPECT_BYTES - 1 });
       if (!head) {
         throw new FileUploadNotFoundError();
       }
-      const mimeType = this.inspect(purpose, head.body, head.size);
-      if (mimeType !== SVG && head.etag) {
+      const { mimeType, checked } = this.inspect(purpose, head.body, head.size);
+      if (checked && mimeType !== SVG && head.etag) {
         publishedKey = publishedFileKey(file.projectId, file.id, mimeType);
         const result = await this.storage.copyIfMatch(
           file.key,
@@ -231,7 +236,14 @@ export class FilesService {
       if (!whole) {
         throw new FileUploadNotFoundError();
       }
-      const wholeType = this.inspect(purpose, whole.body, whole.body.length);
+      const { mimeType: wholeType, checked: wholeChecked } = this.inspect(
+        purpose,
+        whole.body,
+        whole.body.length,
+      );
+      if (!wholeChecked) {
+        throw new FileContentInvalidError();
+      }
       const bytes = wholeType === SVG ? sanitizeSvg(whole.body) : whole.body;
       if (!bytes) {
         throw new FileContentInvalidError();
@@ -247,9 +259,17 @@ export class FilesService {
     }
   }
 
-  /** The file's real type, from its leading bytes, if the purpose accepts it at this size. */
-  private inspect(purpose: FilePurpose, head: Buffer, size: number): UploadImageMimeType {
-    const mimeType = sniffImageType(head.subarray(0, SNIFF_BYTES));
+  /**
+   * The file's real type, if the purpose accepts it at this size and these
+   * dimensions. `bytes` may be just the file's first bytes; `checked` is
+   * false when its dimensions lie past them, and the whole file must be read.
+   */
+  private inspect(
+    purpose: FilePurpose,
+    bytes: Buffer,
+    size: number,
+  ): { mimeType: UploadImageMimeType; checked: boolean } {
+    const mimeType = sniffImageType(bytes.subarray(0, SNIFF_BYTES));
     if (!mimeType) {
       throw new FileTypeNotAllowedError();
     }
@@ -257,7 +277,17 @@ export class FilesService {
     if (size > maxBytes) {
       throw new FileTooLargeError(maxBytes);
     }
-    return mimeType;
+    if (mimeType === SVG) {
+      return { mimeType, checked: true };
+    }
+    const dimensions = imageDimensions(bytes, mimeType);
+    if (!dimensions) {
+      return { mimeType, checked: false };
+    }
+    if (dimensions.width * dimensions.height > MAX_IMAGE_PIXELS) {
+      throw new ImageTooLargeError(dimensions.width, dimensions.height, MAX_IMAGE_PIXELS);
+    }
+    return { mimeType, checked: true };
   }
 
   private async markUploaded(
