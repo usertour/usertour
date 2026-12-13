@@ -5,7 +5,12 @@ import {
   getErrorMessage,
 } from '@usertour/helpers';
 import { useQueryOembedInfoLazyQuery } from '@usertour/data';
-import { FileUploadUnavailable, UPLOAD_IMAGE_ACCEPT, useUploadRequest } from '@/components/upload';
+import {
+  FileUploadUnavailable,
+  UPLOAD_IMAGE_ACCEPT,
+  UploadingOverlay,
+  useUploadRequest,
+} from '@/components/upload';
 import { ImageEditIcon, RiSparkling2Line, SpinnerIcon } from '@usertour/icons';
 import { cn } from '@usertour/tailwind';
 import type { ContentEditorEmebedElement, ResourceCenterData } from '@usertour/types';
@@ -336,10 +341,11 @@ const ImageUnitRow = (props: UnitRowProps) => {
     onUnitChange({ path: unit.path, value: url.trim() === '' ? null : url });
   };
 
-  const { customRequest, isUploading, uploadEnabled } = useUploadRequest({
+  const { customRequest, isUploading, previewUrl, uploadEnabled } = useUploadRequest({
     purpose: FilePurpose.CONTENT_IMAGE,
     onUploaded: handleUrlChange,
   });
+  const shownUrl = previewUrl ?? unit.translatedText;
   const uploadDisabled = disabled || !uploadEnabled || isUploading;
 
   return (
@@ -350,12 +356,11 @@ const ImageUnitRow = (props: UnitRowProps) => {
           <img src={unit.sourceText} className="max-h-40 max-w-full rounded" />
         </div>
         <div className="flex flex-col gap-2">
-          {isUploading ? (
-            <div className="flex h-24 items-center justify-center">
-              <SpinnerIcon className="h-8 w-8 animate-spin" />
+          {shownUrl ? (
+            <div className="relative w-fit overflow-hidden rounded">
+              <img src={shownUrl} className="max-h-40 max-w-full rounded" />
+              {isUploading && <UploadingOverlay />}
             </div>
-          ) : unit.translatedText ? (
-            <img src={unit.translatedText} className="max-h-40 max-w-full rounded" />
           ) : (
             <div className="flex h-24 items-center justify-center rounded-md border border-dashed border-border text-sm text-muted-foreground">
               {t('contents.localization.image.usingOriginal')}
@@ -379,7 +384,7 @@ const ImageUnitRow = (props: UnitRowProps) => {
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
-                disabled={disabled}
+                disabled={disabled || isUploading}
                 className="h-auto w-auto p-1 text-primary hover:text-primary"
               >
                 <KeyboardIcon className="mx-1 fill-primary" />
@@ -388,7 +393,7 @@ const ImageUnitRow = (props: UnitRowProps) => {
             </PopoverTrigger>
             <Button
               variant="ghost"
-              disabled={disabled || unit.translatedText === ''}
+              disabled={disabled || isUploading || unit.translatedText === ''}
               className="h-auto w-auto p-1 text-primary hover:text-primary"
               onClick={() => handleUrlChange('')}
             >

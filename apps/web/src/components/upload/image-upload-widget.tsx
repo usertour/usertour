@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { UPLOAD_IMAGE_ACCEPT } from './constants';
 import { FileUploadUnavailable } from './file-upload-unavailable';
+import { UploadingOverlay } from './uploading-overlay';
 import { useUploadRequest } from './use-upload-request';
 
 export interface ImageUploadWidgetProps {
@@ -35,24 +36,26 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
     disabled = false,
   } = props;
   const { t } = useTranslation();
-  const { customRequest, isUploading, uploadEnabled } = useUploadRequest({
+  const { customRequest, isUploading, previewUrl, uploadEnabled } = useUploadRequest({
     purpose,
     onUploaded: onChange,
   });
   // Removing an image needs no storage; choosing one does.
   const uploadDisabled = disabled || !uploadEnabled || isUploading;
+  const shownUrl = previewUrl ?? value;
 
   const previewSizeClass = previewAspect === 'wide' ? 'h-12 w-24' : 'h-12 w-12';
 
   if (layout === 'inline') {
     return (
       <div className="flex items-center gap-4">
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted">
-          {value ? (
-            <img src={value} alt="" className="h-full w-full object-cover" />
+        <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted">
+          {shownUrl ? (
+            <img src={shownUrl} alt="" className="h-full w-full object-cover" />
           ) : (
             <RiImageLine className="h-6 w-6 text-muted-foreground/70" />
           )}
+          {isUploading && <UploadingOverlay />}
         </div>
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
@@ -126,14 +129,14 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
           </Button>
         </div>
       </Upload>
-      {value && (
+      {shownUrl && (
         <div className="mt-4 flex min-w-0 items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <div
-              className={`flex flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted/70 ${previewSizeClass}`}
+              className={`relative flex flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted/70 ${previewSizeClass}`}
             >
               <img
-                src={value}
+                src={shownUrl}
                 alt="Uploaded"
                 className={
                   previewAspect === 'wide'
@@ -141,12 +144,15 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
                     : 'h-full w-full object-cover'
                 }
               />
+              {isUploading && <UploadingOverlay />}
             </div>
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium text-foreground">
                 {t('components.upload.uploadedImage')}
               </div>
-              <div className="truncate break-all text-sm text-muted-foreground">{value}</div>
+              <div className="truncate break-all text-sm text-muted-foreground">
+                {isUploading ? t('components.upload.uploading') : value}
+              </div>
             </div>
           </div>
           <Button
@@ -154,7 +160,7 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
             variant="ghost"
             size="icon"
             onClick={() => onChange('')}
-            disabled={disabled}
+            disabled={disabled || isUploading}
           >
             <RiDeleteBinFill className="h-4 w-4 text-destructive" />
           </Button>

@@ -10,8 +10,9 @@ import {
   TooltipProvider,
 } from '@usertour/ui';
 import { cn } from '@usertour/tailwind';
-import { LauncherIconSource } from '@usertour/types';
+import { FilePurpose, LauncherIconSource } from '@usertour/types';
 import { useTranslation } from 'react-i18next';
+import { useUploadRequest } from '@/components/upload';
 import { TAB_VALUES } from '@/pages/contents/components/builder/components/icon-picker/constants';
 import { getActiveText } from '@/pages/contents/components/builder/components/icon-picker/utils';
 import { useIconTab } from '@/pages/contents/components/builder/components/icon-picker/hooks/use-icon-tab';
@@ -82,6 +83,13 @@ export const IconPicker = ({
     },
     [onChange, type],
   );
+
+  // Held here, not in the upload tab: the tab unmounts when the popover
+  // closes, which would abort an upload the user expects to finish.
+  const { customRequest, isUploading, uploadEnabled } = useUploadRequest({
+    purpose: FilePurpose.CONTENT_ICON,
+    onUploaded: handleUploadSuccess,
+  });
 
   const handleUrlSubmit = useCallback(
     (url: string) => {
@@ -182,7 +190,9 @@ export const IconPicker = ({
                 <UploadIconTab
                   iconUrl={iconUrl}
                   iconSource={iconSource}
-                  onUploadSuccess={handleUploadSuccess}
+                  customRequest={customRequest}
+                  isUploading={isUploading}
+                  uploadEnabled={uploadEnabled}
                   onRemove={handleRemoveUploadedIcon}
                 />
               </UnderlineTabsContent>

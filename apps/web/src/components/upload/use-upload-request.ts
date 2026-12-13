@@ -2,10 +2,11 @@ import { serverErrorMessage } from '@usertour/helpers';
 import type { FilePurpose } from '@usertour/types';
 import { useToast } from '@usertour/ui';
 import type { UploadRequestOption } from 'rc-upload/lib/interface';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FileUploadError, useFileUpload, useFileUploadEnabled } from '@/hooks/use-file-upload';
+import { preloadImage, startImageUpload } from './start-image-upload';
 
 export interface UseUploadRequestOptions {
   purpose: FilePurpose;
@@ -15,15 +16,30 @@ export interface UseUploadRequestOptions {
 /**
  * rc-upload's `customRequest` for one upload purpose: uploads the chosen
  * image, hands its public URL to `onUploaded`, and toasts any failure.
- * `uploadEnabled` is false when the instance has no file storage; entry
- * points disable themselves and show FileUploadUnavailable.
+ * While it runs, `previewUrl` shows the chosen file from memory; display it
+ * in place of the current image, never save it. Leaving the page or
+ * unmounting the uploader aborts the upload. The result goes to the
+ * `onUploaded` from when the file was chosen, so it lands where the upload
+ * started (e.g. the theme variation selected then), not wherever the user
+ * has moved on to. Callers that merge it into data edited meanwhile read
+ * that data's latest state themselves. `uploadEnabled` is false when
+ * the instance has no file storage; entry points disable themselves and
+ * show FileUploadUnavailable.
  */
 export const useUploadRequest = ({ purpose, onUploaded }: UseUploadRequestOptions) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const { upload } = useFileUpload(purpose);
   const uploadEnabled = useFileUploadEnabled();
-  const [isUploading, setIsUploading] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string>();
+  const current = useRef<ReturnType<typeof startImageUpload>>();
+
+  useEffect(
+    () => () => {
+      current.current?.abort();
+    },
+    [],
+  );
 
   const customRequest = useCallback(
     (option: UploadRequestOption) => {
@@ -33,24 +49,27 @@ export const useUploadRequest = ({ purpose, onUploaded }: UseUploadRequestOption
         option.onError?.(new Error('Invalid file'));
         return;
       }
-      setIsUploading(true);
-      upload(file)
-        .then((url) => {
+      current.current?.abort();
+      current.current = startImageUpload(file, {
+        upload,
+        preload: preloadImage,
+        onPreview: setPreviewUrl,
+        onUploaded: (url) => {
           option.onSuccess?.({ url });
           onUploaded(url);
-        })
-        .catch((error: unknown) => {
+        },
+        onError: (error) => {
           const title =
             error instanceof FileUploadError
               ? error.message
               : (serverErrorMessage(error) ?? t('components.upload.uploadFailed'));
           toast({ variant: 'destructive', title });
           option.onError?.(error instanceof Error ? error : new Error(title));
-        })
-        .finally(() => setIsUploading(false));
+        },
+      });
     },
     [onUploaded, t, toast, upload],
   );
 
-  return { customRequest, isUploading, uploadEnabled };
+  return { customRequest, isUploading: previewUrl !== undefined, previewUrl, uploadEnabled };
 };

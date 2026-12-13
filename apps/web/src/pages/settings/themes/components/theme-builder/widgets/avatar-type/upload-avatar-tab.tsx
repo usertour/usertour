@@ -7,17 +7,22 @@ import { RiDeleteBinFill, RiUpload2Fill, SpinnerIcon } from '@usertour/icons';
 
 import { FilePurpose } from '@usertour/types';
 
-import { FileUploadUnavailable, UPLOAD_IMAGE_ACCEPT, useUploadRequest } from '@/components/upload';
+import {
+  FileUploadUnavailable,
+  UPLOAD_IMAGE_ACCEPT,
+  UploadingOverlay,
+  useUploadRequest,
+} from '@/components/upload';
 import type { UploadAvatarTabProps } from './types';
 
 export const UploadAvatarTab = memo<UploadAvatarTabProps>((props) => {
   const { avatarUrl, isCurrentUpload, onUploadSuccess, onRemove, disabled } = props;
   const { t } = useTranslation();
-  const { customRequest, isUploading, uploadEnabled } = useUploadRequest({
+  const { customRequest, isUploading, previewUrl, uploadEnabled } = useUploadRequest({
     purpose: FilePurpose.THEME_AVATAR,
     onUploaded: onUploadSuccess,
   });
-  const showPreview = isCurrentUpload && avatarUrl;
+  const shownUrl = previewUrl ?? (isCurrentUpload ? avatarUrl : undefined);
   const isDisabledOrUploading = disabled || !uploadEnabled || isUploading;
   const uploadedAvatarLabel = t('themeBuilder.actions.uploadedAvatar');
 
@@ -64,22 +69,25 @@ export const UploadAvatarTab = memo<UploadAvatarTabProps>((props) => {
         </div>
       </Upload>
 
-      {showPreview && (
+      {shownUrl && (
         <div className="mt-4 flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="relative w-12 h-12 flex-shrink-0 rounded-full overflow-hidden bg-muted/70 flex items-center justify-center">
               <img
-                src={avatarUrl}
+                src={shownUrl}
                 alt={uploadedAvatarLabel}
                 className="w-full h-full object-cover"
               />
+              {isUploading && <UploadingOverlay />}
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium text-foreground truncate">
                 {uploadedAvatarLabel}
               </div>
               <div className="text-sm text-muted-foreground truncate break-all">
-                {avatarUrl?.slice(0, 40)}...
+                {isUploading
+                  ? t('themeBuilder.actions.uploading')
+                  : `${avatarUrl?.slice(0, 40)}...`}
               </div>
             </div>
           </div>
@@ -92,7 +100,7 @@ export const UploadAvatarTab = memo<UploadAvatarTabProps>((props) => {
                   variant="ghost"
                   size="icon"
                   onClick={() => onRemove?.()}
-                  disabled={disabled}
+                  disabled={disabled || isUploading}
                 >
                   <RiDeleteBinFill className="text-destructive w-4 h-4" />
                 </Button>

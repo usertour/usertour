@@ -4,6 +4,7 @@ import { useContentDetailUI } from '@/contexts/content-detail-ui-context';
 import { useEnvironmentList } from '@/hooks/use-environment-list';
 import { useContentDetail } from '@/hooks/use-content-detail';
 import { useContentVersion } from '@/hooks/use-content-version';
+import { useHasPendingUploads } from '@/hooks/use-pending-uploads';
 import { isPublishedInAllEnvironments } from '@/utils/content';
 import { ContentDataType } from '@usertour/types';
 import { useMemo } from 'react';
@@ -14,13 +15,16 @@ export const useContentPublishState = () => {
   const { version } = useContentVersion(content?.editedVersionId);
   const { isViewOnly } = useAppContext();
   const { environmentList } = useEnvironmentList();
+  // An image still uploading isn't in the version yet; publishing now would
+  // ship the content without it.
+  const isUploading = useHasPendingUploads();
 
   return useMemo(() => {
     if (isPublishedInAllEnvironments(content, environmentList, version?.id)) {
       return true;
     }
 
-    if (isViewOnly || isSaving) {
+    if (isViewOnly || isSaving || isUploading) {
       return true;
     }
 
@@ -56,5 +60,5 @@ export const useContentPublishState = () => {
       ?.autoStartRules;
 
     return !trackerEventId || !trackerConditions?.length;
-  }, [content, version, environmentList, isViewOnly, isSaving]);
+  }, [content, version, environmentList, isViewOnly, isSaving, isUploading]);
 };

@@ -40,8 +40,9 @@ export const useFileUpload = (purpose: FilePurpose) => {
   const { invoke: completeFileUpload } = useCompleteFileUploadMutation();
 
   const complete = useCallback(
-    async (fileId: string): Promise<string | undefined> => {
+    async (fileId: string, signal?: AbortSignal): Promise<string | undefined> => {
       for (let attempt = 0; ; attempt += 1) {
+        signal?.throwIfAborted();
         try {
           return (await completeFileUpload(fileId))?.url;
         } catch (error) {
@@ -56,8 +57,12 @@ export const useFileUpload = (purpose: FilePurpose) => {
     [completeFileUpload],
   );
 
+  /**
+   * An aborted upload stops at the next step; one already sent may still be
+   * registered, and the cleanup job removes what was never completed.
+   */
   const upload = useCallback(
-    async (file: File): Promise<string> => {
+    async (file: File, signal?: AbortSignal): Promise<string> => {
       if (!projectId || file.size === 0) {
         throw new FileUploadError(t('components.upload.invalidFile'));
       }
@@ -80,17 +85,19 @@ export const useFileUpload = (purpose: FilePurpose) => {
       if (!target) {
         throw new FileUploadError(t('components.upload.uploadFailed'));
       }
+      signal?.throwIfAborted();
       // Only this content type is signed: storage keeps the bytes inert until
       // the server has checked them.
       const response = await fetch(target.uploadUrl, {
         method: 'PUT',
         body: file,
         headers: { 'Content-Type': 'application/octet-stream' },
+        signal,
       });
       if (!response.ok) {
         throw new FileUploadError(t('components.upload.uploadFailed'));
       }
-      const url = await complete(target.fileId);
+      const url = await complete(target.fileId, signal);
       if (!url) {
         throw new FileUploadError(t('components.upload.uploadFailed'));
       }

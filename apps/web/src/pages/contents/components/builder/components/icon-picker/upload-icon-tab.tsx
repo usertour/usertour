@@ -2,18 +2,14 @@ import React from 'react';
 import Upload from 'rc-upload';
 import { Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@usertour/ui';
 import { RiDeleteBinLine, RiUpload2Line, SpinnerIcon } from '@usertour/icons';
-import { FilePurpose, LauncherIconSource } from '@usertour/types';
-import { FileUploadUnavailable, UPLOAD_IMAGE_ACCEPT, useUploadRequest } from '@/components/upload';
+import { LauncherIconSource } from '@usertour/types';
+import { FileUploadUnavailable, UPLOAD_IMAGE_ACCEPT } from '@/components/upload';
 import { IconPreview } from '@/pages/contents/components/builder/components/icon-picker/icon-preview';
 import type { UploadIconTabProps } from '@/pages/contents/components/builder/components/icon-picker/types';
 import { useTranslation } from 'react-i18next';
 
 export const UploadIconTab = React.memo<UploadIconTabProps>(
-  ({ iconUrl, iconSource, onUploadSuccess, onRemove }) => {
-    const { customRequest, isUploading, uploadEnabled } = useUploadRequest({
-      purpose: FilePurpose.CONTENT_ICON,
-      onUploaded: onUploadSuccess,
-    });
+  ({ iconUrl, iconSource, customRequest, isUploading, uploadEnabled, onRemove }) => {
     const { t } = useTranslation();
     const uploadDisabled = !uploadEnabled || isUploading;
     const showPreview = iconSource === LauncherIconSource.UPLOAD && iconUrl;
@@ -106,6 +102,7 @@ export const UploadIconTab = React.memo<UploadIconTabProps>(
                     variant="ghost"
                     size="icon"
                     onClick={() => onRemove?.()}
+                    disabled={isUploading}
                   >
                     <RiDeleteBinLine className="text-destructive w-4 h-4" />
                   </Button>

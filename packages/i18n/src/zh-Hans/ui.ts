@@ -262,6 +262,7 @@ const translations = {
       maxFileSizeExceeded: '文件大小不能超过 {{mb}}MB。',
       invalidFile: '请选择有效的文件',
       uploadFailed: '文件上传失败',
+      waitForUpload: '图片还在上传，上传完成后才能保存并离开。',
       unavailable: '当前实例未配置文件存储，无法上传。',
       setUpStorage: '配置文件存储',
     },

@@ -1,5 +1,6 @@
 import type { LauncherIconSource } from '@usertour/types';
 import type { RemixiconComponentType } from '@usertour/icons';
+import type { UploadRequestOption } from 'rc-upload/lib/interface';
 
 // Main component props
 export interface IconPickerProps {
@@ -55,7 +56,9 @@ export interface BuiltinIconTabProps {
 export interface UploadIconTabProps {
   iconUrl?: string;
   iconSource: LauncherIconSource;
-  onUploadSuccess: (url: string) => void;
+  customRequest: (option: UploadRequestOption) => void;
+  isUploading: boolean;
+  uploadEnabled: boolean;
   onRemove?: () => void;
 }
 

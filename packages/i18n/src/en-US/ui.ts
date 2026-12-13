@@ -272,6 +272,8 @@ const translations = {
       maxFileSizeExceeded: 'Max file size is {{mb}}MB.',
       invalidFile: 'Please select a valid file',
       uploadFailed: 'Failed to upload file',
+      waitForUpload:
+        'An image is still uploading. Save & Leave becomes available when it finishes.',
       unavailable: 'Uploads are off because this instance has no file storage set up.',
       setUpStorage: 'Set up file storage',
     },
