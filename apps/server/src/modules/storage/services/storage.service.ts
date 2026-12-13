@@ -22,8 +22,9 @@ import { storageConfigProblems } from '../utils/storage-config-problems.util';
 /**
  * The one place file storage is configured and reached. Picks the driver from
  * `storage.*` config at boot: S3 (any S3-compatible service) or the local
- * disk. A driver forced with STORAGE_TYPE that can't start fails the boot;
- * otherwise a broken setup only disables uploads (`isEnabled()` is false and
+ * disk. Incomplete settings for a driver forced with STORAGE_TYPE fail the
+ * boot; any other problem (incomplete settings without STORAGE_TYPE, an
+ * unwritable local path) only disables uploads (`isEnabled()` is false and
  * every operation throws StorageUnavailableError), with the reason logged.
  */
 @Injectable()
