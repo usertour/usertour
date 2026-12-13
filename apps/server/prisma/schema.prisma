@@ -227,6 +227,7 @@ enum FilePurpose {
 model File {
   id              String       @id @default(uuid()) @db.Uuid
   createdAt       DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(6)
   project         Project      @relation(fields: [projectId], references: [id])
   projectId       String
   /// Storage key: `pending/{id}` until completed, then
