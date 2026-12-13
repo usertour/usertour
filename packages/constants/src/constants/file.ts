@@ -28,3 +28,16 @@ export const UPLOAD_IMAGE_MIME_TYPES = [
 ] as const;
 
 export type UploadImageMimeType = (typeof UPLOAD_IMAGE_MIME_TYPES)[number];
+
+/**
+ * Images the built-in content templates point at. They sit in the Usertour
+ * cloud bucket under the key layout uploads had before files were tracked, but
+ * they belong to Usertour, not to a project: every new content created from a
+ * template points at them. The legacy file backfill therefore never registers
+ * them, so purging a project never deletes them. A template image added later
+ * goes here too.
+ */
+export const TEMPLATE_IMAGE_URLS = {
+  modalWelcome:
+    'https://assets.usertour.io/5d9975de-f095-40ee-a6f9-8da3c3c38515/stick-figures-holding-word-welcome-vector-banner-text-welcome-welcome-together-people-big-colorful-letters-114865217.webp',
+} as const;

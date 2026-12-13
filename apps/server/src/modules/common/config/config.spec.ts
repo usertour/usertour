@@ -55,6 +55,7 @@ describe('parseStorageConfig', () => {
         typeForced: false,
         publicUrl: '',
         legacyBackfill: 'auto',
+        legacyPublicUrls: [],
         localPath: resolve('.local-storage'),
       }),
     );
@@ -114,6 +115,26 @@ describe('parseStorageConfig', () => {
         AWS_S3_DOMAIN: 'https://assets.example.com',
       }),
     ).toEqual(expect.objectContaining({ type: 'local', typeForced: true, publicUrl: '' }));
+  });
+
+  it('finds legacy uploads under both the public URL and the old AWS_S3_DOMAIN on S3', () => {
+    expect(
+      parseStorageConfig({
+        AWS_S3_BUCKET: 'bucket',
+        STORAGE_PUBLIC_URL: 'https://cdn.example.com/',
+        AWS_S3_DOMAIN: 'https://assets.example.com/',
+      }).legacyPublicUrls,
+    ).toEqual(['https://cdn.example.com', 'https://assets.example.com']);
+    expect(
+      parseStorageConfig({ AWS_S3_BUCKET: 'bucket', AWS_S3_DOMAIN: 'https://assets.example.com' })
+        .legacyPublicUrls,
+    ).toEqual(['https://assets.example.com']);
+    expect(
+      parseStorageConfig({
+        STORAGE_PUBLIC_URL: 'https://files.example.com',
+        AWS_S3_DOMAIN: 'https://assets.example.com',
+      }).legacyPublicUrls,
+    ).toEqual([]);
   });
 
   it('does not select S3 from a region alone', () => {

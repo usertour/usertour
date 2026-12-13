@@ -10,6 +10,7 @@ import type { ProjectPurgingPayload } from '@/modules/projects/types/project-pur
 import { StorageService } from '@/modules/storage/services/storage.service';
 
 import { projectFilesPrefix } from '../utils/file-key.util';
+import { LegacyFilesService } from './legacy-files.service';
 
 const BATCH_SIZE = 200;
 const DELETE_CONCURRENCY = 10;
@@ -27,6 +28,7 @@ export class ProjectFilesPurgeService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly configService: ConfigService,
+    private readonly legacyFiles: LegacyFilesService,
   ) {}
 
   @OnEvent(PROJECT_PURGING, { promisify: true, suppressErrors: false })
@@ -38,6 +40,12 @@ export class ProjectFilesPurgeService {
     // With the backfill off, legacy files were never all registered, so
     // another project may use one with no row saying so: keep them all.
     const keepLegacy = this.legacyBackfillMode() === 'off';
+    if (!keepLegacy) {
+      // Rows for legacy files the backfill didn't register for this project
+      // (written while it ran, copied in since): otherwise one only this
+      // project uses would never be deleted.
+      await this.legacyFiles.registerProjectFiles(projectId);
+    }
 
     if (!this.storage.isEnabled()) {
       const needStorage = await this.prisma.file.count({

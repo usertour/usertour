@@ -58,6 +58,12 @@ export interface Config {
     publicUrl: string;
     /** STORAGE_LEGACY_BACKFILL: registers files uploaded before the files table existed. */
     legacyBackfill: 'auto' | 'report' | 'off';
+    /**
+     * Base URLs that files uploaded before the files table existed were
+     * served from, without a trailing slash. Empty on the local driver, which
+     * never held such files.
+     */
+    legacyPublicUrls: string[];
     /** Absolute directory the local driver stores files in. */
     localPath: string;
     s3: {

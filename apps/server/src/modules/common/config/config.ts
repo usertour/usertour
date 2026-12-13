@@ -86,11 +86,22 @@ export const parseStorageConfig = (env: NodeJS.ProcessEnv): Config['storage'] =>
     );
   }
 
+  const withoutTrailingSlash = (url: string) => url.replace(/\/+$/, '');
+  // Those URLs were `${AWS_S3_DOMAIN}/${key}`; STORAGE_PUBLIC_URL may point
+  // somewhere else since. Only the S3 driver ever stored them.
+  const legacyPublicUrls =
+    type === 's3'
+      ? [...new Set([publicUrl, firstSet(env, 'AWS_S3_DOMAIN')].map(withoutTrailingSlash))].filter(
+          Boolean,
+        )
+      : [];
+
   return {
     type,
     typeForced,
-    publicUrl: publicUrl.replace(/\/+$/, ''),
+    publicUrl: withoutTrailingSlash(publicUrl),
     legacyBackfill: legacyBackfill ?? 'auto',
+    legacyPublicUrls,
     localPath: resolve(firstSet(env, 'STORAGE_LOCAL_PATH') || '.local-storage'),
     s3,
   };

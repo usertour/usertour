@@ -18,6 +18,7 @@ const storage = (overrides: Partial<Config['storage']> = {}): Config['storage'] 
   typeForced: false,
   publicUrl: 'https://assets.example.com',
   legacyBackfill: 'auto',
+  legacyPublicUrls: [],
   localPath: '/data/storage',
   s3: s3Config(),
   ...overrides,

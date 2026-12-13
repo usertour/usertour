@@ -6,16 +6,28 @@ import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { FilePurpose, FileStatus } from '@prisma/client';
+import { TEMPLATE_IMAGE_URLS } from '@usertour/constants';
 import { PrismaService } from 'nestjs-prisma';
 import request from 'supertest';
 
 import { FileCleanupService } from '@/modules/files/services/file-cleanup.service';
+import { LegacyFilesService } from '@/modules/files/services/legacy-files.service';
+import { LegacyFilesBackfillService } from '@/modules/files/services/legacy-files-backfill.service';
+import { ProjectFilesPurgeService } from '@/modules/files/services/project-files-purge.service';
 import { ProjectPurgeService } from '@/modules/projects/services/project-purge.service';
 import { StorageService } from '@/modules/storage/services/storage.service';
 
 import { gqlData, graphql } from '../auth';
 import { createTestApp } from '../create-test-app';
-import { buildProject } from '../factories';
+import {
+  buildEnvironment,
+  buildLocalization,
+  buildProject,
+  buildStep,
+  buildTheme,
+  buildVersion,
+  buildContent,
+} from '../factories';
 import { buildAuthorizedUser, teardownProject } from './_support';
 
 /**
@@ -79,6 +91,7 @@ describe('GraphQL files (e2e, local storage)', () => {
         typeForced: true,
         publicUrl: '',
         legacyBackfill: 'off',
+        legacyPublicUrls: [],
         localPath: root,
         s3: {
           region: '',
@@ -285,6 +298,141 @@ describe('GraphQL files (e2e, local storage)', () => {
       }
       expect(await stored(sharedLegacy)).toBe(true);
       expect(await prisma.file.count({ where: { projectId, key: sharedLegacy } })).toBe(1);
+    });
+
+    /**
+     * Legacy file services reading URLs under their own base URL, so nothing
+     * else in the database matches. Built apart from the app on purpose: the
+     * backfill job queued at boot must never see this base URL.
+     */
+    const legacyServices = (baseUrl: string) => {
+      const settings: Record<string, unknown> = {
+        'storage.legacyBackfill': 'auto',
+        'storage.legacyPublicUrls': [baseUrl],
+      };
+      const config = { get: (key: string) => settings[key] } as unknown as ConfigService;
+      const legacyFiles = new LegacyFilesService(prisma, storage, config);
+      return {
+        legacyFiles,
+        backfill: new LegacyFilesBackfillService(prisma, config, storage, legacyFiles, {} as never),
+        purge: new ProjectFilesPurgeService(prisma, storage, config, legacyFiles),
+      };
+    };
+    const legacyKey = (name: string) => `${randomUUID()}/${name}`;
+
+    it('registers each legacy file once per project that uses it', async () => {
+      const baseUrl = `https://legacy-${randomUUID()}.example.com`;
+      const { backfill } = legacyServices(baseUrl);
+      const logo = legacyKey('logo.png');
+      const avatar = legacyKey('my avatar.png');
+      const shared = legacyKey('shared.png');
+      const missing = legacyKey('missing.png');
+      const template = new URL(TEMPLATE_IMAGE_URLS.modalWelcome).pathname.slice(1);
+      for (const key of [logo, avatar, shared, template]) {
+        await store(key);
+      }
+
+      const first = await buildProject(prisma, {
+        name: 'gql-files-legacy-1',
+        logoUrl: `${baseUrl}/${logo}`,
+      });
+      const second = await buildProject(prisma, { name: 'gql-files-legacy-2' });
+      purgedProjectIds.push(first.id, second.id);
+      await buildTheme(prisma, {
+        projectId: first.id,
+        settings: { avatar: { url: `${baseUrl}/${avatar}` } },
+      });
+      const environment = await buildEnvironment(prisma, { projectId: first.id });
+      const content = await buildContent(prisma, {
+        projectId: first.id,
+        environmentId: environment.id,
+      });
+      const version = await buildVersion(prisma, { contentId: content.id });
+      const localization = await buildLocalization(prisma, { projectId: first.id });
+      await prisma.versionOnLocalization.create({
+        data: {
+          versionId: version.id,
+          localizationId: localization.id,
+          localized: { image: `${baseUrl}/${shared}` },
+          backup: {},
+        },
+      });
+      const otherEnvironment = await buildEnvironment(prisma, { projectId: second.id });
+      const otherContent = await buildContent(prisma, {
+        projectId: second.id,
+        environmentId: otherEnvironment.id,
+      });
+      const otherVersion = await buildVersion(prisma, { contentId: otherContent.id });
+      await buildStep(prisma, {
+        versionId: otherVersion.id,
+        data: [
+          { element: { type: 'image', url: `${baseUrl}/${shared}` } },
+          { element: { type: 'image', url: `${baseUrl}/${missing}` } },
+          { element: { type: 'image', url: `${baseUrl}/${template}` } },
+        ],
+      });
+      const legacyRows = () =>
+        prisma.file.findMany({
+          where: { projectId: { in: [first.id, second.id] } },
+          select: { projectId: true, key: true, legacy: true, status: true, size: true },
+        });
+
+      const report = await backfill.backfill('report');
+      expect(report).toEqual(
+        expect.objectContaining({
+          projects: 2,
+          keys: 3,
+          references: 4,
+          sharedKeys: [{ key: shared, projects: 2 }],
+          missingKeys: [missing],
+          registered: 0,
+        }),
+      );
+      expect(await legacyRows()).toEqual([]);
+
+      expect((await backfill.backfill('auto')).registered).toBe(4);
+      const row = (projectId: string, key: string) => ({
+        projectId,
+        key,
+        legacy: true,
+        status: FileStatus.UPLOADED,
+        size: PNG.length,
+      });
+      const rows = await legacyRows();
+      expect(rows).toHaveLength(4);
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          row(first.id, logo),
+          row(first.id, avatar),
+          row(first.id, shared),
+          row(second.id, shared),
+        ]),
+      );
+      // Rerunning keeps the rows it made.
+      expect((await backfill.backfill('auto')).registered).toBe(0);
+    });
+
+    it('accounts for legacy files a project took over after the backfill', async () => {
+      const baseUrl = `https://legacy-${randomUUID()}.example.com`;
+      const { purge } = legacyServices(baseUrl);
+      const doomed = await deletedProject('gql-files-legacy-late');
+      const copied = legacyKey('copied.png');
+      const unregistered = legacyKey('unregistered.png');
+      await store(copied);
+      await store(unregistered);
+      await buildTheme(prisma, {
+        projectId: doomed,
+        settings: { images: [`${baseUrl}/${copied}`, `${baseUrl}/${unregistered}`] },
+      });
+      // Registered by the backfill for the project it was copied from.
+      await addFile(projectId, copied, true);
+
+      await purge.purgeProjectFiles(doomed);
+
+      expect(await stored(copied)).toBe(true);
+      expect(await stored(unregistered)).toBe(false);
+      expect(await prisma.file.count({ where: { projectId: doomed } })).toBe(0);
+      await prisma.file.deleteMany({ where: { projectId, key: copied } });
     });
 
     it('keeps legacy files when the legacy backfill is off', async () => {
