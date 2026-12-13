@@ -297,6 +297,13 @@ export class FilesService {
     size: number,
     apiOrigin: string,
   ): Promise<UploadedFile> {
+    // No second permission or project check: the claim authorized this
+    // upload, and only seconds of checking and copying have passed since. A
+    // member removed meanwhile only publishes the upload they were allowed to
+    // make. A project deleted meanwhile is purged a day later at the earliest
+    // (PROJECT_DELETION_GRACE_DAYS ≥ 1), and this file goes with it. Should
+    // the row be gone anyway, nothing is updated and the published object is
+    // discarded (recoverFailedPublish).
     const { count } = await this.prisma.file.updateMany({
       where: { id: file.id, status: FileStatus.PROCESSING },
       data: { status: FileStatus.UPLOADED, key, mimeType, size, completedAt: new Date() },
