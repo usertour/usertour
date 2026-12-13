@@ -37,6 +37,93 @@ describe('S3Driver', () => {
     jest.restoreAllMocks();
   });
 
+  describe('reviewed legacy objects', () => {
+    const legacy = 'dc538b5e-c783-45cb-8789-a65ee4028238/icon.png';
+    const etag = '"pinned"';
+    const neighbor = { Key: `${legacy}.bak`, VersionId: 'other', IsLatest: true };
+    const current = { Key: legacy, VersionId: 'v2', ETag: etag, IsLatest: true };
+
+    it('requires an exact key and IfMatch on an unversioned bucket', async () => {
+      send
+        .mockResolvedValueOnce({})
+        .mockResolvedValueOnce({ Contents: [{ Key: legacy, ETag: etag }] })
+        .mockResolvedValueOnce({})
+        .mockResolvedValueOnce({ Contents: [neighbor] });
+      await driver.deleteLegacyFile(legacy, etag);
+      expect(send.mock.calls[2][0].input).toEqual({ Bucket: 'assets', Key: legacy, IfMatch: etag });
+      expect(send).toHaveBeenCalledTimes(4);
+    });
+
+    it('never deletes the next key after a retry and rejects managed paths', async () => {
+      send.mockResolvedValueOnce({}).mockResolvedValueOnce({ Contents: [neighbor] });
+      await driver.deleteLegacyFile(legacy, etag);
+      await expect(driver.deleteLegacyFile(key, etag)).rejects.toBeInstanceOf(ParamsError);
+      await expect(driver.deleteLegacyFile(legacy, '*')).rejects.toBeInstanceOf(ParamsError);
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['Enabled', 'Suspended'])(
+      'drains versions and markers before the pinned version (%s)',
+      async (Status) => {
+        const older = { Key: legacy, VersionId: 'v1', IsLatest: false };
+        const marker = { Key: legacy, VersionId: 'm1', IsLatest: false };
+        send
+          .mockResolvedValueOnce({ Status })
+          .mockResolvedValueOnce({
+            Versions: [current, older, neighbor],
+            DeleteMarkers: [marker],
+            IsTruncated: true,
+          })
+          .mockResolvedValueOnce({})
+          .mockResolvedValueOnce({ Versions: [current, neighbor] })
+          .mockResolvedValueOnce({})
+          .mockResolvedValueOnce({ Versions: [neighbor] });
+        await driver.deleteLegacyFile(legacy, etag);
+        expect(send.mock.calls[2][0].input.Delete.Objects).toEqual([
+          { Key: legacy, VersionId: 'v1' },
+          { Key: legacy, VersionId: 'm1' },
+        ]);
+        expect(send.mock.calls[4][0].input.Delete.Objects).toEqual([
+          { Key: legacy, VersionId: 'v2' },
+        ]);
+        expect(send).toHaveBeenCalledTimes(6);
+      },
+    );
+
+    it('keeps a current delete marker until the underlying bytes are gone', async () => {
+      const marker = { Key: legacy, VersionId: 'm2', IsLatest: true };
+      send
+        .mockResolvedValueOnce({ Status: 'Enabled' })
+        .mockResolvedValueOnce({
+          Versions: [{ ...current, IsLatest: false }],
+          DeleteMarkers: [marker],
+        })
+        .mockResolvedValueOnce({})
+        .mockResolvedValueOnce({ DeleteMarkers: [marker] })
+        .mockResolvedValueOnce({})
+        .mockResolvedValueOnce({});
+      await driver.deleteLegacyFile(legacy, etag);
+      expect(send.mock.calls[2][0].input.Delete.Objects).toEqual([
+        { Key: legacy, VersionId: 'v2' },
+      ]);
+      expect(send.mock.calls[4][0].input.Delete.Objects).toEqual([
+        { Key: legacy, VersionId: 'm2' },
+      ]);
+    });
+
+    it('fails on a replaced version or a partial storage error', async () => {
+      send
+        .mockResolvedValueOnce({ Status: 'Enabled' })
+        .mockResolvedValueOnce({ Versions: [current] });
+      await expect(driver.deleteLegacyFile(legacy, '"different"')).rejects.toThrow('changed');
+      send
+        .mockResolvedValueOnce({ Status: 'Enabled' })
+        .mockResolvedValueOnce({ Versions: [current] })
+        .mockResolvedValueOnce({ Errors: [{ Key: legacy, Code: 'AccessDenied' }] });
+      await expect(driver.deleteLegacyFile(legacy, etag)).rejects.toThrow('rejected');
+    });
+  });
+
   it('requires storage only when used', async () => {
     const unconfigured = new S3Driver(new ConfigService({ aws: { s3: {} } }));
     await expect(unconfigured.signUpload(key, 60)).rejects.toBeInstanceOf(S3ConfigNotSetError);

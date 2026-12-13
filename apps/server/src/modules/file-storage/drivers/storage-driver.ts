@@ -12,5 +12,6 @@ export abstract class StorageDriver {
   abstract copy(source: string, target: string, etag: string, mimeType: string): Promise<void>;
   abstract list(prefix: string): AsyncIterable<string[]>;
   abstract deleteFile(key: string): Promise<void>;
+  abstract deleteLegacyFile(key: string, etag: string): Promise<void>;
   abstract deleteFolder(prefix: string): Promise<void>;
 }

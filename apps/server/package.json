@@ -10,6 +10,7 @@
   "scripts": {
     "prebuild": "rm -rf dist",
     "build": "prisma generate && nest build",
+    "files:inventory": "node dist/cli/legacy-files.js",
     "backup:db": "node --env-file=.env scripts/backup-db.mjs",
     "backup:db:prod": "node scripts/backup-db.mjs",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
