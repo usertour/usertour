@@ -971,12 +971,12 @@ export class EmailConfigNotSetError extends BaseError {
   };
 }
 
-export class S3ConfigNotSetError extends BaseError {
+export class StorageUnavailableError extends BaseError {
   code = 'E0021';
   messageDict = {
-    en: 'AWS S3 service is not configured. Please set up S3 environment variables to use this feature. See: https://docs.usertour.io/open-source/env',
+    en: 'File storage is not available. Check the storage environment variables and the server logs. See: https://docs.usertour.io/open-source/env',
     'zh-CN':
-      'AWS S3 服务未配置，请设置 S3 相关的环境变量以使用此功能。参考文档：https://docs.usertour.io/open-source/env',
+      '文件存储不可用，请检查存储相关的环境变量和服务端日志。参考文档：https://docs.usertour.io/open-source/env',
   };
 }
 

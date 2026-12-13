@@ -1,4 +1,5 @@
-import { S3ConfigNotSetError } from '../errors/errors';
+import { StorageUnavailableError } from '../errors/errors';
+import type { Config } from '../types/config.type';
 import { CanActivate, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -7,14 +8,12 @@ export class S3ConfigGuard implements CanActivate {
   constructor(private configService: ConfigService) {}
 
   canActivate(): boolean {
-    // Validate AWS S3 configuration (endpoint is optional)
-    const s3Region = this.configService.get<string>('aws.s3.region');
-    const s3AccessKeyId = this.configService.get<string>('aws.s3.accessKeyId');
-    const s3SecretAccessKey = this.configService.get<string>('aws.s3.secretAccessKey');
-    const s3Bucket = this.configService.get<string>('aws.s3.bucket');
+    // Validate S3 configuration (endpoint is optional)
+    const storage = this.configService.get<Config['storage']>('storage');
+    const { region, accessKeyId, secretAccessKey, bucket } = storage?.s3 ?? {};
 
-    if (!s3Region || !s3AccessKeyId || !s3SecretAccessKey || !s3Bucket) {
-      throw new S3ConfigNotSetError();
+    if (storage?.type !== 's3' || !region || !accessKeyId || !secretAccessKey || !bucket) {
+      throw new StorageUnavailableError();
     }
 
     return true;

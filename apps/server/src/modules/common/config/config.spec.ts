@@ -1,6 +1,8 @@
 import { Logger } from '@nestjs/common';
 
-import { parseProjectDeletionGraceDays } from './config';
+import { resolve } from 'node:path';
+
+import { parseProjectDeletionGraceDays, parseStorageConfig } from './config';
 
 describe('parseProjectDeletionGraceDays', () => {
   let warn: jest.SpyInstance;
@@ -33,4 +35,115 @@ describe('parseProjectDeletionGraceDays', () => {
       expect(warn).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+describe('parseStorageConfig', () => {
+  let warn: jest.SpyInstance;
+
+  beforeEach(() => {
+    warn = jest.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  it('uses the local driver at ./.local-storage when nothing is set', () => {
+    expect(parseStorageConfig({})).toEqual(
+      expect.objectContaining({
+        type: 'local',
+        typeForced: false,
+        publicUrl: '',
+        legacyBackfill: 'auto',
+        localPath: resolve('.local-storage'),
+      }),
+    );
+  });
+
+  it('selects S3 from the old AWS_S3_* names alone, AWS_S3_DOMAIN included', () => {
+    const storage = parseStorageConfig({
+      AWS_S3_REGION: 'us-east-1',
+      AWS_S3_ENDPOINT: 'https://s3.example.com',
+      AWS_S3_ACCESS_KEY_ID: 'old-key',
+      AWS_S3_SECRET_ACCESS_KEY: 'old-secret',
+      AWS_S3_BUCKET: 'old-bucket',
+      AWS_S3_DOMAIN: 'https://assets.example.com/',
+    });
+    expect(storage.type).toBe('s3');
+    expect(storage.publicUrl).toBe('https://assets.example.com');
+    expect(storage.s3).toEqual({
+      region: 'us-east-1',
+      endpoint: 'https://s3.example.com',
+      accessKeyId: 'old-key',
+      secretAccessKey: 'old-secret',
+      bucket: 'old-bucket',
+      forcePathStyle: false,
+      presignedUrlBase: '',
+    });
+  });
+
+  it('prefers each new name over the old one it replaced', () => {
+    const storage = parseStorageConfig({
+      STORAGE_S3_BUCKET: 'new-bucket',
+      AWS_S3_BUCKET: 'old-bucket',
+      STORAGE_S3_REGION: 'eu-west-1',
+      AWS_S3_REGION: 'us-east-1',
+      STORAGE_PUBLIC_URL: 'https://cdn.example.com',
+      AWS_S3_DOMAIN: 'https://assets.example.com',
+      STORAGE_S3_FORCE_PATH_STYLE: 'true',
+      STORAGE_S3_PRESIGNED_URL_BASE: 'https://minio.example.com',
+    });
+    expect(storage.s3.bucket).toBe('new-bucket');
+    expect(storage.s3.region).toBe('eu-west-1');
+    expect(storage.publicUrl).toBe('https://cdn.example.com');
+    expect(storage.s3.forcePathStyle).toBe(true);
+    expect(storage.s3.presignedUrlBase).toBe('https://minio.example.com');
+  });
+
+  it('treats blank values as unset, so an empty new name falls back to the old one', () => {
+    const storage = parseStorageConfig({ STORAGE_S3_BUCKET: '  ', AWS_S3_BUCKET: 'old-bucket' });
+    expect(storage.s3.bucket).toBe('old-bucket');
+  });
+
+  it('ignores AWS_S3_DOMAIN while the local driver is active', () => {
+    expect(parseStorageConfig({ AWS_S3_DOMAIN: 'https://assets.example.com' }).publicUrl).toBe('');
+    expect(
+      parseStorageConfig({
+        STORAGE_TYPE: 'local',
+        AWS_S3_BUCKET: 'old-bucket',
+        AWS_S3_DOMAIN: 'https://assets.example.com',
+      }),
+    ).toEqual(expect.objectContaining({ type: 'local', typeForced: true, publicUrl: '' }));
+  });
+
+  it('does not select S3 from a region alone', () => {
+    expect(parseStorageConfig({ AWS_S3_REGION: 'us-east-1' }).type).toBe('local');
+  });
+
+  it('honours STORAGE_TYPE case-insensitively and marks the driver as forced', () => {
+    expect(parseStorageConfig({ STORAGE_TYPE: 'S3' })).toEqual(
+      expect.objectContaining({ type: 's3', typeForced: true }),
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns about an unknown STORAGE_TYPE and chooses from the other settings', () => {
+    const storage = parseStorageConfig({ STORAGE_TYPE: 'minio', STORAGE_S3_BUCKET: 'bucket' });
+    expect(storage).toEqual(expect.objectContaining({ type: 's3', typeForced: false }));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads STORAGE_LEGACY_BACKFILL and falls back to auto with a warning', () => {
+    expect(parseStorageConfig({ STORAGE_LEGACY_BACKFILL: 'Report' }).legacyBackfill).toBe('report');
+    expect(parseStorageConfig({ STORAGE_LEGACY_BACKFILL: 'off' }).legacyBackfill).toBe('off');
+    expect(warn).not.toHaveBeenCalled();
+    expect(parseStorageConfig({ STORAGE_LEGACY_BACKFILL: 'never' }).legacyBackfill).toBe('auto');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves STORAGE_LOCAL_PATH to an absolute path', () => {
+    expect(parseStorageConfig({ STORAGE_LOCAL_PATH: '/var/lib/usertour' }).localPath).toBe(
+      '/var/lib/usertour',
+    );
+  });
 });

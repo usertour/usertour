@@ -12,6 +12,7 @@ import { PrismaService } from 'nestjs-prisma';
 import { LICENSE_FEATURE_TWO_FACTOR } from '@usertour/constants';
 import { LicenseService } from '@/modules/license/services/license.service';
 import { AiService } from '@/modules/ai/services/ai.service';
+import type { Config } from '@/modules/common/types/config.type';
 import { configuredOAuthProviders } from '@/modules/integrations/sync/oauth-app-config';
 
 @Injectable()
@@ -29,12 +30,9 @@ export class UtilitiesService {
     const uuid = v4();
     const key = `${uuid}/${fileName}`;
 
-    const region = this.configService.get('AWS_S3_REGION');
-    const endpoint = this.configService.get('AWS_S3_ENDPOINT');
-    const accessKeyId = this.configService.get('AWS_S3_ACCESS_KEY_ID');
-    const secretAccessKey = this.configService.get('AWS_S3_SECRET_ACCESS_KEY');
-    const domain = this.configService.get('AWS_S3_DOMAIN');
-    const bucket = this.configService.get('AWS_S3_BUCKET');
+    const storage = this.configService.get<Config['storage']>('storage') as Config['storage'];
+    const { region, endpoint, accessKeyId, secretAccessKey, bucket, forcePathStyle } = storage.s3;
+    const domain = storage.publicUrl;
 
     const s3Config: any = {
       region,
@@ -42,6 +40,7 @@ export class UtilitiesService {
         accessKeyId,
         secretAccessKey,
       },
+      forcePathStyle,
     };
 
     if (endpoint) {
