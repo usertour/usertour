@@ -3,6 +3,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   symlink,
   utimes,
@@ -13,6 +14,13 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
 import { LocalStorageDriver } from './local.driver';
+
+// The real rm, wrapped so a test can make deleting one file fail.
+jest.mock('node:fs/promises', () => {
+  const actual = jest.requireActual('node:fs/promises');
+  return { ...actual, rm: jest.fn(actual.rm) };
+});
+const actualRm = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises').rm;
 
 const PNG = { contentType: 'image/png' };
 
@@ -32,6 +40,7 @@ describe('LocalStorageDriver', () => {
   });
 
   afterEach(async () => {
+    jest.mocked(rm).mockImplementation(actualRm);
     await rm(base, { recursive: true, force: true });
   });
 
@@ -254,6 +263,24 @@ describe('LocalStorageDriver', () => {
 
       expect((await files('pending')).sort()).toEqual(['.fresh.0.tmp', 'fresh', 'nested']);
       expect(await files('pending/nested')).toEqual(['old']);
+    });
+
+    it('deletes the rest when one file fails, then reports it', async () => {
+      await driver.write('pending/old2', Buffer.from('4'), PNG);
+      await age('pending/old2', DAY + 60_000);
+      const failing = join(await realpath(root), 'pending/old');
+      jest.mocked(rm).mockImplementation(async (path, options) => {
+        if (path === failing) {
+          throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+        }
+        return actualRm(path, options);
+      });
+
+      await expect(driver.deleteOlderThan('pending/', cutoff)).rejects.toThrow(
+        /Deleted 1 stale files under pending\/, but 1 couldn't be deleted, the first: Error: EPERM/,
+      );
+
+      expect((await files('pending')).sort()).toEqual(['.fresh.0.tmp', 'fresh', 'nested', 'old']);
     });
 
     it('deletes nothing under a missing directory', async () => {

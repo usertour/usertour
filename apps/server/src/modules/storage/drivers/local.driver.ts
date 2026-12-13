@@ -216,24 +216,25 @@ export class LocalStorageDriver implements StorageDriver {
       return 0;
     }
     let deleted = 0;
+    const failures: unknown[] = [];
     for (const entry of await this.list(directory)) {
       if (!entry.isFile()) {
         continue;
       }
-      const path = join(directory, entry.name);
-      let modified: number;
       try {
-        modified = (await lstat(path)).mtimeMs;
-      } catch (error) {
-        if (isErrorCode(error, 'ENOENT')) {
-          continue;
+        if (await this.deleteIfOlder(join(directory, entry.name), before)) {
+          deleted += isHidden(entry.name) ? 0 : 1;
         }
-        throw error;
+      } catch (error) {
+        // Carry on: entries list in a stable order, so a file that keeps
+        // failing would otherwise hold back every file after it, every run.
+        failures.push(error);
       }
-      if (modified < before.getTime()) {
-        await rm(path, { force: true });
-        deleted += isHidden(entry.name) ? 0 : 1;
-      }
+    }
+    if (failures.length > 0) {
+      throw new Error(
+        `Deleted ${deleted} stale files under ${prefix}, but ${failures.length} couldn't be deleted, the first: ${failures[0]}`,
+      );
     }
     return deleted;
   }
@@ -328,6 +329,24 @@ export class LocalStorageDriver implements StorageDriver {
     if (directory !== this.root && !directory.startsWith(this.root + sep)) {
       throw new Error(`Storage path ${segments.join('/')} resolves outside the storage root`);
     }
+  }
+
+  /** Deletes a file last written before `before`; false when it is newer, or gone. */
+  private async deleteIfOlder(path: string, before: Date): Promise<boolean> {
+    let modified: number;
+    try {
+      modified = (await lstat(path)).mtimeMs;
+    } catch (error) {
+      if (isErrorCode(error, 'ENOENT')) {
+        return false;
+      }
+      throw error;
+    }
+    if (modified >= before.getTime()) {
+      return false;
+    }
+    await rm(path, { force: true });
+    return true;
   }
 
   /** The entries of a directory; none when it is gone. */
