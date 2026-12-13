@@ -296,6 +296,20 @@ describe('LocalStorageDriver', () => {
         /hidden names are reserved/,
       );
     });
+
+    it('deletes nothing when the cutoff is an invalid date', async () => {
+      await expect(driver.deleteOlderThan('pending/', new Date(Number.NaN))).rejects.toThrow(
+        /Invalid expiration cutoff/,
+      );
+
+      expect((await files('pending')).sort()).toEqual([
+        '.fresh.0.tmp',
+        '.old.0.tmp',
+        'fresh',
+        'nested',
+        'old',
+      ]);
+    });
   });
 
   it('never copies conditionally and has no upload URLs', async () => {

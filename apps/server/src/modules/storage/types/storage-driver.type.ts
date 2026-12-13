@@ -53,9 +53,10 @@ export interface StorageDriver {
    * Deletes the objects directly under the directory `prefix` (ending in `/`)
    * last written before `before`, along with writes abandoned there; returns
    * how many objects it deleted. One that can't be deleted doesn't stop the
-   * rest: it fails the call only once all others are done. Only for backends
-   * that can't expire objects themselves: on S3 a bucket lifecycle rule does
-   * this (ADR 0024).
+   * rest: it fails the call only once all others are done. An invalid `before`
+   * fails the call before anything is deleted. Only for backends that can't
+   * expire objects themselves: on S3 a bucket lifecycle rule does this
+   * (ADR 0024).
    */
   deleteOlderThan?(prefix: string, before: Date): Promise<number>;
 

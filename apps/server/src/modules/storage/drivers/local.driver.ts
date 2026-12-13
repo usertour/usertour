@@ -211,6 +211,11 @@ export class LocalStorageDriver implements StorageDriver {
     if (!prefix.endsWith('/')) {
       throw new Error(`Invalid storage prefix ${JSON.stringify(prefix)}: not a directory`);
     }
+    // An Invalid Date compares false against every time, which would make
+    // every file look old enough to delete.
+    if (!Number.isFinite(before.getTime())) {
+      throw new Error('Invalid expiration cutoff');
+    }
     const directory = await this.resolveDirectory(prefix.slice(0, -1).split('/'));
     if (!directory) {
       return 0;
