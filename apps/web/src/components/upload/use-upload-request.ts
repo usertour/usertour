@@ -22,9 +22,11 @@ export interface UseUploadRequestOptions {
  * `onUploaded` from when the file was chosen, so it lands where the upload
  * started (e.g. the theme variation selected then), not wherever the user
  * has moved on to. Callers that merge it into data edited meanwhile read
- * that data's latest state themselves. `uploadEnabled` is false when
- * the instance has no file storage; entry points disable themselves and
- * show FileUploadUnavailable.
+ * that data's latest state themselves. Callers whose uploader stays mounted
+ * while the user picks something else instead (e.g. a built-in icon) call
+ * `cancel`, so the finished upload can't overwrite that newer choice.
+ * `uploadEnabled` is false when the instance has no file storage; entry
+ * points disable themselves and show FileUploadUnavailable.
  */
 export const useUploadRequest = ({ purpose, onUploaded }: UseUploadRequestOptions) => {
   const { t } = useTranslation();
@@ -71,5 +73,17 @@ export const useUploadRequest = ({ purpose, onUploaded }: UseUploadRequestOption
     [onUploaded, t, toast, upload],
   );
 
-  return { customRequest, isUploading: previewUrl !== undefined, previewUrl, uploadEnabled };
+  const cancel = useCallback(() => {
+    current.current?.abort();
+    current.current = undefined;
+    setPreviewUrl(undefined);
+  }, []);
+
+  return {
+    customRequest,
+    cancel,
+    isUploading: previewUrl !== undefined,
+    previewUrl,
+    uploadEnabled,
+  };
 };

@@ -42,36 +42,6 @@ export const IconPicker = ({
     iconSource,
   });
 
-  const handleInherit = useCallback(() => {
-    onChange({
-      iconType: '',
-      iconSource: LauncherIconSource.INHERIT,
-      iconUrl: undefined,
-    });
-    setOpen(false);
-  }, [onChange]);
-
-  const handleNoIcon = useCallback(() => {
-    onChange({
-      iconType: '',
-      iconSource: LauncherIconSource.NONE,
-      iconUrl: undefined,
-    });
-    setOpen(false);
-  }, [onChange]);
-
-  const handleIconSelect = useCallback(
-    (selectedName: string) => {
-      onChange({
-        iconType: selectedName,
-        iconSource: LauncherIconSource.BUILTIN,
-        iconUrl: undefined,
-      });
-      setOpen(false);
-    },
-    [onChange],
-  );
-
   const handleUploadSuccess = useCallback(
     (url: string) => {
       onChange({
@@ -86,30 +56,76 @@ export const IconPicker = ({
 
   // Held here, not in the upload tab: the tab unmounts when the popover
   // closes, which would abort an upload the user expects to finish.
-  const { customRequest, isUploading, uploadEnabled } = useUploadRequest({
+  const {
+    customRequest,
+    cancel: cancelUpload,
+    isUploading,
+    uploadEnabled,
+  } = useUploadRequest({
     purpose: FilePurpose.CONTENT_ICON,
     onUploaded: handleUploadSuccess,
   });
 
+  // Every choice other than an upload goes through here. Picking something
+  // else mid-upload means the user changed their mind, so the upload is
+  // dropped instead of overwriting the choice when it finishes.
+  const choose = useCallback(
+    (value: Parameters<IconPickerProps['onChange']>[0]) => {
+      cancelUpload();
+      onChange(value);
+    },
+    [cancelUpload, onChange],
+  );
+
+  const handleInherit = useCallback(() => {
+    choose({
+      iconType: '',
+      iconSource: LauncherIconSource.INHERIT,
+      iconUrl: undefined,
+    });
+    setOpen(false);
+  }, [choose]);
+
+  const handleNoIcon = useCallback(() => {
+    choose({
+      iconType: '',
+      iconSource: LauncherIconSource.NONE,
+      iconUrl: undefined,
+    });
+    setOpen(false);
+  }, [choose]);
+
+  const handleIconSelect = useCallback(
+    (selectedName: string) => {
+      choose({
+        iconType: selectedName,
+        iconSource: LauncherIconSource.BUILTIN,
+        iconUrl: undefined,
+      });
+      setOpen(false);
+    },
+    [choose],
+  );
+
   const handleUrlSubmit = useCallback(
     (url: string) => {
-      onChange({
+      choose({
         iconType: type,
         iconSource: LauncherIconSource.URL,
         iconUrl: url,
       });
       setOpen(false);
     },
-    [onChange, type],
+    [choose, type],
   );
 
   const handleRemoveUploadedIcon = useCallback(() => {
-    onChange({
+    choose({
       iconType: type,
       iconSource: LauncherIconSource.BUILTIN,
       iconUrl: undefined,
     });
-  }, [onChange, type]);
+  }, [choose, type]);
 
   const handleTabValueChange = useCallback(
     (value: string) => {

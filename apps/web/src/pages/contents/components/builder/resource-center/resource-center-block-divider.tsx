@@ -3,7 +3,6 @@
 import {
   Button,
   CardContent,
-  CardFooter,
   CardHeader,
   CardTitle,
   Label,
@@ -13,7 +12,7 @@ import {
 import { BUILDER_Z } from '@usertour/constants';
 import { useAttributeList } from '@/hooks/use-attribute-list';
 import { useContentList } from '@/pages/contents/components/builder/hooks/use-content-list';
-import { RiArrowLeftSLine, SpinnerIcon } from '@usertour/icons';
+import { RiArrowLeftSLine } from '@usertour/icons';
 import { Callout } from '@/pages/contents/components/builder/shared/callout';
 import { Conditions } from '@/components/conditions';
 import { useListEventsQuery, useListSegmentsQuery } from '@usertour/data';
@@ -23,7 +22,10 @@ import { useEnvironmentId, useProjectId } from '@/pages/contents/components/buil
 import { useResourceCenterEditor } from '@/pages/contents/components/builder/resource-center/use-resource-center-editor';
 import { useConditionsSaveGate } from '@/pages/contents/components/builder/hooks/use-conditions-save-gate';
 import { useToken } from '@/pages/contents/components/builder/hooks/use-token';
-import { FloatingSidebarPanel } from '@/pages/contents/components/builder/components/sidebar';
+import {
+  FloatingSidebarPanel,
+  SubViewSaveFooter,
+} from '@/pages/contents/components/builder/components/sidebar';
 
 const BlockDividerHeader = () => {
   const { setCurrentBlock, exitBlock } = useResourceCenterEditor();
@@ -110,20 +112,12 @@ const BlockDividerBody = () => {
 
 const BlockDividerFooter = () => {
   const { saveCurrentBlock, currentBlock, isLoading } = useResourceCenterEditor();
-  const { t } = useTranslation();
   const gate = useConditionsSaveGate();
   const handleSave = () => {
     if (!gate(currentBlock?.onlyShowBlockConditions)) return;
     saveCurrentBlock();
   };
-  return (
-    <CardFooter className="flex-none border-t border-border/50 p-4">
-      <Button className="w-full h-10" disabled={isLoading} onClick={handleSave}>
-        {isLoading && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}
-        {t('contentBuilder.common.save')}
-      </Button>
-    </CardFooter>
-  );
+  return <SubViewSaveFooter isLoading={isLoading} onSave={handleSave} />;
 };
 
 export const ResourceCenterBlockDivider = () => {

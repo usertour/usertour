@@ -1,11 +1,14 @@
 'use client';
 
-import { Button, CardContent, CardFooter, CardHeader, CardTitle, ScrollArea } from '@usertour/ui';
-import { RiArrowLeftSLine, SpinnerIcon } from '@usertour/icons';
+import { Button, CardContent, CardHeader, CardTitle, ScrollArea } from '@usertour/ui';
+import { RiArrowLeftSLine } from '@usertour/icons';
 import { useTranslation } from 'react-i18next';
 import { ContentAlignment } from '@/pages/contents/components/builder/components/content-alignment';
 import { useLauncherEditor } from '@/pages/contents/components/builder/launcher/use-launcher-editor';
-import { FloatingSidebarPanel } from '@/pages/contents/components/builder/components/sidebar';
+import {
+  FloatingSidebarPanel,
+  SubViewSaveFooter,
+} from '@/pages/contents/components/builder/components/sidebar';
 import { LauncherPlacement } from '@/pages/contents/components/builder/launcher/components/launcher-placement';
 import { useCallback, useLayoutEffect } from 'react';
 
@@ -74,7 +77,6 @@ const LauncherTargetFooter = () => {
     updateData: updateLocalData,
     setLauncherTarget,
   } = useLauncherEditor();
-  const { t } = useTranslation();
 
   const handleSave = useCallback(() => {
     if (launcherTarget) {
@@ -84,14 +86,7 @@ const LauncherTargetFooter = () => {
     setLauncherTarget(undefined);
   }, [launcherTarget, updateLocalData, backToLauncher, setLauncherTarget]);
 
-  return (
-    <CardFooter className="flex-none border-t border-border/50 p-4">
-      <Button className="w-full h-10" disabled={isLoading} onClick={handleSave}>
-        {isLoading && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}
-        {t('contentBuilder.common.save')}
-      </Button>
-    </CardFooter>
-  );
+  return <SubViewSaveFooter isLoading={isLoading} onSave={handleSave} />;
 };
 
 export const LauncherTarget = () => {

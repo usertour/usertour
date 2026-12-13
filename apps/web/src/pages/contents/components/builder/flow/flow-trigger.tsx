@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, CardContent, CardFooter, CardHeader, CardTitle, ScrollArea } from '@usertour/ui';
+import { Button, CardContent, CardHeader, CardTitle, ScrollArea } from '@usertour/ui';
 import { useContentList } from '@/pages/contents/components/builder/hooks/use-content-list';
 import { RiAddCircleLine, RiArrowLeftSLine, SpinnerIcon } from '@usertour/icons';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +19,7 @@ import { useFlowEditor } from '@/pages/contents/components/builder/flow/use-flow
 import { useSeedStepFromRoute } from '@/pages/contents/components/builder/flow/use-seed-step-from-route';
 import { useToken } from '@/pages/contents/components/builder/hooks/use-token';
 import { useListAttributesQuery } from '@usertour/data';
+import { SubViewSaveFooter } from '@/pages/contents/components/builder/components/sidebar';
 
 const FlowBuilderTriggerHeader = () => {
   const currentContent = useBuilderStore((state) => state.currentContent);
@@ -175,7 +176,6 @@ const FlowBuilderTriggerFooter = (props: { attributes: Attribute[] }) => {
   const setCurrentVersion = useBuilderStore((state) => state.setCurrentVersion);
   const { currentStep, exitToFlow } = useFlowEditor();
   const { setShowError } = useTriggerContext();
-  const { t } = useTranslation();
 
   // Commit the edited trigger into the currentVersion draft, then return to
   // the flow overview. Auto-save (FSM) persists it — no per-step mutation,
@@ -227,13 +227,7 @@ const FlowBuilderTriggerFooter = (props: { attributes: Attribute[] }) => {
     exitToFlow();
   }, [currentStep, attributes, currentVersion, setShowError, setCurrentVersion, exitToFlow]);
 
-  return (
-    <CardFooter className="flex-none border-t border-border/50 p-4">
-      <Button className="w-full h-10" onClick={handleSave}>
-        {t('contentBuilder.common.save')}
-      </Button>
-    </CardFooter>
-  );
+  return <SubViewSaveFooter onSave={handleSave} />;
 };
 
 // Trigger-editing content. The floating panel chrome is provided by the

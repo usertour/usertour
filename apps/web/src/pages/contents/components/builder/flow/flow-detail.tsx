@@ -4,7 +4,6 @@ import { BUILDER_Z } from '@usertour/constants';
 import {
   Button,
   CardContent,
-  CardFooter,
   CardHeader,
   CardTitle,
   EditableTitle,
@@ -54,6 +53,7 @@ import { useTranslation } from 'react-i18next';
 import { ContentType } from '@/pages/contents/components/builder/components/content-type';
 import { FlowPlacement } from '@/pages/contents/components/builder/flow/components/flow-placement';
 import { ContentBubble } from '@/pages/contents/components/builder/components/content-bubble';
+import { SubViewSaveFooter } from '@/pages/contents/components/builder/components/sidebar';
 
 export const FlowBuilderDetailHeader = () => {
   const currentContent = useBuilderStore((state) => state.currentContent);
@@ -312,13 +312,7 @@ export const FlowBuilderDetailFooter = () => {
     exitToFlow();
   }, [currentStep, contentRef, actionsGate, setIsShowError, setCurrentVersion, exitToFlow, toast]);
 
-  return (
-    <CardFooter className="flex-none border-t border-border/50 p-4">
-      <Button className="w-full h-10" onClick={handleSave}>
-        {t('contentBuilder.common.save')}
-      </Button>
-    </CardFooter>
-  );
+  return <SubViewSaveFooter onSave={handleSave} />;
 };
 
 export const FlowBuilderDetailEmbed = () => {
