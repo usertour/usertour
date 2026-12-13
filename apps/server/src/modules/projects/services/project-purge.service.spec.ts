@@ -1,5 +1,7 @@
 import { ENVIRONMENT_DELETING } from '@/modules/environments/constants/environment-deleting.constant';
 
+import { PROJECT_PURGING } from '../constants/project-purging.constant';
+
 import { ProjectPurgeService } from './project-purge.service';
 
 type Handler = (args: any) => unknown;
@@ -9,8 +11,12 @@ type Handler = (args: any) => unknown;
  * else → { count: 0 }, unless a handler is registered for `model.op`. Records
  * the call order so the test can check what runs last.
  */
-const createPrisma = (handlers: Record<string, Handler> = {}) => {
+const createPrisma = (overrides: Record<string, Handler> = {}) => {
   const calls: { op: string; args: any }[] = [];
+  const handlers: Record<string, Handler> = {
+    'instanceSetting.findUnique': () => ({ legacyFilesBackfilledAt: new Date('2026-11-01') }),
+    ...overrides,
+  };
   const prisma = new Proxy(
     {},
     {
@@ -35,17 +41,24 @@ const createPrisma = (handlers: Record<string, Handler> = {}) => {
 
 describe('ProjectPurgeService', () => {
   let events: { emitAsync: jest.Mock };
+  let legacyBackfill: string;
   const queue = { add: jest.fn() };
+  const config = {
+    get: (key: string) => (key === 'storage.legacyBackfill' ? legacyBackfill : undefined),
+  };
+  const createService = (prisma: any) =>
+    new ProjectPurgeService(prisma, events as any, config as any, queue as any);
 
   beforeEach(() => {
     events = { emitAsync: jest.fn().mockResolvedValue([]) };
+    legacyBackfill = 'auto';
   });
 
   it('never selects a project that may still bill, so it takes no slot of the run', async () => {
     const { prisma, calls } = createPrisma({
       'project.findMany': () => [{ id: 'p-free' }],
     });
-    const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const service = createService(prisma);
     const now = new Date();
 
     await expect(service.purgeExpired(now)).resolves.toBe(1);
@@ -70,7 +83,7 @@ describe('ProjectPurgeService', () => {
         return [];
       },
     });
-    const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const service = createService(prisma);
     const now = new Date('2026-12-01T00:15:00Z');
 
     await expect(service.purgeExpired(now)).resolves.toBe(1);
@@ -89,7 +102,7 @@ describe('ProjectPurgeService', () => {
       'environment.findMany': () => [{ id: 'env-1' }, { id: 'env-2' }],
     });
     events.emitAsync.mockRejectedValueOnce(new Error('CRM unreachable'));
-    const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const service = createService(prisma);
 
     await service.purgeProject('p-1');
 
@@ -107,9 +120,56 @@ describe('ProjectPurgeService', () => {
     expect(calls.at(-1)).toEqual({ op: 'project.deleteMany', args: { where: { id: 'p-1' } } });
   });
 
+  it.each(['auto', 'report'])(
+    'purges nothing until the legacy file backfill has finished (%s)',
+    async (mode) => {
+      legacyBackfill = mode;
+      const { prisma, calls } = createPrisma({
+        'project.findMany': () => [{ id: 'p-due' }],
+        'instanceSetting.findUnique': () => ({ legacyFilesBackfilledAt: null }),
+      });
+
+      await expect(createService(prisma).purgeExpired()).resolves.toBe(0);
+      expect(calls.some((call) => call.op === 'project.deleteMany')).toBe(false);
+      expect(events.emitAsync).not.toHaveBeenCalled();
+    },
+  );
+
+  it('purges without waiting when the legacy file backfill is off', async () => {
+    legacyBackfill = 'off';
+    const { prisma, calls } = createPrisma({
+      'project.findMany': () => [{ id: 'p-due' }],
+      'instanceSetting.findUnique': () => null,
+    });
+
+    await expect(createService(prisma).purgeExpired()).resolves.toBe(1);
+    expect(calls.some((call) => call.op === 'instanceSetting.findUnique')).toBe(false);
+  });
+
+  it("deletes the project's files before its content, and fails if they can't be", async () => {
+    const { prisma, calls } = createPrisma();
+    events.emitAsync.mockImplementation(async (event: string) => {
+      if (event === PROJECT_PURGING) {
+        calls.push({ op: 'event.projectPurging', args: null });
+      }
+      return [];
+    });
+
+    await createService(prisma).purgeProject('p-1');
+
+    expect(events.emitAsync).toHaveBeenCalledWith(PROJECT_PURGING, { projectId: 'p-1' });
+    const ops = calls.map((call) => call.op);
+    expect(ops.indexOf('event.projectPurging')).toBeLessThan(ops.indexOf('content.findMany'));
+
+    const { prisma: failing, calls: failingCalls } = createPrisma();
+    events.emitAsync.mockRejectedValueOnce(new Error('storage down'));
+    await expect(createService(failing).purgeProject('p-1')).rejects.toThrow('storage down');
+    expect(failingCalls.some((call) => call.op === 'project.deleteMany')).toBe(false);
+  });
+
   it('only purges a soft-deleted project that still exists', async () => {
     const { prisma, calls } = createPrisma({ 'project.findFirst': () => null });
-    const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const service = createService(prisma);
 
     await service.purgeProject('p-1');
 
@@ -124,7 +184,7 @@ describe('ProjectPurgeService', () => {
       'bizEvent.findMany': () => pages.shift() ?? [],
       'bizEvent.deleteMany': (args) => ({ count: args.where.id.in.length }),
     });
-    const service = new ProjectPurgeService(prisma, events as any, queue as any);
+    const service = createService(prisma);
 
     await service.purgeProject('p-1');
 

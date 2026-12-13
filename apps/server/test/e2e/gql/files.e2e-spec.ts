@@ -1,12 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { INestApplication } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
+import { ConfigService } from '@nestjs/config';
+import { FilePurpose, FileStatus } from '@prisma/client';
 import { PrismaService } from 'nestjs-prisma';
 import request from 'supertest';
 
+import { FileCleanupService } from '@/modules/files/services/file-cleanup.service';
+import { ProjectPurgeService } from '@/modules/projects/services/project-purge.service';
 import { StorageService } from '@/modules/storage/services/storage.service';
 
 import { gqlData, graphql } from '../auth';
@@ -38,10 +42,12 @@ describe('GraphQL files (e2e, local storage)', () => {
 
   let app: INestApplication;
   let prisma: PrismaService;
+  let storage: StorageService;
   let root: string;
   let projectId: string;
   let token: string;
   const userIds: string[] = [];
+  const purgedProjectIds: string[] = [];
 
   /** The upload URL's path and query: its origin is whatever this server resolves itself to. */
   const pathOf = (url: string) => {
@@ -67,7 +73,7 @@ describe('GraphQL files (e2e, local storage)', () => {
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'usertour-files-e2e-'));
-    const storage = new StorageService({
+    storage = new StorageService({
       get: () => ({
         type: 'local',
         typeForced: true,
@@ -100,7 +106,9 @@ describe('GraphQL files (e2e, local storage)', () => {
 
   afterAll(async () => {
     if (prisma) {
-      await teardownProject(prisma, projectId);
+      for (const id of [projectId, ...purgedProjectIds]) {
+        await teardownProject(prisma, id);
+      }
       if (userIds.length) {
         await prisma.user.deleteMany({ where: { id: { in: userIds } } });
       }
@@ -178,5 +186,122 @@ describe('GraphQL files (e2e, local storage)', () => {
     await request(server).get(`/api/files/projects/${projectId}/${fileId}`).expect(404);
     await request(server).get(`/api/files/projects/${projectId}/${fileId}.html`).expect(404);
     await request(server).get(`/api/files/projects/..%2Fpending/${fileId}.png`).expect(404);
+  });
+
+  describe('cleanup and purge', () => {
+    const stored = async (key: string) => (await storage.head(key)) !== null;
+    const store = (key: string) => storage.write(key, PNG, { contentType: 'image/png' });
+    const addFile = (owner: string, key: string, legacy = false) =>
+      prisma.file.create({
+        data: {
+          projectId: owner,
+          key,
+          purpose: legacy ? null : FilePurpose.CONTENT_IMAGE,
+          legacy,
+          mimeType: 'image/png',
+          size: PNG.length,
+          status: FileStatus.UPLOADED,
+        },
+      });
+    /** A soft-deleted project, ready to purge. */
+    const deletedProject = async (name: string) => {
+      const project = await buildProject(prisma, { name });
+      purgedProjectIds.push(project.id);
+      await prisma.project.update({ where: { id: project.id }, data: { deletedAt: new Date() } });
+      return project.id;
+    };
+    const withLegacyBackfill = async (mode: string, run: () => Promise<void>) => {
+      const config = app.get(ConfigService);
+      const previous = config.get('storage.legacyBackfill');
+      config.set('storage.legacyBackfill', mode);
+      try {
+        await run();
+      } finally {
+        config.set('storage.legacyBackfill', previous);
+      }
+    };
+
+    it('removes uploads abandoned for a day, and nothing else', async () => {
+      const stale = await createUpload('image/png', PNG.length);
+      await put(stale.uploadUrl, PNG).expect(200);
+      // A request that died after publishing, before recording the key.
+      const crashed = await createUpload('image/png', PNG.length);
+      await prisma.file.update({
+        where: { id: crashed.fileId },
+        data: { status: FileStatus.PROCESSING },
+      });
+      await store(`projects/${projectId}/${crashed.fileId}.png`);
+      const fresh = await createUpload('image/png', PNG.length);
+      await put(fresh.uploadUrl, PNG).expect(200);
+      await prisma.file.updateMany({
+        where: { id: { in: [stale.fileId, crashed.fileId] } },
+        data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
+      });
+
+      await app.get(FileCleanupService).cleanAbandonedUploads();
+
+      expect(
+        await prisma.file.count({ where: { id: { in: [stale.fileId, crashed.fileId] } } }),
+      ).toBe(0);
+      expect(await stored(`pending/${stale.fileId}`)).toBe(false);
+      expect(await stored(`projects/${projectId}/${crashed.fileId}.png`)).toBe(false);
+      expect(await prisma.file.count({ where: { id: fresh.fileId } })).toBe(1);
+      expect(await stored(`pending/${fresh.fileId}`)).toBe(true);
+    });
+
+    it("deletes a purged project's files, but not a legacy file another project uses", async () => {
+      const doomed = await deletedProject('gql-files-purged');
+      const published = `projects/${doomed}/${randomUUID()}.png`;
+      const pendingId = randomUUID();
+      // Published before the request died: no row names it.
+      const unrecorded = `projects/${doomed}/${pendingId}.png`;
+      const ownLegacy = `${randomUUID()}/own.png`;
+      const sharedLegacy = `${randomUUID()}/shared.png`;
+      for (const key of [published, `pending/${pendingId}`, unrecorded, ownLegacy, sharedLegacy]) {
+        await store(key);
+      }
+      await addFile(doomed, published);
+      await prisma.file.create({
+        data: {
+          id: pendingId,
+          projectId: doomed,
+          key: `pending/${pendingId}`,
+          purpose: FilePurpose.CONTENT_IMAGE,
+          mimeType: 'image/png',
+          size: PNG.length,
+          status: FileStatus.PENDING,
+        },
+      });
+      await addFile(doomed, ownLegacy, true);
+      await addFile(doomed, sharedLegacy, true);
+      await addFile(projectId, sharedLegacy, true);
+
+      await withLegacyBackfill('auto', () => app.get(ProjectPurgeService).purgeProject(doomed));
+
+      expect(await prisma.project.findUnique({ where: { id: doomed } })).toBeNull();
+      expect(await prisma.file.count({ where: { projectId: doomed } })).toBe(0);
+      for (const key of [published, `pending/${pendingId}`, unrecorded, ownLegacy]) {
+        expect({ key, stored: await stored(key) }).toEqual({ key, stored: false });
+      }
+      expect(await stored(sharedLegacy)).toBe(true);
+      expect(await prisma.file.count({ where: { projectId, key: sharedLegacy } })).toBe(1);
+    });
+
+    it('keeps legacy files when the legacy backfill is off', async () => {
+      const doomed = await deletedProject('gql-files-purged-off');
+      const published = `projects/${doomed}/${randomUUID()}.png`;
+      const legacy = `${randomUUID()}/kept.png`;
+      await store(published);
+      await store(legacy);
+      await addFile(doomed, published);
+      await addFile(doomed, legacy, true);
+
+      await withLegacyBackfill('off', () => app.get(ProjectPurgeService).purgeProject(doomed));
+
+      expect(await prisma.project.findUnique({ where: { id: doomed } })).toBeNull();
+      expect(await prisma.file.count({ where: { projectId: doomed } })).toBe(0);
+      expect(await stored(published)).toBe(false);
+      expect(await stored(legacy)).toBe(true);
+    });
   });
 });

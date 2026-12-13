@@ -1,13 +1,17 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Queue } from 'bullmq';
 import { PrismaService } from 'nestjs-prisma';
 
+import type { Config } from '@/modules/common/types/config.type';
 import { ENVIRONMENT_DELETING } from '@/modules/environments/constants/environment-deleting.constant';
 import type { EnvironmentDeletingPayload } from '@/modules/environments/types/environment-deleting-payload.type';
 
 import { QUEUE_PROJECT_PURGE } from '../constants/project-purge-queue.constant';
+import { PROJECT_PURGING } from '../constants/project-purging.constant';
+import type { ProjectPurgingPayload } from '../types/project-purging-payload.type';
 
 const BATCH_SIZE = 5000;
 /** Bounds one run; the hourly job picks up whatever is left. */
@@ -32,6 +36,7 @@ export class ProjectPurgeService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly configService: ConfigService,
     @InjectQueue(QUEUE_PROJECT_PURGE) private readonly purgeQueue: Queue,
   ) {}
 
@@ -67,6 +72,12 @@ export class ProjectPurgeService implements OnModuleInit {
       orderBy: { purgeAfter: 'asc' },
       take: MAX_PROJECTS_PER_RUN,
     });
+    if (due.length > 0 && (await this.waitingForLegacyFiles())) {
+      this.logger.warn(
+        `${due.length} deleted project(s) are due for purge, but purges wait until the legacy file backfill has finished (STORAGE_LEGACY_BACKFILL=${this.legacyBackfillMode()}).`,
+      );
+      return 0;
+    }
 
     let purged = 0;
     for (const project of due) {
@@ -123,6 +134,13 @@ export class ProjectPurgeService implements OnModuleInit {
         );
       }
     }
+
+    // Files in object storage. Before the content tree: the files module
+    // reads it to find files uploaded before files were tracked. Not caught —
+    // a file left behind would outlive the project, so the purge is retried.
+    await this.eventEmitter.emitAsync(PROJECT_PURGING, {
+      projectId,
+    } satisfies ProjectPurgingPayload);
 
     const contentIds = (
       await prisma.content.findMany({
@@ -280,6 +298,31 @@ export class ProjectPurgeService implements OnModuleInit {
     // Memberships, project API key links and SSO config cascade.
     await prisma.project.deleteMany({ where: { id: projectId } });
     this.logger.log(`Purged project ${projectId}`);
+  }
+
+  /**
+   * Whether purges must wait for the legacy file backfill (ADR 0024). A file
+   * uploaded before files were tracked may be used by several projects, and
+   * a purge deletes it with the last project that has a row for it — safe
+   * only once every project's legacy files have rows. Purging later is
+   * harmless: the project is already gone for its users. With the backfill
+   * off, purges go ahead and never delete legacy files.
+   */
+  private async waitingForLegacyFiles(): Promise<boolean> {
+    if (this.legacyBackfillMode() === 'off') {
+      return false;
+    }
+    const setting = await this.prisma.instanceSetting.findUnique({
+      where: { key: 'instance' },
+      select: { legacyFilesBackfilledAt: true },
+    });
+    return !setting?.legacyFilesBackfilledAt;
+  }
+
+  private legacyBackfillMode(): Config['storage']['legacyBackfill'] {
+    return this.configService.get<Config['storage']['legacyBackfill']>(
+      'storage.legacyBackfill',
+    ) as Config['storage']['legacyBackfill'];
   }
 
   /** Deletes in id batches so one statement never locks millions of rows. */

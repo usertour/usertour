@@ -1,0 +1,101 @@
+import { InjectQueue } from '@nestjs/bullmq';
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { FileStatus } from '@prisma/client';
+import { Queue } from 'bullmq';
+import { PrismaService } from 'nestjs-prisma';
+
+import { StorageService } from '@/modules/storage/services/storage.service';
+
+import { QUEUE_FILE_CLEANUP } from '../constants/file-cleanup-queue.constant';
+import { ABANDONED_UPLOAD_AGE_MS } from '../constants/file-upload.constant';
+import { pendingFileKey, publishedFilePrefix } from '../utils/file-key.util';
+
+const BATCH_SIZE = 200;
+/** Bounds one run; the next hourly run picks up whatever is left. */
+const MAX_BATCHES_PER_RUN = 25;
+
+type AbandonedUpload = { id: string; projectId: string; status: FileStatus };
+
+/**
+ * Removes uploads that were never completed: their pending object, anything
+ * published for them before the request died, then the row. Only rows far
+ * older than completeFileUpload accepts, so no request can still be working
+ * on one.
+ */
+@Injectable()
+export class FileCleanupService implements OnModuleInit {
+  private readonly logger = new Logger(FileCleanupService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+    @InjectQueue(QUEUE_FILE_CLEANUP) private readonly cleanupQueue: Queue,
+  ) {}
+
+  // Same cron pattern as the other maintenance jobs: BullMQ repeatable with a
+  // fixed jobId so it fires once per cluster; scheduling failure must not
+  // block app boot.
+  async onModuleInit() {
+    try {
+      await this.cleanupQueue.add(
+        'clean-abandoned-uploads',
+        {},
+        {
+          repeat: { pattern: '45 * * * *' }, // hourly at :45
+          jobId: 'clean-abandoned-uploads',
+          removeOnComplete: true,
+          removeOnFail: false,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+        },
+      );
+    } catch (error) {
+      this.logger.error(`Failed to schedule abandoned upload cleanup job: ${error}`);
+    }
+  }
+
+  async cleanAbandonedUploads(now: Date = new Date()): Promise<number> {
+    if (!this.storage.isEnabled()) {
+      return 0;
+    }
+    const before = new Date(now.getTime() - ABANDONED_UPLOAD_AGE_MS);
+    // Skipped for the rest of the run, so a file that keeps failing can't
+    // be picked again and again.
+    const failed: string[] = [];
+    let removed = 0;
+    for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
+      const rows = await this.prisma.file.findMany({
+        where: {
+          status: { in: [FileStatus.PENDING, FileStatus.PROCESSING] },
+          legacy: false,
+          createdAt: { lt: before },
+          id: { notIn: failed },
+        },
+        select: { id: true, projectId: true, status: true },
+        orderBy: { createdAt: 'asc' },
+        take: BATCH_SIZE,
+      });
+      for (const row of rows) {
+        try {
+          removed += await this.remove(row);
+        } catch (error) {
+          failed.push(row.id);
+          this.logger.warn(`Couldn't clean up abandoned upload ${row.id}: ${error}`);
+        }
+      }
+      if (rows.length < BATCH_SIZE) {
+        break;
+      }
+    }
+    return removed;
+  }
+
+  private async remove(upload: AbandonedUpload): Promise<number> {
+    await this.storage.delete(pendingFileKey(upload.id));
+    await this.storage.deletePrefix(publishedFilePrefix(upload.projectId, upload.id));
+    const { count } = await this.prisma.file.deleteMany({
+      where: { id: upload.id, status: upload.status },
+    });
+    return count;
+  }
+}
