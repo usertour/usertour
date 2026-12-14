@@ -13,7 +13,6 @@ import { pendingFileKey, projectFilesPrefix } from '../utils/file-key.util';
 import { LegacyFilesService } from './legacy-files.service';
 
 const BATCH_SIZE = 200;
-const DELETE_CONCURRENCY = 10;
 
 type FileToPurge = { id: string; key: string; legacy: boolean };
 
@@ -67,7 +66,7 @@ export class ProjectFilesPurgeService {
       if (rows.length === 0) {
         break;
       }
-      await this.deleteObjects(await this.keysToDelete(projectId, rows, keepLegacy));
+      await this.storage.deleteMany(await this.keysToDelete(projectId, rows, keepLegacy));
       await this.prisma.file.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
       if (rows.length < BATCH_SIZE) {
         break;
@@ -107,14 +106,6 @@ export class ProjectFilesPurgeService {
       }
     }
     return [...keys];
-  }
-
-  private async deleteObjects(keys: string[]): Promise<void> {
-    for (let i = 0; i < keys.length; i += DELETE_CONCURRENCY) {
-      await Promise.all(
-        keys.slice(i, i + DELETE_CONCURRENCY).map((key) => this.storage.delete(key)),
-      );
-    }
   }
 
   private legacyBackfillMode(): Config['storage']['legacyBackfill'] {

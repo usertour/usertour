@@ -46,6 +46,12 @@ export interface StorageDriver {
 
   delete(key: string): Promise<void>;
 
+  /**
+   * Deletes every object in `keys` (missing ones are not errors). Validates
+   * every key before deleting anything.
+   */
+  deleteMany(keys: string[]): Promise<void>;
+
   /** Deletes every object whose key starts with `prefix`; returns how many it deleted. */
   deletePrefix(prefix: string): Promise<number>;
 
@@ -65,4 +71,10 @@ export interface StorageDriver {
    * has none (the local driver: the server receives those uploads itself).
    */
   createUploadUrl(key: string, options: UploadUrlOptions): Promise<string | null>;
+
+  /**
+   * Releases resources held by the driver (e.g. HTTP connection pools) on
+   * shutdown. Safe to call more than once.
+   */
+  close?(): void;
 }

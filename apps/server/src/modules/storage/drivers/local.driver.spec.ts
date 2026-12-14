@@ -181,6 +181,36 @@ describe('LocalStorageDriver', () => {
     expect(await driver.head('projects/p1/f1.png')).toBeNull();
   });
 
+  describe('deleteMany', () => {
+    it('deletes every listed object, ignores missing and duplicate keys, and keeps others', async () => {
+      await driver.write('projects/p1/f1.png', Buffer.from('1'), PNG);
+      await driver.write('projects/p1/f2.png', Buffer.from('2'), PNG);
+      await driver.write('pending/f1', Buffer.from('3'), PNG);
+
+      await driver.deleteMany([
+        'projects/p1/f1.png',
+        'projects/p1/f1.png',
+        'pending/f1',
+        'projects/p1/missing.png',
+        'missing-dir/file.png',
+      ]);
+
+      expect(await driver.head('projects/p1/f1.png')).toBeNull();
+      expect(await driver.head('pending/f1')).toBeNull();
+      expect(await driver.head('projects/p1/f2.png')).toEqual({ size: 1 });
+    });
+
+    it('validates every key before deleting anything', async () => {
+      await driver.write('projects/p1/f1.png', Buffer.from('1'), PNG);
+
+      await expect(
+        driver.deleteMany(['projects/p1/f1.png', 'projects/p1/.hidden']),
+      ).rejects.toThrow(/hidden names are reserved/);
+
+      expect(await driver.head('projects/p1/f1.png')).toEqual({ size: 1 });
+    });
+  });
+
   describe('deletePrefix', () => {
     beforeEach(async () => {
       await driver.write('projects/p1/f1.png', Buffer.from('1'), PNG);

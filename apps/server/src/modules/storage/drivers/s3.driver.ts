@@ -61,6 +61,7 @@ export class S3StorageDriver implements StorageDriver {
   private readonly bucket: string;
   /** Set once the backend answers a conditional copy with 501, so later uploads skip the attempt. */
   private conditionalCopyUnsupported = false;
+  private closed = false;
 
   constructor(options: Config['storage']['s3']) {
     const base: S3ClientConfig = {
@@ -245,6 +246,16 @@ export class S3StorageDriver implements StorageDriver {
     );
   }
 
+  async deleteMany(keys: string[]): Promise<void> {
+    const unique = [...new Set(keys)];
+    for (const key of unique) {
+      assertStorageKey(key);
+    }
+    for (let i = 0; i < unique.length; i += PAGE_SIZE) {
+      await this.deleteBatch(unique.slice(i, i + PAGE_SIZE));
+    }
+  }
+
   async deletePrefix(prefix: string): Promise<number> {
     assertStoragePrefix(prefix);
     let deleted = 0;
@@ -262,28 +273,34 @@ export class S3StorageDriver implements StorageDriver {
       );
       const keys = (page.Contents ?? []).flatMap((object) => (object.Key ? [object.Key] : []));
       if (keys.length > 0) {
-        const response = await this.measure('DeleteObjects', prefix, () =>
-          this.client.send(
-            new DeleteObjectsCommand({
-              Bucket: this.bucket,
-              Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-            }),
-          ),
-        );
-        // DeleteObjects answers 200 even when some keys failed; the failures
-        // are only in the body.
-        const errors = response.Errors ?? [];
-        if (errors.length > 0) {
-          const [first] = errors;
-          throw new Error(
-            `Failed to delete ${errors.length} of ${keys.length} object(s) under ${prefix}, e.g. ${first.Key}: ${first.Code} ${first.Message ?? ''}`.trim(),
-          );
-        }
+        await this.deleteBatch(keys, prefix);
         deleted += keys.length;
       }
       continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
     } while (continuationToken);
     return deleted;
+  }
+
+  private async deleteBatch(keys: string[], prefix?: string): Promise<void> {
+    const target = prefix ?? `${keys.length} key(s)`;
+    const response = await this.measure('DeleteObjects', target, () =>
+      this.client.send(
+        new DeleteObjectsCommand({
+          Bucket: this.bucket,
+          Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+        }),
+      ),
+    );
+    // DeleteObjects answers 200 even when some keys failed; the failures
+    // are only in the body.
+    const errors = response.Errors ?? [];
+    if (errors.length > 0) {
+      const [first] = errors;
+      const scope = prefix ? ` under ${prefix}` : '';
+      throw new Error(
+        `Failed to delete ${errors.length} of ${keys.length} object(s)${scope}, e.g. ${first.Key}: ${first.Code} ${first.Message ?? ''}`.trim(),
+      );
+    }
   }
 
   async createUploadUrl(key: string, options: UploadUrlOptions): Promise<string> {
@@ -299,6 +316,17 @@ export class S3StorageDriver implements StorageDriver {
       expiresIn: options.expiresInSeconds,
       signableHeaders: new Set(['content-type', 'content-length']),
     });
+  }
+
+  close(): void {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    this.client.destroy();
+    if (this.presignClient !== this.client) {
+      this.presignClient.destroy();
+    }
   }
 
   private async measure<T>(operation: string, key: string, run: () => Promise<T>): Promise<T> {

@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { S3Client } from '@aws-sdk/client-s3';
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 
@@ -57,6 +58,8 @@ describe('StorageService', () => {
     expect(service.type).toBe('local');
     await service.write('projects/p1/f1.png', Buffer.from('x'), { contentType: 'image/png' });
     expect(await service.head('projects/p1/f1.png')).toEqual({ size: 1 });
+    await service.deleteMany(['projects/p1/f1.png']);
+    expect(await service.head('projects/p1/f1.png')).toBeNull();
   });
 
   it('disables uploads when the local directory is not writable', async () => {
@@ -70,12 +73,19 @@ describe('StorageService', () => {
     await expect(service.head('projects/p1/f1.png')).rejects.toThrow(StorageUnavailableError);
   });
 
-  it('starts S3 when its settings are complete', async () => {
+  it('starts S3 when its settings are complete and destroys its client on shutdown', async () => {
+    const destroy = jest.spyOn(S3Client.prototype, 'destroy');
     const service = serviceWith({ type: 's3', publicUrl: 'https://assets.example.com' });
     await service.onModuleInit();
 
     expect(service.isEnabled()).toBe(true);
     expect(error).not.toHaveBeenCalled();
+
+    service.onApplicationShutdown();
+    service.onApplicationShutdown();
+
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(service.isEnabled()).toBe(true);
   });
 
   it('disables uploads when an S3 setup chosen from leftover settings is incomplete', async () => {

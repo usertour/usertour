@@ -41,6 +41,7 @@ describe('S3StorageDriver', () => {
   });
 
   afterEach(() => {
+    driver.close();
     jest.restoreAllMocks();
   });
 
@@ -227,6 +228,46 @@ describe('S3StorageDriver', () => {
     });
   });
 
+  describe('deleteMany', () => {
+    it('deduplicates keys and deletes them in batches of 1000', async () => {
+      send.mockResolvedValue({});
+      const keys = Array.from({ length: 1001 }, (_, i) => `projects/p1/f${i}.png`);
+
+      await driver.deleteMany([keys[0], ...keys]);
+
+      const deletes = sent(DeleteObjectsCommand);
+      expect(deletes.map((input) => input.Delete?.Objects?.length)).toEqual([1000, 1]);
+      expect(deletes[1].Delete).toEqual({
+        Objects: [{ Key: 'projects/p1/f1000.png' }],
+        Quiet: true,
+      });
+    });
+
+    it('sends nothing for an empty list', async () => {
+      await driver.deleteMany([]);
+
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('fails when some keys could not be deleted', async () => {
+      send.mockResolvedValue({
+        Errors: [{ Key: 'projects/p1/b.png', Code: 'AccessDenied', Message: 'denied' }],
+      });
+
+      await expect(driver.deleteMany(['projects/p1/a.png', 'projects/p1/b.png'])).rejects.toThrow(
+        'Failed to delete 1 of 2 object(s), e.g. projects/p1/b.png: AccessDenied denied',
+      );
+    });
+
+    it('validates every key before sending anything', async () => {
+      await expect(driver.deleteMany(['projects/p1/a.png', '../escape.png'])).rejects.toThrow(
+        /Invalid storage key/,
+      );
+
+      expect(send).not.toHaveBeenCalled();
+    });
+  });
+
   describe('deletePrefix', () => {
     it('lists and deletes page by page', async () => {
       const page1 = Array.from({ length: 1000 }, (_, i) => ({ Key: `projects/p1/f${i}.png` }));
@@ -309,6 +350,31 @@ describe('S3StorageDriver', () => {
 
       expect(url.origin).toBe('https://files.example.com');
       expect(url.pathname).toBe('/assets/pending/f1');
+    });
+  });
+
+  describe('close', () => {
+    it('destroys the S3 client once when no separate presign client is used', () => {
+      const destroy = jest.spyOn(S3Client.prototype, 'destroy');
+
+      driver.close();
+      driver.close();
+
+      expect(destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('destroys both clients when STORAGE_S3_PRESIGNED_URL_BASE is set', () => {
+      const destroy = jest.spyOn(S3Client.prototype, 'destroy');
+      driver = new S3StorageDriver({
+        ...OPTIONS,
+        endpoint: 'http://minio:9000',
+        presignedUrlBase: 'https://files.example.com',
+      });
+
+      driver.close();
+      driver.close();
+
+      expect(destroy).toHaveBeenCalledTimes(2);
     });
   });
 });

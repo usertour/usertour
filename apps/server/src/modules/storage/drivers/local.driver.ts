@@ -29,6 +29,7 @@ const isErrorCode = (error: unknown, ...codes: string[]) =>
 
 /** Writes go to `.{name}.{uuid}.tmp` beside the target, then are renamed into place. */
 const TEMP_SUFFIX = '.tmp';
+const DELETE_CONCURRENCY = 10;
 const isHidden = (name: string) => name.startsWith('.');
 
 /** Fails a stream as soon as it passes `limit` bytes, so an oversized upload never fills the disk. */
@@ -156,6 +157,22 @@ export class LocalStorageDriver implements StorageDriver {
     const target = await this.resolve(key);
     if (target) {
       await rm(target, { force: true });
+    }
+  }
+
+  async deleteMany(keys: string[]): Promise<void> {
+    const unique = [...new Set(keys)];
+    const targets: string[] = [];
+    for (const key of unique) {
+      const target = await this.resolve(key);
+      if (target) {
+        targets.push(target);
+      }
+    }
+    for (let i = 0; i < targets.length; i += DELETE_CONCURRENCY) {
+      await Promise.all(
+        targets.slice(i, i + DELETE_CONCURRENCY).map((target) => rm(target, { force: true })),
+      );
     }
   }
 

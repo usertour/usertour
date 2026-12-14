@@ -1,6 +1,6 @@
 import type { Readable } from 'node:stream';
 
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { StorageUnavailableError } from '@/modules/common/errors/errors';
@@ -28,7 +28,7 @@ import { storageConfigProblems } from '../utils/storage-config-problems.util';
  * every operation throws StorageUnavailableError), with the reason logged.
  */
 @Injectable()
-export class StorageService implements OnModuleInit {
+export class StorageService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(StorageService.name);
   private readonly config: Config['storage'];
   private driver: StorageDriver | null = null;
@@ -62,6 +62,14 @@ export class StorageService implements OnModuleInit {
         `File storage (local) can't write to ${this.config.localPath}: ${(error as Error).message}. File uploads are disabled. Set STORAGE_LOCAL_PATH to a writable directory (a mounted volume), or configure S3.`,
       );
     }
+  }
+
+  // Close after the HTTP server has stopped accepting and serving requests,
+  // not in onModuleDestroy while in-flight uploads and reads still need it.
+  // Keep `driver` intact so a local driver (which holds no sockets) doesn't
+  // disrupt queue jobs draining in the same shutdown phase.
+  onApplicationShutdown(): void {
+    this.driver?.close?.();
   }
 
   get type(): Config['storage']['type'] {
@@ -109,6 +117,10 @@ export class StorageService implements OnModuleInit {
 
   async delete(key: string): Promise<void> {
     return this.requireDriver().delete(key);
+  }
+
+  async deleteMany(keys: string[]): Promise<void> {
+    return this.requireDriver().deleteMany(keys);
   }
 
   async deletePrefix(prefix: string): Promise<number> {
