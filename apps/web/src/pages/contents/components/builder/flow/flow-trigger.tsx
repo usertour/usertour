@@ -10,7 +10,11 @@ import { AttributeBizTypes, Attribute, RulesCondition } from '@usertour/types';
 import { cuid } from '@usertour/helpers';
 import { useCallback, useEffect } from 'react';
 import { ContentTrigger } from '@/pages/contents/components/builder/components/content-trigger';
-import { useBuilderStore, useProjectId } from '@/pages/contents/components/builder/core';
+import {
+  useBuilderStore,
+  useProjectId,
+  useSubViewCommitter,
+} from '@/pages/contents/components/builder/core';
 import {
   TriggerProvider,
   useTriggerContext,
@@ -177,17 +181,16 @@ const FlowBuilderTriggerFooter = (props: { attributes: Attribute[] }) => {
   const { currentStep, exitToFlow } = useFlowEditor();
   const { setShowError } = useTriggerContext();
 
-  // Commit the edited trigger into the currentVersion draft, then return to
-  // the flow overview. Auto-save (FSM) persists it — no per-step mutation,
-  // no re-fetch.
-  const handleSave = useCallback(() => {
+  // Commit the edited trigger into the currentVersion draft without navigating;
+  // shared by the Save button and BuilderLeaveGuard's Save & Leave.
+  const commitTrigger = useCallback((): boolean => {
     setShowError(false);
     // Don't gate on currentStep.id — a not-yet-saved new step has a cvid but
     // no server id yet (auto-save backfills it). Requiring id here silently
     // dropped triggers added to a fresh step during the auto-save round-trip /
     // error window. Commit into the draft by cvid, same as flow-detail.
     if (!currentStep || !currentStep.trigger || !attributes) {
-      return;
+      return false;
     }
     for (let index = 0; index < currentStep.trigger.length; index++) {
       const { actions, conditions } = currentStep.trigger[index];
@@ -197,18 +200,18 @@ const FlowBuilderTriggerFooter = (props: { attributes: Attribute[] }) => {
         currentStep,
       });
       if (hasError(conditions, attributes)) {
-        return;
+        return false;
       }
       // Incomplete actions: signal the outer ContentError so the trigger
       // card lights up red and the tooltip surfaces a reason — otherwise
       // Save would silent-return with no visible cue.
       if (actionFailures.length > 0) {
         setShowError(true);
-        return;
+        return false;
       }
       if (conditions.length === 0 || actions.length === 0) {
         setShowError(true);
-        return;
+        return false;
       }
     }
     const { trigger, cvid } = currentStep;
@@ -224,8 +227,20 @@ const FlowBuilderTriggerFooter = (props: { attributes: Attribute[] }) => {
         ),
       };
     });
-    exitToFlow();
-  }, [currentStep, attributes, currentVersion, setShowError, setCurrentVersion, exitToFlow]);
+    return true;
+  }, [currentStep, attributes, currentVersion, setShowError, setCurrentVersion]);
+
+  useSubViewCommitter({
+    draft: currentStep?.trigger,
+    resetKey: currentStep?.cvid,
+    commit: commitTrigger,
+  });
+
+  const handleSave = useCallback(() => {
+    if (commitTrigger()) {
+      exitToFlow();
+    }
+  }, [commitTrigger, exitToFlow]);
 
   return <SubViewSaveFooter onSave={handleSave} />;
 };

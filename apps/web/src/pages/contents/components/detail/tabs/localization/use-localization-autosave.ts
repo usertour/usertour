@@ -5,6 +5,8 @@ import { useToast } from '@usertour/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useContentDetailUI } from '@/contexts/content-detail-ui-context';
+
 import {
   advanceTranslationBaseline,
   diffTranslationUnits,
@@ -46,6 +48,7 @@ export const useLocalizationAutosave = (options: LocalizationAutosaveOptions) =>
   const { resolveTargetVersionId, contentId, localeCode, readUnits } = options;
   const { t } = useTranslation();
   const { toast } = useToast();
+  const { beginSaving, endSaving, setDataPending } = useContentDetailUI();
   const { invoke: updateVersionLocalization } = useUpdateVersionLocalizationMutation();
   const [saveState, setSaveState] = useState<LocalizationSaveState>('idle');
 
@@ -70,6 +73,10 @@ export const useLocalizationAutosave = (options: LocalizationAutosaveOptions) =>
       return;
     }
     inFlightRef.current = true;
+    // Take the in-flight saving obligation synchronously before any await so
+    // clearing dataPending right after calling flushSave never leaves a gap
+    // where the header's Publish button re-enables.
+    beginSaving();
     setSaveState('saving');
     try {
       const versionId = await resolveTargetVersionId();
@@ -93,33 +100,49 @@ export const useLocalizationAutosave = (options: LocalizationAutosaveOptions) =>
       setSaveState('idle');
       if (flushAgainRef.current) {
         flushAgainRef.current = false;
+        // Start any queued flush before releasing this one's saving slot so
+        // isSaving stays continuous across back-to-back writes.
         void flushSaveRef.current();
       }
+      endSaving();
     }
-  }, [resolveTargetVersionId, contentId, localeCode, updateVersionLocalization, toast, t]);
+  }, [
+    resolveTargetVersionId,
+    contentId,
+    localeCode,
+    updateVersionLocalization,
+    beginSaving,
+    endSaving,
+    toast,
+    t,
+  ]);
 
   const flushSaveRef = useRef(flushSave);
   flushSaveRef.current = flushSave;
 
   const scheduleSave = useCallback(() => {
+    setDataPending(true);
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
     }
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null;
       void flushSaveRef.current();
+      setDataPending(false);
     }, 800);
-  }, []);
+  }, [setDataPending]);
 
   useEffect(() => {
     return () => {
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
       }
       // Nothing to send resolves to a no-op, so an unconditional flush is safe.
       void flushSaveRef.current();
+      setDataPending(false);
     };
-  }, []);
+  }, [setDataPending]);
 
   return { saveState, scheduleSave };
 };

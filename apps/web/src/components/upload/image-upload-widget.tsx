@@ -14,6 +14,8 @@ export interface ImageUploadWidgetProps {
   onChange: (url: string) => void;
   /** What the image is for; sets the size limit. */
   purpose: FilePurpose;
+  /** Owning project id when not provided by an enclosing UploadProjectProvider. */
+  projectId?: string;
   description?: string;
   previewAspect?: 'square' | 'wide';
   /**
@@ -30,6 +32,7 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
     value,
     onChange,
     purpose,
+    projectId,
     description,
     previewAspect = 'square',
     layout = 'dropzone',
@@ -38,6 +41,7 @@ export const ImageUploadWidget = (props: ImageUploadWidgetProps) => {
   const { t } = useTranslation();
   const { customRequest, isUploading, previewUrl, uploadEnabled } = useUploadRequest({
     purpose,
+    projectId,
     onUploaded: onChange,
   });
   // Removing an image needs no storage; choosing one does.

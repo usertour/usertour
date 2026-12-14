@@ -1,10 +1,31 @@
 import { ENVIRONMENT_DELETING } from '@/modules/environments/constants/environment-deleting.constant';
+import { mergeLegacyBackfillScope } from '@/modules/storage/utils/legacy-backfill-scope.util';
 
 import { PROJECT_PURGING } from '../constants/project-purging.constant';
 
 import { ProjectPurgeService } from './project-purge.service';
 
 type Handler = (args: any) => unknown;
+
+const DEFAULT_S3_STORAGE = {
+  type: 's3' as const,
+  typeForced: false,
+  publicUrl: 'https://assets.example.com',
+  legacyBackfill: 'auto' as const,
+  legacyPublicUrls: ['https://assets.example.com'],
+  localPath: '.local-storage',
+  s3: {
+    region: 'us-east-1',
+    endpoint: '',
+    accessKeyId: 'k',
+    secretAccessKey: 's',
+    bucket: 'assets',
+    forcePathStyle: false,
+    presignedUrlBase: '',
+  },
+};
+
+const DEFAULT_SCOPE = mergeLegacyBackfillScope(null, DEFAULT_S3_STORAGE);
 
 /**
  * A Prisma stand-in that answers every model call: findMany → [], anything
@@ -14,7 +35,10 @@ type Handler = (args: any) => unknown;
 const createPrisma = (overrides: Record<string, Handler> = {}) => {
   const calls: { op: string; args: any }[] = [];
   const handlers: Record<string, Handler> = {
-    'instanceSetting.findUnique': () => ({ legacyFilesBackfilledAt: new Date('2026-11-01') }),
+    'instanceSetting.findUnique': () => ({
+      legacyFilesBackfilledAt: new Date('2026-11-01'),
+      legacyFilesBackfilledScope: DEFAULT_SCOPE,
+    }),
     ...overrides,
   };
   const prisma = new Proxy(
@@ -42,9 +66,18 @@ const createPrisma = (overrides: Record<string, Handler> = {}) => {
 describe('ProjectPurgeService', () => {
   let events: { emitAsync: jest.Mock };
   let legacyBackfill: string;
+  let storageConfig: Record<string, unknown>;
   const queue = { add: jest.fn() };
   const config = {
-    get: (key: string) => (key === 'storage.legacyBackfill' ? legacyBackfill : undefined),
+    get: (key: string) => {
+      if (key === 'storage') {
+        return storageConfig;
+      }
+      if (key === 'storage.legacyBackfill') {
+        return legacyBackfill;
+      }
+      return undefined;
+    },
   };
   const createService = (prisma: any) =>
     new ProjectPurgeService(prisma, events as any, config as any, queue as any);
@@ -52,6 +85,7 @@ describe('ProjectPurgeService', () => {
   beforeEach(() => {
     events = { emitAsync: jest.fn().mockResolvedValue([]) };
     legacyBackfill = 'auto';
+    storageConfig = { ...DEFAULT_S3_STORAGE };
   });
 
   it('never selects a project that may still bill, so it takes no slot of the run', async () => {
@@ -134,6 +168,31 @@ describe('ProjectPurgeService', () => {
       expect(events.emitAsync).not.toHaveBeenCalled();
     },
   );
+
+  it('waits when a new legacy domain is added after an earlier backfill completed', async () => {
+    storageConfig = {
+      ...DEFAULT_S3_STORAGE,
+      legacyPublicUrls: ['https://assets.example.com', 'https://old-cdn.example.com'],
+    };
+    const { prisma, calls } = createPrisma({
+      'project.findMany': () => [{ id: 'p-due' }],
+    });
+
+    await expect(createService(prisma).purgeExpired()).resolves.toBe(0);
+    expect(calls.some((call) => call.op === 'project.deleteMany')).toBe(false);
+    expect(events.emitAsync).not.toHaveBeenCalled();
+  });
+
+  it('purges without waiting on local storage even with no backfill flag', async () => {
+    storageConfig = { ...DEFAULT_S3_STORAGE, type: 'local', legacyPublicUrls: [] };
+    const { prisma, calls } = createPrisma({
+      'project.findMany': () => [{ id: 'p-due' }],
+      'instanceSetting.findUnique': () => null,
+    });
+
+    await expect(createService(prisma).purgeExpired()).resolves.toBe(1);
+    expect(calls.some((call) => call.op === 'instanceSetting.findUnique')).toBe(false);
+  });
 
   it('purges without waiting when the legacy file backfill is off', async () => {
     legacyBackfill = 'off';

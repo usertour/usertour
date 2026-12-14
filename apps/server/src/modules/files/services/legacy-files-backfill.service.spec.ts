@@ -1,4 +1,5 @@
 import { StorageUnavailableError } from '@/modules/common/errors/errors';
+import { mergeLegacyBackfillScope } from '@/modules/storage/utils/legacy-backfill-scope.util';
 
 import type { LegacyFileUses } from '../types/legacy-file-uses.type';
 import { LegacyFilesBackfillService } from './legacy-files-backfill.service';
@@ -9,7 +10,12 @@ describe('LegacyFilesBackfillService', () => {
   const GONE = '7f1b97f0-1217-4200-88fb-afc5e5e5a737/gone.png';
 
   let mode: string;
+  let storageType: 's3' | 'local';
+  let bucket: string;
+  let endpoint: string;
+  let legacyPublicUrls: string[];
   let backfilledAt: Date | null;
+  let backfilledScope: string | null;
   let storageEnabled: boolean;
   let uses: LegacyFileUses;
   let prisma: { instanceSetting: { findUnique: jest.Mock; upsert: jest.Mock } };
@@ -17,9 +23,32 @@ describe('LegacyFilesBackfillService', () => {
   let queue: { add: jest.Mock };
   let service: LegacyFilesBackfillService;
 
+  const storageConfig = () => ({
+    type: storageType,
+    typeForced: false,
+    publicUrl: legacyPublicUrls[0] ?? '',
+    legacyBackfill: mode,
+    legacyPublicUrls,
+    localPath: '.local-storage',
+    s3: {
+      region: 'us-east-1',
+      endpoint,
+      accessKeyId: 'k',
+      secretAccessKey: 's',
+      bucket,
+      forcePathStyle: false,
+      presignedUrlBase: '',
+    },
+  });
+
   beforeEach(() => {
     mode = 'auto';
+    storageType = 's3';
+    bucket = 'assets';
+    endpoint = '';
+    legacyPublicUrls = ['https://assets.example.com'];
     backfilledAt = null;
+    backfilledScope = null;
     storageEnabled = true;
     uses = new Map([
       [SHARED, new Set(['p1', 'p2'])],
@@ -28,8 +57,14 @@ describe('LegacyFilesBackfillService', () => {
     ]);
     prisma = {
       instanceSetting: {
-        findUnique: jest.fn(async () => ({ legacyFilesBackfilledAt: backfilledAt })),
-        upsert: jest.fn(),
+        findUnique: jest.fn(async () => ({
+          legacyFilesBackfilledAt: backfilledAt,
+          legacyFilesBackfilledScope: backfilledScope,
+        })),
+        upsert: jest.fn(async ({ update }: { update: Record<string, unknown> }) => {
+          backfilledAt = (update.legacyFilesBackfilledAt as Date) ?? backfilledAt;
+          backfilledScope = (update.legacyFilesBackfilledScope as string) ?? backfilledScope;
+        }),
       },
     };
     legacyFiles = {
@@ -47,21 +82,39 @@ describe('LegacyFilesBackfillService', () => {
     queue = { add: jest.fn() };
     service = new LegacyFilesBackfillService(
       prisma as any,
-      { get: () => mode } as any,
-      { isEnabled: () => storageEnabled } as any,
+      {
+        get: (key: string) => {
+          if (key === 'storage') {
+            return storageConfig();
+          }
+          if (key === 'storage.legacyPublicUrls') {
+            return legacyPublicUrls;
+          }
+          return mode;
+        },
+      } as any,
+      {
+        get type() {
+          return storageType;
+        },
+        isEnabled: () => storageEnabled,
+      } as any,
       legacyFiles as any,
       queue as any,
     );
   });
 
-  it('registers what it finds and marks the backfill complete', async () => {
+  it('registers what it finds and records the completed scope', async () => {
     await service.run();
 
     expect(legacyFiles.register).toHaveBeenCalledWith(uses, expect.any(Map));
     expect(prisma.instanceSetting.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { key: 'instance' },
-        update: { legacyFilesBackfilledAt: expect.any(Date) },
+        update: {
+          legacyFilesBackfilledAt: expect.any(Date),
+          legacyFilesBackfilledScope: mergeLegacyBackfillScope(null, storageConfig()),
+        },
       }),
     );
   });
@@ -107,29 +160,74 @@ describe('LegacyFilesBackfillService', () => {
     expect(report).toEqual(expect.objectContaining({ keys: 1, missingKeys: [`${GONE}?v=1`] }));
   });
 
-  it('does nothing once complete, or when off', async () => {
+  it('does nothing once the current S3 scope is complete, or when off', async () => {
     backfilledAt = new Date();
+    backfilledScope = mergeLegacyBackfillScope(null, storageConfig());
     await service.run();
     mode = 'off';
     backfilledAt = null;
+    backfilledScope = null;
     await service.run();
 
     expect(legacyFiles.findUses).not.toHaveBeenCalled();
     expect(prisma.instanceSetting.upsert).not.toHaveBeenCalled();
   });
 
-  it('fails without storage when there is anything to register, and stays incomplete', async () => {
-    storageEnabled = false;
-    await expect(service.run()).rejects.toBeInstanceOf(StorageUnavailableError);
-    expect(prisma.instanceSetting.upsert).not.toHaveBeenCalled();
-
-    uses = new Map();
-    legacyFiles.inspect.mockResolvedValue(new Map());
+  it('re-runs when a legacy public URL is added later, merging both into the scope', async () => {
     await service.run();
-    expect(prisma.instanceSetting.upsert).toHaveBeenCalled();
+    expect(legacyFiles.register).toHaveBeenCalledTimes(1);
+
+    // Adding the previous AWS_S3_DOMAIN invalidates completion and re-runs backfill.
+    legacyPublicUrls = ['https://assets.example.com', 'https://old-cdn.example.com'];
+    await service.onModuleInit();
+    expect(queue.add).toHaveBeenCalledTimes(1);
+
+    await service.run();
+    expect(legacyFiles.register).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(backfilledScope!)).toEqual({
+      endpoint: '',
+      bucket: 'assets',
+      urls: ['https://assets.example.com', 'https://old-cdn.example.com'],
+    });
   });
 
-  it('queues one job at boot until the backfill is complete', async () => {
+  it('skips local storage without stamping completion, so switching to S3 later runs backfill', async () => {
+    storageType = 'local';
+    legacyPublicUrls = [];
+    await service.onModuleInit();
+    await service.run();
+
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(prisma.instanceSetting.upsert).not.toHaveBeenCalled();
+    expect(backfilledAt).toBeNull();
+
+    // Switching to S3 now schedules and runs the backfill.
+    storageType = 's3';
+    legacyPublicUrls = ['https://assets.example.com'];
+    await service.onModuleInit();
+    expect(queue.add).toHaveBeenCalledTimes(1);
+    await service.run();
+    expect(legacyFiles.register).toHaveBeenCalledTimes(1);
+    expect(backfilledScope).not.toBeNull();
+  });
+
+  it('fails without storage when S3 is selected, even if findUses finds nothing', async () => {
+    storageEnabled = false;
+    uses = new Map();
+    await expect(service.run()).rejects.toBeInstanceOf(StorageUnavailableError);
+    expect(legacyFiles.findUses).not.toHaveBeenCalled();
+    expect(prisma.instanceSetting.upsert).not.toHaveBeenCalled();
+  });
+
+  it('fails on S3 when no public URL is configured, so backfill waits until fixed', async () => {
+    legacyPublicUrls = [];
+    uses = new Map();
+    await expect(service.run()).rejects.toBeInstanceOf(StorageUnavailableError);
+    expect(legacyFiles.findUses).not.toHaveBeenCalled();
+    expect(prisma.instanceSetting.upsert).not.toHaveBeenCalled();
+  });
+
+  it('queues one job at boot until the current S3 scope is complete', async () => {
     await service.onModuleInit();
     expect(queue.add).toHaveBeenCalledWith(
       'backfill-legacy-files',
@@ -139,9 +237,11 @@ describe('LegacyFilesBackfillService', () => {
 
     queue.add.mockClear();
     backfilledAt = new Date();
+    backfilledScope = mergeLegacyBackfillScope(null, storageConfig());
     await service.onModuleInit();
     mode = 'off';
     backfilledAt = null;
+    backfilledScope = null;
     await service.onModuleInit();
     expect(queue.add).not.toHaveBeenCalled();
   });

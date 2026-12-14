@@ -10,6 +10,8 @@ import { preloadImage, startImageUpload } from './start-image-upload';
 
 export interface UseUploadRequestOptions {
   purpose: FilePurpose;
+  /** Owning project id; overrides UploadProjectProvider and active project. */
+  projectId?: string;
   onUploaded: (url: string) => void;
 }
 
@@ -28,10 +30,10 @@ export interface UseUploadRequestOptions {
  * `uploadEnabled` is false when the instance has no file storage; entry
  * points disable themselves and show FileUploadUnavailable.
  */
-export const useUploadRequest = ({ purpose, onUploaded }: UseUploadRequestOptions) => {
+export const useUploadRequest = ({ purpose, projectId, onUploaded }: UseUploadRequestOptions) => {
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { upload } = useFileUpload(purpose);
+  const { upload } = useFileUpload(purpose, projectId);
   const uploadEnabled = useFileUploadEnabled();
   const [previewUrl, setPreviewUrl] = useState<string>();
   const current = useRef<ReturnType<typeof startImageUpload>>();

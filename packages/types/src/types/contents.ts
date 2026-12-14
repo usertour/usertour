@@ -217,6 +217,7 @@ export type Content = {
   updatedAt: string;
   publishedAt: string;
   environmentId: string;
+  projectId?: string | null;
   editedVersionId: string | null;
   publishedVersionId: string | null;
   /** Relations: present when the document selected them (the list query carries steps and contentOnEnvironments, the detail query publishedVersion, editedVersion and contentOnEnvironments). */

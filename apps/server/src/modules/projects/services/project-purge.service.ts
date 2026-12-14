@@ -8,6 +8,7 @@ import { PrismaService } from 'nestjs-prisma';
 import type { Config } from '@/modules/common/types/config.type';
 import { ENVIRONMENT_DELETING } from '@/modules/environments/constants/environment-deleting.constant';
 import type { EnvironmentDeletingPayload } from '@/modules/environments/types/environment-deleting-payload.type';
+import { isLegacyBackfillComplete } from '@/modules/storage/utils/legacy-backfill-scope.util';
 
 import { QUEUE_PROJECT_PURGE } from '../constants/project-purge-queue.constant';
 import { PROJECT_PURGING } from '../constants/project-purging.constant';
@@ -312,11 +313,15 @@ export class ProjectPurgeService implements OnModuleInit {
     if (this.legacyBackfillMode() === 'off') {
       return false;
     }
+    const storage = this.configService.get<Config['storage']>('storage');
+    if (!storage || storage.type !== 's3') {
+      return false;
+    }
     const setting = await this.prisma.instanceSetting.findUnique({
       where: { key: 'instance' },
-      select: { legacyFilesBackfilledAt: true },
+      select: { legacyFilesBackfilledAt: true, legacyFilesBackfilledScope: true },
     });
-    return !setting?.legacyFilesBackfilledAt;
+    return !isLegacyBackfillComplete(storage, setting);
   }
 
   private legacyBackfillMode(): Config['storage']['legacyBackfill'] {

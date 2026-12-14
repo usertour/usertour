@@ -113,6 +113,7 @@ export const ProjectGeneralForm = () => {
           onChange={handleLogoChange}
           description={t('settings.project.logo.description')}
           purpose={FilePurpose.PROJECT_LOGO}
+          projectId={project?.id}
         />
       </div>
       {/* Name — saved explicitly via the Save button. */}

@@ -51,7 +51,9 @@ const collectFromText = (
 ) => {
   const prefix = `${baseUrl}/`;
   for (let at = text.indexOf(prefix); at !== -1; at = text.indexOf(prefix, at + 1)) {
-    const rest = text.slice(at + prefix.length);
+    // Old uploads joined `${AWS_S3_DOMAIN}/${key}` verbatim, so a domain with
+    // a trailing slash left extra `/` before the key.
+    const rest = text.slice(at + prefix.length).replace(/^\/+/, '');
     const candidates = [rest.split(URL_END)[0]];
     // A string that is just the URL: the file name may contain spaces.
     if (text.slice(0, at).trim() === '') {

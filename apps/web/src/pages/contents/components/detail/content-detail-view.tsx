@@ -3,6 +3,7 @@ import { ContentLoading } from '@usertour/ui';
 import { useAppContext } from '@/contexts/app-context';
 import { ContentDetailUIProvider } from '@/contexts/content-detail-ui-context';
 import { ScrollRootProvider } from '@/contexts/scroll-root-context';
+import { UploadProjectProvider } from '@/contexts/upload-project-context';
 import { Unavailable } from '@/components/unavailable';
 import { useContentDetail } from '@/hooks/use-content-detail';
 import { useContentVersionList } from '@/hooks/use-content-version-list';
@@ -119,32 +120,34 @@ const ContentDetailViewInner = (props: ContentDetailViewProps) => {
     // viewport and infinite-scroll lists never settle inside an inner
     // overflow.
     <div ref={setScrollRoot} className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-      <ScrollRootProvider value={scrollRoot}>
-        <ContentDetailHeader />
-        {type === 'detail' && contentType === ContentTypeName.TRACKERS && (
-          <div className="px-6 py-8 xl:px-8">
-            <ContentDetailTrackerEditor />
-          </div>
-        )}
-        {type === 'detail' && contentType === ContentTypeName.ANNOUNCEMENTS && (
-          <div className="px-6 py-8 xl:px-8">
-            <ContentDetailAnnouncementEditor />
-          </div>
-        )}
-        {type === 'detail' &&
-          contentType !== ContentTypeName.TRACKERS &&
-          contentType !== ContentTypeName.ANNOUNCEMENTS && (
+      <UploadProjectProvider projectId={content.projectId ?? undefined}>
+        <ScrollRootProvider value={scrollRoot}>
+          <ContentDetailHeader />
+          {type === 'detail' && contentType === ContentTypeName.TRACKERS && (
             <div className="px-6 py-8 xl:px-8">
-              <div className="flex flex-row space-x-8 justify-center max-w-screen-xl mx-auto">
-                <ContentDetailSettings />
-                <ContentDetailContent />
-              </div>
+              <ContentDetailTrackerEditor />
             </div>
           )}
-        {type === 'versions' && <ContentDetailVersion />}
-        {type === 'analytics' && <ContentDetailAnalytics contentId={contentId} />}
-        {type === 'localization' && <ContentLocalizationList />}
-      </ScrollRootProvider>
+          {type === 'detail' && contentType === ContentTypeName.ANNOUNCEMENTS && (
+            <div className="px-6 py-8 xl:px-8">
+              <ContentDetailAnnouncementEditor />
+            </div>
+          )}
+          {type === 'detail' &&
+            contentType !== ContentTypeName.TRACKERS &&
+            contentType !== ContentTypeName.ANNOUNCEMENTS && (
+              <div className="px-6 py-8 xl:px-8">
+                <div className="flex flex-row space-x-8 justify-center max-w-screen-xl mx-auto">
+                  <ContentDetailSettings />
+                  <ContentDetailContent />
+                </div>
+              </div>
+            )}
+          {type === 'versions' && <ContentDetailVersion />}
+          {type === 'analytics' && <ContentDetailAnalytics contentId={contentId} />}
+          {type === 'localization' && <ContentLocalizationList />}
+        </ScrollRootProvider>
+      </UploadProjectProvider>
     </div>
   );
 };

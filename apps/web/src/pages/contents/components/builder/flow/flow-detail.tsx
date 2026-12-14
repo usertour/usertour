@@ -26,6 +26,7 @@ import {
   useBuilderContentRef,
   useBuilderStore,
   useProjectId,
+  useSubViewCommitter,
 } from '@/pages/contents/components/builder/core';
 import { useFlowEditor } from '@/pages/contents/components/builder/flow/use-flow-editor';
 import { getStepId } from '@/utils/content';
@@ -237,14 +238,12 @@ export const FlowBuilderDetailFooter = () => {
   const actionsGate = useActionsSaveGate();
   const { t } = useTranslation();
 
-  // Commit the edited step into the currentVersion draft, then return to the
-  // flow overview. Persistence is the auto-save FSM's job (it writes the whole
-  // version via addContentSteps and re-baselines from the response) — no
-  // per-step mutation, no re-fetch. A step without an id is appended; the
-  // server creates it on the next save and the re-baseline carries its id back.
-  const handleSave = useCallback(() => {
+  // Commit the edited step into the currentVersion draft without navigating;
+  // shared by the Save button (which also exits to the flow overview) and
+  // BuilderLeaveGuard's Save & Leave. Persistence is the auto-save FSM's job.
+  const commitStep = useCallback((): boolean => {
     if (!currentStep) {
-      return;
+      return true;
     }
     if (currentStep.type !== StepContentType.HIDDEN && hasMissingRequiredData(currentStep.data)) {
       // Surface why the save didn't go through instead of a silent dead button.
@@ -258,11 +257,11 @@ export const FlowBuilderDetailFooter = () => {
         title: t('contentBuilder.incompleteBlocks.title'),
         description: t('contentBuilder.incompleteBlocks.description'),
       });
-      return;
+      return false;
     }
     if (currentStep.type === StepContentType.TOOLTIP && !currentStep.target?.customSelector) {
       setIsShowError(true);
-      return;
+      return false;
     }
     // Validate every action list across the step before commit: target
     // placement ("When target element is clicked") + each element's
@@ -270,7 +269,7 @@ export const FlowBuilderDetailFooter = () => {
     // here so the chip's red state actually gates the save.
     const stepActionLists = collectStepActions(currentStep);
     if (!actionsGate(...stepActionLists)) {
-      return;
+      return false;
     }
 
     let height = 0;
@@ -309,8 +308,20 @@ export const FlowBuilderDetailFooter = () => {
         steps: nextSteps.map((existing, index) => ({ ...existing, sequence: index })),
       };
     });
-    exitToFlow();
-  }, [currentStep, contentRef, actionsGate, setIsShowError, setCurrentVersion, exitToFlow, toast]);
+    return true;
+  }, [currentStep, contentRef, actionsGate, setIsShowError, setCurrentVersion, toast, t]);
+
+  useSubViewCommitter({
+    draft: currentStep,
+    resetKey: currentStep?.cvid,
+    commit: commitStep,
+  });
+
+  const handleSave = useCallback(() => {
+    if (commitStep()) {
+      exitToFlow();
+    }
+  }, [commitStep, exitToFlow]);
 
   return <SubViewSaveFooter onSave={handleSave} />;
 };

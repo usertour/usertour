@@ -48,7 +48,11 @@ import {
 import { isRichTextEmpty } from '@usertour/helpers';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useEnvironmentId, useProjectId } from '@/pages/contents/components/builder/core';
+import {
+  useEnvironmentId,
+  useProjectId,
+  useSubViewCommitter,
+} from '@/pages/contents/components/builder/core';
 import { useResourceCenterEditor } from '@/pages/contents/components/builder/resource-center/use-resource-center-editor';
 import { useConditionsSaveGate } from '@/pages/contents/components/builder/hooks/use-conditions-save-gate';
 import { useToken } from '@/pages/contents/components/builder/hooks/use-token';
@@ -557,9 +561,18 @@ const BlockContentListFooter = () => {
 
 export const ResourceCenterBlockContentList = () => {
   const [editingItemIndex, setEditingItemIndex] = useState<number | null>(null);
-  const { currentBlock } = useResourceCenterEditor();
+  const { currentBlock, commitCurrentBlock } = useResourceCenterEditor();
+  const conditionsGate = useConditionsSaveGate();
   const environmentId = useEnvironmentId();
   const { t } = useTranslation();
+
+  // Registered at the block root (not the footer) so Save & Leave still
+  // commits `currentBlock` when the nested item-icon sub-panel is open.
+  useSubViewCommitter({
+    draft: currentBlock,
+    resetKey: currentBlock?.id,
+    commit: () => conditionsGate(currentBlock?.onlyShowBlockConditions) && commitCurrentBlock(),
+  });
 
   const { contents: flowContents = [] } = useContentListQuery({
     query: {

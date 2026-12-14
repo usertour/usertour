@@ -10,6 +10,7 @@ import {
   SubViewSaveFooter,
 } from '@/pages/contents/components/builder/components/sidebar';
 import { LauncherPlacement } from '@/pages/contents/components/builder/launcher/components/launcher-placement';
+import { useSubViewCommitter } from '@/pages/contents/components/builder/core';
 import { useCallback, useLayoutEffect } from 'react';
 
 const LauncherTargetHeader = () => {
@@ -78,13 +79,23 @@ const LauncherTargetFooter = () => {
     setLauncherTarget,
   } = useLauncherEditor();
 
-  const handleSave = useCallback(() => {
+  const commitTarget = useCallback((): boolean => {
     if (launcherTarget) {
       updateLocalData({ target: launcherTarget });
     }
+    return true;
+  }, [launcherTarget, updateLocalData]);
+
+  useSubViewCommitter({
+    draft: launcherTarget,
+    commit: commitTarget,
+  });
+
+  const handleSave = useCallback(() => {
+    commitTarget();
     backToLauncher();
     setLauncherTarget(undefined);
-  }, [launcherTarget, updateLocalData, backToLauncher, setLauncherTarget]);
+  }, [commitTarget, backToLauncher, setLauncherTarget]);
 
   return <SubViewSaveFooter isLoading={isLoading} onSave={handleSave} />;
 };

@@ -108,6 +108,10 @@ model InstanceSetting {
   /// is auto or report: deleting a legacy object is only safe once every
   /// project that still uses it has a row (ADR 0024).
   legacyFilesBackfilledAt                 DateTime? @db.Timestamptz(6)
+  /// JSON scope (`{ endpoint, bucket, urls }`) covered by the completed legacy
+  /// backfill. Switching from local to S3, changing bucket, or adding a legacy
+  /// public URL invalidates completion until the new scope is backfilled.
+  legacyFilesBackfilledScope              String?
   /// Create timestamp
   createdAt                               DateTime  @default(now()) @db.Timestamptz(6)
   /// Update timestamp

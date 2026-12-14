@@ -8,6 +8,11 @@ import { PrismaService } from 'nestjs-prisma';
 import { StorageUnavailableError } from '@/modules/common/errors/errors';
 import type { Config } from '@/modules/common/types/config.type';
 import { StorageService } from '@/modules/storage/services/storage.service';
+import {
+  isLegacyBackfillComplete,
+  type LegacyBackfillScopeConfig,
+  mergeLegacyBackfillScope,
+} from '@/modules/storage/utils/legacy-backfill-scope.util';
 
 import {
   LEGACY_FILES_BACKFILL_JOB,
@@ -48,7 +53,7 @@ export class LegacyFilesBackfillService implements OnModuleInit {
   // fixed job id keeps replicas booting together from running it twice. A
   // job that keeps failing is dropped and queued again at the next boot.
   async onModuleInit() {
-    if (this.mode() === 'off') {
+    if (this.mode() === 'off' || this.storageConfig().type !== 's3') {
       return;
     }
     try {
@@ -71,20 +76,26 @@ export class LegacyFilesBackfillService implements OnModuleInit {
     }
   }
 
-  /** The job: backfills unless that already happened or is turned off. */
+  /** The job: backfills unless that already happened for this S3 scope or is turned off. */
   async run(): Promise<void> {
     const mode = this.mode();
-    if (mode === 'off' || (await this.isComplete())) {
+    const storage = this.storageConfig();
+    if (mode === 'off' || storage.type !== 's3' || (await this.isComplete())) {
       return;
     }
     const report = await this.backfill(mode);
     this.log(mode, report);
     if (mode === 'auto') {
+      const existing = await this.prisma.instanceSetting.findUnique({
+        where: { key: 'instance' },
+        select: { legacyFilesBackfilledScope: true },
+      });
+      const scope = mergeLegacyBackfillScope(existing?.legacyFilesBackfilledScope, storage);
       const now = new Date();
       await this.prisma.instanceSetting.upsert({
         where: { key: 'instance' },
-        create: { legacyFilesBackfilledAt: now },
-        update: { legacyFilesBackfilledAt: now },
+        create: { legacyFilesBackfilledAt: now, legacyFilesBackfilledScope: scope },
+        update: { legacyFilesBackfilledAt: now, legacyFilesBackfilledScope: scope },
       });
     }
   }
@@ -95,6 +106,16 @@ export class LegacyFilesBackfillService implements OnModuleInit {
    * existing rows are kept.
    */
   async backfill(mode: BackfillMode): Promise<LegacyFilesReport> {
+    // On S3, never treat a missing public URL, missing bucket, or unavailable
+    // client as "no legacy files exist": stamping completion then would skip
+    // the backfill after the config is fixed, letting a later purge delete
+    // shared files.
+    const storage = this.storageConfig();
+    if (storage.type === 's3') {
+      if (!this.storage.isEnabled() || !mergeLegacyBackfillScope(null, storage)) {
+        throw new StorageUnavailableError();
+      }
+    }
     const uses = await this.legacyFiles.findUses();
     if (uses.size > 0 && !this.storage.isEnabled()) {
       throw new StorageUnavailableError();
@@ -176,11 +197,35 @@ export class LegacyFilesBackfillService implements OnModuleInit {
   }
 
   private async isComplete(): Promise<boolean> {
+    const storage = this.storageConfig();
+    if (storage.type !== 's3') {
+      return true;
+    }
     const setting = await this.prisma.instanceSetting.findUnique({
       where: { key: 'instance' },
-      select: { legacyFilesBackfilledAt: true },
+      select: { legacyFilesBackfilledAt: true, legacyFilesBackfilledScope: true },
     });
-    return Boolean(setting?.legacyFilesBackfilledAt);
+    return isLegacyBackfillComplete(storage, setting);
+  }
+
+  private storageConfig(): LegacyBackfillScopeConfig {
+    const storage = this.configService.get<Config['storage']>('storage');
+    if (storage) {
+      return storage;
+    }
+    return {
+      type: this.storage.type,
+      legacyPublicUrls: this.configService.get<string[]>('storage.legacyPublicUrls') ?? [],
+      s3: {
+        region: '',
+        endpoint: '',
+        accessKeyId: '',
+        secretAccessKey: '',
+        bucket: '',
+        forcePathStyle: false,
+        presignedUrlBase: '',
+      },
+    };
   }
 
   private mode(): Config['storage']['legacyBackfill'] {

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from 'nestjs-prisma';
 
 import { StorageUnavailableError } from '@/modules/common/errors/errors';
@@ -15,6 +16,7 @@ import { LegacyFilesService } from './legacy-files.service';
 const BATCH_SIZE = 200;
 
 type FileToPurge = { id: string; key: string; legacy: boolean };
+type LockedLegacyRow = { id: string; projectId: string; key: string };
 
 /**
  * Deletes a purged project's files (ADR 0024). Objects go before their rows,
@@ -66,8 +68,17 @@ export class ProjectFilesPurgeService {
       if (rows.length === 0) {
         break;
       }
-      await this.storage.deleteMany(await this.keysToDelete(projectId, rows, keepLegacy));
-      await this.prisma.file.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
+      const { keysToDelete, rowIdsToDelete } = await this.partitionBatch(
+        projectId,
+        rows,
+        keepLegacy,
+      );
+      if (keysToDelete.length > 0) {
+        await this.storage.deleteMany(keysToDelete);
+      }
+      if (rowIdsToDelete.length > 0) {
+        await this.prisma.file.deleteMany({ where: { id: { in: rowIdsToDelete } } });
+      }
       if (rows.length < BATCH_SIZE) {
         break;
       }
@@ -78,34 +89,70 @@ export class ProjectFilesPurgeService {
   }
 
   /**
-   * The objects these rows own: a file's object and its pending upload (the
-   * pending copy of a published file stays when deleting it after publishing
-   * failed). A legacy object's URL may be used by several projects, so it is
-   * deleted only with the last row that has its key.
+   * Decides which objects and rows of a batch to delete after this call.
+   *
+   * - Non-legacy rows: delete both the file's object and its `pending/{id}`
+   *   copy (deleting the pending copy after publishing is best-effort), then
+   *   drop the row.
+   * - Legacy rows when `keepLegacy` is false: lock every row sharing those
+   *   keys in deterministic order inside a short DB-only transaction (never
+   *   holding locks across storage I/O). If another project still has a row
+   *   for a key, drop THIS project's row inside the transaction and keep the
+   *   object — the other project remains responsible for it. If THIS project
+   *   is the last row for a key, keep the row until storage deletion succeeds,
+   *   so a failed delete stays retryable.
    */
-  private async keysToDelete(
+  private async partitionBatch(
     projectId: string,
     rows: FileToPurge[],
     keepLegacy: boolean,
-  ): Promise<string[]> {
-    const keys = new Set(
-      rows.filter((row) => !row.legacy).flatMap((row) => [row.key, pendingFileKey(row.id)]),
-    );
-    const legacyKeys = keepLegacy ? [] : rows.filter((row) => row.legacy).map((row) => row.key);
-    if (legacyKeys.length > 0) {
-      const shared = await this.prisma.file.findMany({
-        where: { key: { in: legacyKeys }, projectId: { not: projectId } },
-        select: { key: true },
-        distinct: ['key'],
-      });
-      const sharedKeys = new Set(shared.map((row) => row.key));
-      for (const key of legacyKeys) {
-        if (!sharedKeys.has(key)) {
-          keys.add(key);
-        }
-      }
+  ): Promise<{ keysToDelete: string[]; rowIdsToDelete: string[] }> {
+    const nonLegacy = rows.filter((row) => !row.legacy);
+    const legacy = rows.filter((row) => row.legacy);
+    const keysToDelete = new Set(nonLegacy.flatMap((row) => [row.key, pendingFileKey(row.id)]));
+    const rowIdsToDelete = nonLegacy.map((row) => row.id);
+
+    if (legacy.length === 0) {
+      return { keysToDelete: [...keysToDelete], rowIdsToDelete };
     }
-    return [...keys];
+    if (keepLegacy) {
+      for (const row of legacy) {
+        rowIdsToDelete.push(row.id);
+      }
+      return { keysToDelete: [...keysToDelete], rowIdsToDelete };
+    }
+
+    const legacyKeys = [...new Set(legacy.map((row) => row.key))];
+    const exclusiveLegacy = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<LockedLegacyRow[]>(
+        Prisma.sql`
+          SELECT id, "projectId", key
+          FROM "File"
+          WHERE key IN (${Prisma.join(legacyKeys)})
+          ORDER BY key ASC, id ASC
+          FOR UPDATE
+        `,
+      );
+      const sharedKeys = new Set(
+        locked.filter((row) => row.projectId !== projectId).map((row) => row.key),
+      );
+      const ownKeys = new Set(
+        locked.filter((row) => row.projectId === projectId).map((row) => row.key),
+      );
+      const sharedRowIds = legacy
+        .filter((row) => ownKeys.has(row.key) && sharedKeys.has(row.key))
+        .map((row) => row.id);
+      if (sharedRowIds.length > 0) {
+        await tx.file.deleteMany({ where: { id: { in: sharedRowIds } } });
+      }
+      return legacy.filter((row) => ownKeys.has(row.key) && !sharedKeys.has(row.key));
+    });
+
+    for (const row of exclusiveLegacy) {
+      keysToDelete.add(row.key);
+      rowIdsToDelete.push(row.id);
+    }
+    return { keysToDelete: [...keysToDelete], rowIdsToDelete };
   }
 
   private legacyBackfillMode(): Config['storage']['legacyBackfill'] {

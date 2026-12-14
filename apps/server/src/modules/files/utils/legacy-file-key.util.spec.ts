@@ -38,6 +38,12 @@ describe('collectLegacyFileKeys', () => {
     expect(keysIn(`${BASE}/${ID}/a.png?v=2`)).toContain(`${ID}/a.png`);
   });
 
+  it('matches legacy URLs that had double slashes from a trailing slash on AWS_S3_DOMAIN', () => {
+    expect(keysIn(`${BASE}//${ID}/logo.png`)).toEqual([`${ID}/logo.png`]);
+    expect(keysIn(`url("${BASE}///${ID}/bg.png")`)).toEqual([`${ID}/bg.png`]);
+    expect(keysIn(`${BASE}//projects/p1/${ID}.png`)).toEqual([]);
+  });
+
   it('only takes {uuid}/{file name} keys under a known base URL', () => {
     expect(
       keysIn([
