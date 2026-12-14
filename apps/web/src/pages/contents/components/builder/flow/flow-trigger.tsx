@@ -68,36 +68,33 @@ const FlowBuilderTriggerBody = (props: { attributes: Attribute[]; loading: boole
   const handleOnActionsChange = (actions: RulesCondition[], index: number) => {
     setShowError(false);
     updateCurrentStep((step) => {
-      if (step.trigger?.[index]) {
-        step.trigger[index].actions = [...actions];
-      } else {
-        step.trigger = [{ actions, conditions: [], id: cuid() }];
-      }
-      return step;
+      const triggers = step.trigger ?? [];
+      const nextTrigger = triggers[index]
+        ? triggers.map((item, i) => (i === index ? { ...item, actions: [...actions] } : item))
+        : [{ actions: [...actions], conditions: [], id: cuid() }];
+      return { ...step, trigger: nextTrigger };
     });
   };
 
   const handleOnConditonsChange = (conditions: RulesCondition[], index: number) => {
     setShowError(false);
     updateCurrentStep((step) => {
-      if (step.trigger?.[index]) {
-        step.trigger[index].conditions = [...conditions];
-      } else {
-        step.trigger = [{ conditions, actions: [], id: cuid() }];
-      }
-      return step;
+      const triggers = step.trigger ?? [];
+      const nextTrigger = triggers[index]
+        ? triggers.map((item, i) => (i === index ? { ...item, conditions: [...conditions] } : item))
+        : [{ conditions: [...conditions], actions: [], id: cuid() }];
+      return { ...step, trigger: nextTrigger };
     });
   };
 
   const handleOnWaitChange = (wait: number, index: number) => {
     setShowError(false);
     updateCurrentStep((step) => {
-      if (step.trigger?.[index]) {
-        step.trigger[index].wait = wait;
-      } else {
-        step.trigger = [{ conditions: [], actions: [], wait, id: cuid() }];
-      }
-      return step;
+      const triggers = step.trigger ?? [];
+      const nextTrigger = triggers[index]
+        ? triggers.map((item, i) => (i === index ? { ...item, wait } : item))
+        : [{ conditions: [], actions: [], wait, id: cuid() }];
+      return { ...step, trigger: nextTrigger };
     });
   };
 
@@ -231,7 +228,9 @@ const FlowBuilderTriggerFooter = (props: { attributes: Attribute[] }) => {
   }, [currentStep, attributes, currentVersion, setShowError, setCurrentVersion]);
 
   useSubViewCommitter({
-    draft: currentStep?.trigger,
+    // Normalize an empty/null trigger on a loaded step to `[]` so adding the
+    // first trigger isn't mistaken for initial seeding and marks the view dirty.
+    draft: currentStep ? (currentStep.trigger ?? []) : null,
     resetKey: currentStep?.cvid,
     commit: commitTrigger,
   });
