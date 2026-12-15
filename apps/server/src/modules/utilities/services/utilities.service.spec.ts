@@ -20,18 +20,32 @@ const refusal = (status: number) =>
   });
 
 describe('UtilitiesService.queryOembedInfo', () => {
-  it("returns the provider's markup and pixel sizes", async () => {
+  it('returns the sanitized provider iframe markup and pixel sizes', async () => {
     const get = jest.fn().mockResolvedValue({
-      data: { html: '<iframe></iframe>', width: '640', height: 360 },
+      data: {
+        html: '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" onload="alert(1)" allowfullscreen></iframe><script>evil()</script>',
+        width: '640',
+        height: 360,
+      },
     });
     const service = build(get);
 
     await expect(service.queryOembedInfo(YOUTUBE_URL)).resolves.toEqual({
-      html: '<iframe></iframe>',
+      html: '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" width="640" height="360" frameborder="0" allowfullscreen=""></iframe>',
       width: 640,
       height: 360,
     });
     expect(get).toHaveBeenCalledWith(expect.stringContaining('youtube.com/oembed'));
+  });
+
+  it('answers empty when the provider returns unsafe or non-iframe markup', async () => {
+    const service = build(
+      jest.fn().mockResolvedValue({
+        data: { html: '<img src=x onerror="alert(1)">', width: 640, height: 360 },
+      }),
+    );
+
+    await expect(service.queryOembedInfo(YOUTUBE_URL)).resolves.toEqual(EMPTY_ANSWER);
   });
 
   it('answers empty when the provider refuses the url', async () => {

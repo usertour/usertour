@@ -1,5 +1,6 @@
 import { oEmbedProviders } from '../constants/oembed-providers.constant';
 import { toPixels } from '../utils/oembed-size.util';
+import { sanitizeOembedHtml } from '../utils/sanitize-embed.util';
 import { isMatchUrlPattern } from '@usertour/helpers';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -80,12 +81,14 @@ export class UtilitiesService {
       // endpoint, then fall through to the empty answer, on which the editor
       // iframes the url directly — the same outcome as a url no provider claims.
       const resp = await this.httpService.axiosRef.get(requestUrl).catch(() => undefined);
-      const html = resp?.data?.html;
-      if (typeof html === 'string' && html) {
+      const width = toPixels(resp?.data?.width);
+      const height = toPixels(resp?.data?.height);
+      const html = sanitizeOembedHtml(resp?.data?.html, { width, height });
+      if (html) {
         return {
           html,
-          width: toPixels(resp.data.width),
-          height: toPixels(resp.data.height),
+          width,
+          height,
         };
       }
     }

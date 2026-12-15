@@ -9,6 +9,7 @@ import {
   DEFAULT_EMBED_WIDTH,
   MARGIN_KEY_MAPPING,
 } from './constants';
+import { DEFAULT_EMBED_ALLOW, normalizeSafeEmbedUrl, parseSafeEmbedIframe } from './embed-iframe';
 import type { EmbedData, MarginPosition } from './types';
 
 // Utility function to calculate aspect ratio
@@ -108,58 +109,69 @@ export const Embed = forwardRef<HTMLDivElement, EmbedProps>(
       [],
     );
 
-    const sanitizedHtml = useMemo(() => {
-      if (data.oembed?.html) {
-        return data.oembed.html
-          .replace(/width=[0-9,"']+/, 'width="100%"')
-          .replace(/height=[0-9,"']+/, 'height="100%"');
-      }
-      return null;
-    }, [data.oembed?.html]);
+    const iframeStyle = useMemo<React.CSSProperties>(
+      () =>
+        isReadOnly
+          ? { display: 'block', border: 0 }
+          : { display: 'block', border: 0, pointerEvents: 'none' },
+      [isReadOnly],
+    );
 
-    // Render oembed HTML content
-    if (data.oembed?.html && data.parsedUrl) {
+    const safeOembedIframe = useMemo(
+      () => (data.oembed?.html ? parseSafeEmbedIframe(data.oembed.html) : null),
+      [data.oembed?.html],
+    );
+
+    const safeParsedUrl = useMemo(() => normalizeSafeEmbedUrl(data.parsedUrl), [data.parsedUrl]);
+
+    // Render sanitized oEmbed iframe directly as a React element (never dangerouslySetInnerHTML)
+    if (safeOembedIframe && safeParsedUrl) {
       return (
         <div ref={ref} style={containerStyle} {...props}>
-          <div
-            style={innerStyle}
-            className={
-              isReadOnly ? '' : '[&>iframe]:pointer-events-none [&>video]:pointer-events-none'
-            }
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: Sanitized HTML from oembed
-            dangerouslySetInnerHTML={{ __html: sanitizedHtml! }}
-          />
+          <div style={innerStyle}>
+            <iframe
+              src={safeOembedIframe.src}
+              width="100%"
+              height="100%"
+              frameBorder="0"
+              allow={safeOembedIframe.allow}
+              allowFullScreen={safeOembedIframe.allowFullScreen}
+              referrerPolicy={safeOembedIframe.referrerPolicy}
+              tabIndex={-1}
+              style={iframeStyle}
+              title={safeOembedIframe.title || 'embed'}
+            />
+          </div>
         </div>
       );
     }
 
-    // Render iframe for parsed URL
-    if (data.parsedUrl) {
-      const iframeStyle: React.CSSProperties | undefined = isReadOnly
-        ? undefined
-        : {
-            display: 'block',
-            pointerEvents: 'none',
-          };
+    // Render iframe for validated parsed URL
+    if (safeParsedUrl) {
+      const hasAspectRatioBox =
+        !data.height && calculateAspectRatio(data.oembed?.width, data.oembed?.height) > 0;
+      const iframe = (
+        <iframe
+          src={safeParsedUrl}
+          width="100%"
+          height="100%"
+          frameBorder="0"
+          allow={DEFAULT_EMBED_ALLOW}
+          allowFullScreen={true}
+          tabIndex={-1}
+          style={iframeStyle}
+          title="embed"
+        />
+      );
 
       return (
         <div ref={ref} style={containerStyle} {...props}>
-          <iframe
-            src={data.parsedUrl}
-            width="100%"
-            height="100%"
-            frameBorder="0"
-            allow="accelerometer; autoplay; fullscreen; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen={true}
-            tabIndex={-1}
-            style={iframeStyle}
-            title="embed"
-          />
+          {hasAspectRatioBox ? <div style={innerStyle}>{iframe}</div> : iframe}
         </div>
       );
     }
 
-    // Render placeholder when no URL
+    // Render placeholder when no safe URL is present
     return (
       <div
         ref={ref}

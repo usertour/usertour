@@ -27,3 +27,14 @@ export {
   type EmbedProps,
   type EmbedContentProps,
 } from './embed';
+
+export {
+  ALLOWED_EMBED_ALLOW_FEATURES,
+  DEFAULT_EMBED_ALLOW,
+  extractSafeEmbedIframe,
+  normalizeSafeEmbedUrl,
+  parseSafeEmbedIframe,
+  sanitizeEmbedAllow,
+  sanitizeEmbedReferrerPolicy,
+  type SafeEmbedIframeProps,
+} from './embed-iframe';

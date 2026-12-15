@@ -19,6 +19,7 @@ import {
   VersionNotEditableError,
 } from '@/modules/common/errors/errors';
 import { ReferencesService } from '@/modules/references/services/references.service';
+import { sanitizeEmbedPayload } from '@/modules/utilities/utils/sanitize-embed.util';
 import { referenceDetails } from '@/modules/references/utils/reference-details.util';
 import { ContentConfigObject, ContentDataType } from '@usertour/types';
 import {
@@ -113,14 +114,17 @@ export class ContentService {
           projectId: environment.projectId,
         },
       });
+      const sanitizedSteps = steps.map((step) =>
+        step.data !== undefined ? { ...step, data: sanitizeEmbedPayload(step.data) } : step,
+      );
       const version = await tx.version.create({
         data: {
           sequence: 0,
           contentId: content.id,
           config,
-          data,
+          data: data !== undefined ? sanitizeEmbedPayload(data) : data,
           themeId,
-          steps: { create: [...steps] },
+          steps: { create: sanitizedSteps },
         } as any,
       });
       await tx.content.update({
@@ -268,7 +272,14 @@ export class ContentService {
 
   async updateContentVersion(input: VersionUpdate, actor?: WriteActor) {
     const { versionId, content, expectedUpdatedAt } = input;
-    const { steps, ...bareFields } = content;
+    const { steps, ...rawBareFields } = content;
+    const bareFields =
+      rawBareFields.data !== undefined
+        ? { ...rawBareFields, data: sanitizeEmbedPayload(rawBareFields.data) }
+        : rawBareFields;
+    const sanitizedSteps = steps?.map((step) =>
+      step.data !== undefined ? { ...step, data: sanitizeEmbedPayload(step.data) } : step,
+    );
     // Stamp who wrote the version row alongside the write itself.
     const versionFields = actor?.userId
       ? { ...bareFields, updatedByUserId: actor.userId }
@@ -277,7 +288,7 @@ export class ContentService {
     // Contract: when steps are sent (the builder's whole-version save) each one
     // must carry a front-end cvid — it's the upsert key. Cheap to validate
     // before opening the transaction.
-    if (steps?.some((step) => !step.cvid)) {
+    if (sanitizedSteps?.some((step) => !step.cvid)) {
       throw new ParamsError();
     }
 
@@ -315,7 +326,7 @@ export class ContentService {
       // return steps via include: the shared document requests `steps`, so
       // omitting them makes Apollo normalize Version.steps to null and wipe the
       // step list from the cache.
-      if (!steps) {
+      if (!sanitizedSteps) {
         return await tx.version.findUnique({
           where: { id: versionId },
           include: { steps: { orderBy: { sequence: 'asc' } } },
@@ -326,7 +337,7 @@ export class ContentService {
       // update / delete / reorder all ride this one call; return the full
       // version so the client re-baselines from the response (no follow-up fetch).
       const existing = await tx.step.findMany({ where: { versionId } });
-      const incomingCvids = new Set(steps.map((step) => step.cvid));
+      const incomingCvids = new Set(sanitizedSteps.map((step) => step.cvid));
 
       // Delete steps dropped from the list.
       const deleteIds = existing
@@ -350,8 +361,8 @@ export class ContentService {
 
       // Upsert by cvid: matching cvid → update; new cvid → create with the
       // front-end cvid + a server-generated primary id. Final sequence = index.
-      for (let index = 0; index < steps.length; index++) {
-        const { id, cvid, ...rest } = steps[index];
+      for (let index = 0; index < sanitizedSteps.length; index++) {
+        const { id, cvid, ...rest } = sanitizedSteps[index];
         await tx.step.upsert({
           where: { versionId_cvid: { versionId, cvid: cvid as string } },
           create: { ...rest, cvid, versionId, sequence: index },
@@ -1081,7 +1092,9 @@ export class ContentService {
       });
       // Omitted fields keep their stored value, so a state-only write (the
       // enable toggle) can never clobber a translation saved from elsewhere.
-      const { enabled, localized, backup } = build(current ?? undefined);
+      const { enabled, localized: rawLocalized, backup: rawBackup } = build(current ?? undefined);
+      const localized = rawLocalized != null ? sanitizeEmbedPayload(rawLocalized) : rawLocalized;
+      const backup = rawBackup != null ? sanitizeEmbedPayload(rawBackup) : rawBackup;
       // The schema-version stamp marks rows whose unit stores the current
       // save path wrote (semantic '' sentinel / override, never a clone). An
       // enable-only toggle must NOT stamp: it would exempt an older row from
