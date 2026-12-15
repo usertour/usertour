@@ -234,4 +234,45 @@ describe('LegacyFilesService', () => {
     expect(second.references).toBe(3);
     expect(second.registered).toBe(0);
   });
+
+  it('tracks a shared file referenced directly by one project and via quoted CSS by another', async () => {
+    const base = 'https://assets.example.com';
+    const cssKey = '66666666-6666-4666-8666-666666666666/team photo (1).png';
+    const { prisma, createdRows } = createMockPrisma({
+      projects: [{ id: 'p-a', logoUrl: `${base}/${cssKey}` }],
+      themes: [
+        {
+          id: 't-b',
+          projectId: 'p-b',
+          settings: { customCss: `background: url("${base}/${cssKey}");` },
+          variations: null,
+        },
+      ],
+    });
+    const storage: LegacyFilesStorage = {
+      head: jest.fn(async (key: string) =>
+        key === cssKey ? { size: 512, contentType: 'image/png', etag: '"css"' } : null,
+      ),
+    };
+
+    const report = await new LegacyFilesService(prisma, storage).backfill({
+      baseUrls: [base],
+      apply: true,
+    });
+
+    expect(report).toEqual({
+      projects: 2,
+      keys: 1,
+      references: 2,
+      bytes: 512,
+      sharedKeys: [{ key: cssKey, projects: 2 }],
+      missingKeys: [],
+      nonImageKeys: [],
+      registered: 2,
+    });
+    expect(createdRows.map((row) => `${row.projectId}:${row.key}`).sort()).toEqual([
+      `p-a:${cssKey}`,
+      `p-b:${cssKey}`,
+    ]);
+  });
 });

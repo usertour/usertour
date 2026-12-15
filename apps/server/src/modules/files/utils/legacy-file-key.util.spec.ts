@@ -34,6 +34,24 @@ describe('collectLegacyFileKeys', () => {
     ]);
   });
 
+  it('preserves spaces and parentheses in quoted CSS and HTML URLs', () => {
+    expect(keysIn(`background: url("${BASE}/${ID}/team photo (1).png");`)).toContain(
+      `${ID}/team photo (1).png`,
+    );
+    expect(keysIn(`background: url('${BASE}/${ID}/team(1).png?v=2');`)).toContain(
+      `${ID}/team(1).png`,
+    );
+    expect(keysIn(`<img src="${BASE}/${ID}/team photo.png" alt="team">`)).toContain(
+      `${ID}/team photo.png`,
+    );
+    expect(
+      keysIn(`<div style="background: url(&quot;${BASE}/${ID}/team photo (1).png&quot;)">`),
+    ).toContain(`${ID}/team photo (1).png`);
+    expect(keysIn(`url(\\"${BASE}/${ID}/team photo (1).png\\")`)).toContain(
+      `${ID}/team photo (1).png`,
+    );
+  });
+
   it('also tries the URL without a query or fragment', () => {
     expect(keysIn(`${BASE}/${ID}/a.png?v=2`)).toContain(`${ID}/a.png`);
   });

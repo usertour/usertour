@@ -23,7 +23,7 @@ export type LegacyBackfillPlan = {
 export const LEGACY_BACKFILL_USAGE = [
   'Usage:',
   '  pnpm --filter @usertour/server files:backfill-legacy -- [--dry-run | --apply] [--domain <url>]...',
-  '  node dist/backfill-legacy-files [--dry-run | --apply] [--domain <url>]...',
+  '  node /app/apps/server/dist/backfill-legacy-files [--dry-run | --apply] [--domain <url>]...',
   '',
   'Options:',
   '  --dry-run         Scan project data and inspect S3 without writing File rows (default)',

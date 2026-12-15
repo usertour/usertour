@@ -8,8 +8,10 @@ import { assertStorageKey } from '@/modules/storage/utils/storage-key.util';
  * there by hand) is never treated as a legacy upload.
  */
 const LEGACY_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[^/]+$/i;
-/** Where a URL inside longer text (CSS, HTML) ends. */
+/** Where an unquoted URL inside longer text (CSS, HTML) ends. */
 const URL_END = /[\s"'`()<>]/;
+/** Matching quote delimiters that may wrap a URL in CSS, HTML, or serialized strings. */
+const URL_QUOTES = ['\\"', "\\'", '"', "'", '`', '&quot;', '&#39;'] as const;
 
 /** Keys of the template images, which belong to Usertour, not to a project. */
 export const TEMPLATE_IMAGE_KEYS: ReadonlySet<string> = new Set(
@@ -58,6 +60,17 @@ const collectFromText = (
     // A string that is just the URL: the file name may contain spaces.
     if (text.slice(0, at).trim() === '') {
       candidates.push(rest.trim());
+    }
+    // A quoted URL inside CSS or HTML (e.g. url("...") / src='...'): extract
+    // up to the matching quote so spaces and parentheses in the file name survive.
+    for (const quote of URL_QUOTES) {
+      if (text.endsWith(quote, at)) {
+        const end = rest.indexOf(quote);
+        if (end !== -1) {
+          candidates.push(rest.slice(0, end).trim());
+        }
+        break;
+      }
     }
     for (const candidate of candidates) {
       for (const key of keyVariants(candidate)) {
