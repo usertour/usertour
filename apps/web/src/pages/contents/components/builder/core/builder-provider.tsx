@@ -1,4 +1,6 @@
-import { createContext, useMemo, useRef } from 'react';
+import { createContext, useCallback, useMemo, useRef } from 'react';
+import { useStore } from 'zustand';
+import { UploadProjectProvider } from '@/contexts/upload-project-context';
 import { useAutoSave } from '@/pages/contents/components/builder/core/lifecycle/use-auto-save';
 import { useContentLoader } from '@/pages/contents/components/builder/core/lifecycle/use-content-loader';
 import { useSaveContent } from '@/pages/contents/components/builder/core/lifecycle/use-save-content';
@@ -11,6 +13,7 @@ import { BuilderLeaveGuard } from '@/pages/contents/components/builder/core/life
 import { VersionConflictDialog } from '@/pages/contents/components/builder/core/lifecycle/version-conflict-dialog';
 import type {
   BuilderProviderContextValue,
+  BuilderProviderMethods,
   BuilderProviderProps,
 } from '@/pages/contents/components/builder/core/types';
 
@@ -39,6 +42,7 @@ export const BuilderProvider = (props: BuilderProviderProps) => {
   }
   const store = storeRef.current;
   const contentRef = useRef<HTMLDivElement | undefined>();
+  const contentProjectId = useStore(store, (s) => s.currentContent?.projectId);
 
   // Compose the Provider's behaviours. Each hook owns one concern and
   // returns whatever the next hook (or the public surface) needs.
@@ -47,16 +51,31 @@ export const BuilderProvider = (props: BuilderProviderProps) => {
   const { setAutoSaveValidator } = useAutoSave({ store, saveContent });
   useUndoShortcuts({ store });
 
+  const subViewCommitterRef = useRef<(() => boolean) | null>(null);
+  const setSubViewCommitter = useCallback<BuilderProviderMethods['setSubViewCommitter']>((fn) => {
+    subViewCommitterRef.current = fn;
+  }, []);
+  const commitSubView = useCallback<BuilderProviderMethods['commitSubView']>(
+    () => (subViewCommitterRef.current ? subViewCommitterRef.current() : true),
+    [],
+  );
+
   // Provider value is memoized so its identity is pinned for the Provider
-  // mount lifetime. The three imperative methods are each individually
-  // ref-stable — each a useCallback over stable deps (the Apollo invokes they
-  // close over are useCallback'd in gql.ts, `store` is per-mount, `toast` is
-  // stable) — so listing them directly in the deps is enough; the methods
-  // object is inlined rather than memoized separately.
+  // mount lifetime. The imperative methods are each individually ref-stable
+  // — each a useCallback over stable deps (the Apollo invokes they close over
+  // are useCallback'd in gql.ts, `store` is per-mount, `toast` is stable) —
+  // so listing them directly in the deps is enough; the methods object is
+  // inlined rather than memoized separately.
   const providerValue = useMemo<BuilderProviderContextValue>(
     () => ({
       store,
-      methods: { fetchContentAndVersion, saveContent, setAutoSaveValidator },
+      methods: {
+        fetchContentAndVersion,
+        saveContent,
+        setAutoSaveValidator,
+        setSubViewCommitter,
+        commitSubView,
+      },
       config: {
         onSaved,
         shouldShowMadeWith,
@@ -71,6 +90,8 @@ export const BuilderProvider = (props: BuilderProviderProps) => {
       fetchContentAndVersion,
       saveContent,
       setAutoSaveValidator,
+      setSubViewCommitter,
+      commitSubView,
       onSaved,
       shouldShowMadeWith,
       environmentId,
@@ -80,10 +101,12 @@ export const BuilderProvider = (props: BuilderProviderProps) => {
   );
 
   return (
-    <BuilderProviderContext.Provider value={providerValue}>
-      <BuilderLeaveGuard />
-      <VersionConflictDialog />
-      {children}
-    </BuilderProviderContext.Provider>
+    <UploadProjectProvider projectId={contentProjectId ?? projectId}>
+      <BuilderProviderContext.Provider value={providerValue}>
+        <BuilderLeaveGuard />
+        <VersionConflictDialog />
+        {children}
+      </BuilderProviderContext.Provider>
+    </UploadProjectProvider>
   );
 };

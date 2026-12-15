@@ -12,6 +12,7 @@ import {
 } from '@/pages/contents/components/builder/components/sidebar';
 import { LauncherPosition } from '@/pages/contents/components/builder/launcher/components/launcher-position';
 import { LauncherSettings } from '@/pages/contents/components/builder/launcher/components/launcher-settings';
+import { useSubViewCommitter } from '@/pages/contents/components/builder/core';
 import { useCallback, useLayoutEffect } from 'react';
 
 const LauncherTooltipHeader = () => {
@@ -95,11 +96,21 @@ const LauncherTooltipFooter = () => {
     setLauncherTooltip,
   } = useLauncherEditor();
 
-  const saveTooltip = useCallback(() => {
+  const commitTooltip = useCallback((): boolean => {
     updateLocalData({ tooltip: launcherTooltip });
+    return true;
+  }, [launcherTooltip, updateLocalData]);
+
+  useSubViewCommitter({
+    draft: launcherTooltip,
+    commit: commitTooltip,
+  });
+
+  const saveTooltip = useCallback(() => {
+    commitTooltip();
     backToLauncher();
     setLauncherTooltip(undefined);
-  }, [launcherTooltip, updateLocalData, backToLauncher, setLauncherTooltip]);
+  }, [commitTooltip, backToLauncher, setLauncherTooltip]);
 
   return <SubViewSaveFooter isLoading={isLoading} onSave={saveTooltip} />;
 };

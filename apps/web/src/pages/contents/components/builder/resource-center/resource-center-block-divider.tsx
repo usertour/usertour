@@ -20,6 +20,7 @@ import { RulesCondition } from '@usertour/types';
 import { useTranslation } from 'react-i18next';
 import { useEnvironmentId, useProjectId } from '@/pages/contents/components/builder/core';
 import { useResourceCenterEditor } from '@/pages/contents/components/builder/resource-center/use-resource-center-editor';
+import { useSubViewCommitter } from '@/pages/contents/components/builder/core';
 import { useConditionsSaveGate } from '@/pages/contents/components/builder/hooks/use-conditions-save-gate';
 import { useToken } from '@/pages/contents/components/builder/hooks/use-token';
 import {
@@ -111,8 +112,14 @@ const BlockDividerBody = () => {
 };
 
 const BlockDividerFooter = () => {
-  const { saveCurrentBlock, currentBlock, isLoading } = useResourceCenterEditor();
+  const { commitCurrentBlock, saveCurrentBlock, currentBlock, isLoading } =
+    useResourceCenterEditor();
   const gate = useConditionsSaveGate();
+  useSubViewCommitter({
+    draft: currentBlock,
+    resetKey: currentBlock?.id,
+    commit: () => gate(currentBlock?.onlyShowBlockConditions) && commitCurrentBlock(),
+  });
   const handleSave = () => {
     if (!gate(currentBlock?.onlyShowBlockConditions)) return;
     saveCurrentBlock();

@@ -6,6 +6,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAppContext } from '@/contexts/app-context';
+import { useUploadProjectId } from '@/contexts/upload-project-context';
 
 const MiB = 1024 * 1024;
 
@@ -28,14 +29,19 @@ export const useFileUploadEnabled = (): boolean => {
 };
 
 /**
- * Uploads an image into the active project: registers the upload, PUTs the
- * bytes to the returned URL (S3 or this server), then asks the server to
- * verify and publish them. Resolves to the file's public URL.
+ * Uploads an image into a project: registers the upload, PUTs the bytes to
+ * the returned URL (S3 or this server), then asks the server to verify and
+ * publish them. Resolves to the file's public URL.
+ *
+ * Uses `explicitProjectId`, then the enclosing `UploadProjectProvider`'s
+ * project (the owner of the resource being edited), falling back to the
+ * active project from AppContext only when neither is set.
  */
-export const useFileUpload = (purpose: FilePurpose) => {
+export const useFileUpload = (purpose: FilePurpose, explicitProjectId?: string) => {
   const { t } = useTranslation();
+  const contextProjectId = useUploadProjectId();
   const { project } = useAppContext();
-  const projectId = project?.id;
+  const projectId = explicitProjectId ?? contextProjectId ?? project?.id;
   const { invoke: createFileUpload } = useCreateFileUploadMutation();
   const { invoke: completeFileUpload } = useCompleteFileUploadMutation();
 

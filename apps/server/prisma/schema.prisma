@@ -86,32 +86,27 @@ model TwoFactorRecoveryCode {
 /// Instance-level settings for self-hosted mode
 model InstanceSetting {
   /// Primary key
-  id                                      String    @id @default(cuid())
+  id                                      String   @id @default(cuid())
   /// Singleton key to ensure exactly one instance setting record exists
-  key                                     String    @unique @default("instance")
+  key                                     String   @unique @default("instance")
   /// Stable instance identifier
-  instanceId                              String    @unique @default(cuid())
+  instanceId                              String   @unique @default(cuid())
   /// Instance display name
   name                                    String?
   /// Instance system admin contact email
   contactEmail                            String?
   /// Whether public user registration is allowed
-  allowUserRegistration                   Boolean   @default(true)
+  allowUserRegistration                   Boolean  @default(true)
   /// Whether all users must enable 2FA. Only meaningful in self-hosted mode.
-  require2FA                              Boolean   @default(false)
+  require2FA                              Boolean  @default(false)
   /// Whether self-host projects can manage project-level subscriptions
   allowProjectLevelSubscriptionManagement Boolean?
   /// Instance-level license JWT token
   license                                 String?
-  /// When every legacy upload URL (from before managed files) was registered
-  /// as a File row. Project purges wait for it while STORAGE_LEGACY_BACKFILL
-  /// is auto or report: deleting a legacy object is only safe once every
-  /// project that still uses it has a row (ADR 0024).
-  legacyFilesBackfilledAt                 DateTime? @db.Timestamptz(6)
   /// Create timestamp
-  createdAt                               DateTime  @default(now()) @db.Timestamptz(6)
+  createdAt                               DateTime @default(now()) @db.Timestamptz(6)
   /// Update timestamp
-  updatedAt                               DateTime  @updatedAt @db.Timestamptz(6)
+  updatedAt                               DateTime @updatedAt @db.Timestamptz(6)
 }
 
 model Register {

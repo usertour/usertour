@@ -22,7 +22,11 @@ import { ChecklistItemType, ContentDataType, RulesCondition, RulesType } from '@
 import { useId, useLayoutEffect } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useEnvironmentId, useProjectId } from '@/pages/contents/components/builder/core';
+import {
+  useEnvironmentId,
+  useProjectId,
+  useSubViewCommitter,
+} from '@/pages/contents/components/builder/core';
 import {
   defaultChecklistItem,
   useChecklistEditor,
@@ -183,17 +187,32 @@ const ChecklistItemBody = () => {
 };
 
 const ChecklistItemFooter = () => {
-  const { saveCurrentItem, currentItem, isLoading } = useChecklistEditor();
+  const { commitCurrentItem, saveCurrentItem, currentItem, isLoading } = useChecklistEditor();
   const conditionsGate = useConditionsSaveGate();
   const actionsGate = useActionsSaveGate();
-  const handleSave = () => {
+  const validate = () => {
     // Conditions and actions are validated by different schema registries —
     // routing actions through the conditions gate (as the v1 wiring did)
     // silently no-ops because no condition schema matches an action type.
     if (!conditionsGate(currentItem?.completeConditions, currentItem?.onlyShowTaskConditions)) {
-      return;
+      return false;
     }
     if (!actionsGate(currentItem?.clickedActions)) {
+      return false;
+    }
+    return true;
+  };
+  useSubViewCommitter({
+    draft: currentItem,
+    resetKey: currentItem?.id,
+    commit: () => {
+      if (!validate()) return false;
+      commitCurrentItem();
+      return true;
+    },
+  });
+  const handleSave = () => {
+    if (!validate()) {
       return;
     }
     saveCurrentItem();

@@ -1,12 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { FileStatus, type Prisma } from '@prisma/client';
-import { PrismaService } from 'nestjs-prisma';
+import { FileStatus, type Prisma, type PrismaClient } from '@prisma/client';
+import { UPLOAD_IMAGE_MIME_TYPES } from '@usertour/constants';
 
-import { StorageService } from '@/modules/storage/services/storage.service';
+import type { StorageDriver } from '@/modules/storage/types/storage-driver.type';
 import type { StoredObjectInfo } from '@/modules/storage/types/stored-object-info.type';
 
 import type { LegacyFileUses } from '../types/legacy-file-uses.type';
+import type { LegacyFilesReport } from '../types/legacy-files-report.type';
 import { collectLegacyFileKeys } from '../utils/legacy-file-key.util';
 
 const SCAN_BATCH_SIZE = 500;
@@ -15,40 +14,139 @@ const INSERT_BATCH_SIZE = 1000;
 /** File.size is a 32-bit Int. */
 const MAX_RECORDED_SIZE = 2 ** 31 - 1;
 
+const IMAGE_TYPES: ReadonlySet<string> = new Set(UPLOAD_IMAGE_MIME_TYPES);
+
 type Page = { where: { id?: { gt: string } }; orderBy: { id: 'asc' }; take: number };
 
 const OWNER = { content: { select: { environment: { select: { projectId: true } } } } } as const;
 
+/** The `{uuid}` folder of a legacy key. */
+const legacyFolder = (key: string) => key.slice(0, key.indexOf('/'));
+
+export type LegacyFilesPrisma = Pick<
+  PrismaClient,
+  'project' | 'theme' | 'content' | 'version' | 'step' | 'versionOnLocalization' | 'file'
+>;
+
+export type LegacyFilesStorage = Pick<StorageDriver, 'head'>;
+
+export type LegacyFilesBackfillOptions = {
+  /** Public base URLs whose `{uuid}/{name}` references should be matched. */
+  baseUrls: readonly string[];
+  /** When true, writes `File` rows; when false (default), runs as a read-only dry run. */
+  apply?: boolean;
+  /** Optional project filter; scans every project when omitted. */
+  projectIds?: string[];
+};
+
+/** Trims, removes trailing slashes, and deduplicates base URLs. */
+export const normalizeLegacyBaseUrls = (baseUrls: readonly string[]): string[] => [
+  ...new Set(baseUrls.map((url) => url.trim().replace(/\/+$/, '')).filter(Boolean)),
+];
+
 /**
- * Files uploaded before files were tracked (ADR 0024): objects at
- * `{uuid}/{file name}` that project data points at by URL. Copying content
- * copied the URL, so several projects may use one object. Each project that
- * uses one gets its own row (legacy = true), and the object is deleted only
- * with the last row that has its key.
+ * Manual one-off backfill for files uploaded before managed files existed
+ * (ADR 0024): objects at `{uuid}/{file name}` that project data points at by
+ * URL. Copying content copied the URL, so several projects may use one
+ * object. Each project that uses one gets its own row (`legacy = true`), and
+ * `ProjectFilesPurgeService` deletes the object only with the last row that
+ * has its key.
  */
-@Injectable()
 export class LegacyFilesService {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly storage: StorageService,
-    private readonly configService: ConfigService,
+    private readonly prisma: LegacyFilesPrisma,
+    private readonly storage: LegacyFilesStorage,
   ) {}
+
+  /**
+   * Scans project data for legacy URLs under `baseUrls`, verifies each key
+   * exists in storage via HEAD, builds a summary report, and (when `apply` is
+   * true) registers missing `File` rows idempotently.
+   */
+  async backfill({
+    baseUrls,
+    apply = false,
+    projectIds,
+  }: LegacyFilesBackfillOptions): Promise<LegacyFilesReport> {
+    const normalizedUrls = normalizeLegacyBaseUrls(baseUrls);
+    if (normalizedUrls.length === 0) {
+      throw new Error(
+        'No base URLs configured to match legacy files. Set STORAGE_PUBLIC_URL (or AWS_S3_DOMAIN) or pass --domain <url>.',
+      );
+    }
+
+    const uses = await this.findUses(normalizedUrls, projectIds);
+    const objects = await this.inspect(uses.keys());
+
+    // Each old upload had a folder of its own holding one object, and one URL
+    // may give a few candidate keys in that folder. An upload is missing only
+    // when none of them exists; it is listed once, by its longest key.
+    const foundFolders = new Set<string>();
+    for (const [key, object] of objects) {
+      if (object) {
+        foundFolders.add(legacyFolder(key));
+      }
+    }
+    const missing = new Map<string, string>();
+
+    const projects = new Set<string>();
+    const report: LegacyFilesReport = {
+      projects: 0,
+      keys: 0,
+      references: 0,
+      bytes: 0,
+      sharedKeys: [],
+      missingKeys: [],
+      nonImageKeys: [],
+      registered: 0,
+    };
+    for (const [key, referencingProjects] of uses) {
+      const object = objects.get(key);
+      if (!object) {
+        const folder = legacyFolder(key);
+        if (!foundFolders.has(folder) && (missing.get(folder)?.length ?? 0) < key.length) {
+          missing.set(folder, key);
+        }
+        continue;
+      }
+      report.keys++;
+      report.references += referencingProjects.size;
+      report.bytes += object.size;
+      for (const projectId of referencingProjects) {
+        projects.add(projectId);
+      }
+      if (referencingProjects.size > 1) {
+        report.sharedKeys.push({ key, projects: referencingProjects.size });
+      }
+      if (!IMAGE_TYPES.has(object.contentType ?? '')) {
+        report.nonImageKeys.push(key);
+      }
+    }
+    report.projects = projects.size;
+    report.missingKeys = [...missing.values()];
+    report.sharedKeys.sort((a, b) => b.projects - a.projects);
+
+    if (apply) {
+      report.registered = await this.register(uses, objects);
+    }
+    return report;
+  }
 
   /**
    * The legacy file keys used by the given projects (all projects when
    * omitted), soft-deleted rows included: everything a project still owns.
    * Keys are found by URL only; whether an object exists is `inspect`'s job.
    */
-  async findUses(projectIds?: string[]): Promise<LegacyFileUses> {
+  async findUses(baseUrls: readonly string[], projectIds?: string[]): Promise<LegacyFileUses> {
     const uses: LegacyFileUses = new Map();
-    const baseUrls = this.configService.get<string[]>('storage.legacyPublicUrls') ?? [];
-    if (baseUrls.length === 0) {
+    const normalizedUrls = normalizeLegacyBaseUrls(baseUrls);
+    if (normalizedUrls.length === 0) {
       return uses;
     }
     const add = (projectId: string, ...values: unknown[]) => {
       const keys = new Set<string>();
       for (const value of values) {
-        collectLegacyFileKeys(value, baseUrls, keys);
+        collectLegacyFileKeys(value, normalizedUrls, keys);
       }
       for (const key of keys) {
         const users = uses.get(key) ?? new Set<string>();
@@ -183,29 +281,6 @@ export class LegacyFilesService {
       created += count;
     }
     return created;
-  }
-
-  /**
-   * Registers the legacy files a project uses that have no row for it yet
-   * (content written while the backfill ran, or copied in from another
-   * project since), so purging it accounts for every one.
-   */
-  async registerProjectFiles(projectId: string): Promise<number> {
-    const uses = await this.findUses([projectId]);
-    if (uses.size === 0) {
-      return 0;
-    }
-    const registered = await this.prisma.file.findMany({
-      where: { projectId, key: { in: [...uses.keys()] } },
-      select: { key: true },
-    });
-    for (const { key } of registered) {
-      uses.delete(key);
-    }
-    if (uses.size === 0) {
-      return 0;
-    }
-    return this.register(uses, await this.inspect(uses.keys()));
   }
 
   /** Visits every row `find` returns, a page at a time, in id order. */

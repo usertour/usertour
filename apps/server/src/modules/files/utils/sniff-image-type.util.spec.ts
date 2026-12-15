@@ -26,11 +26,21 @@ describe('sniffImageType', () => {
   it.each([
     ['HTML', '<!doctype html><svg></svg>'],
     ['a DOCTYPE with an internal subset', '<!DOCTYPE svg [<!ENTITY a "aaaa">]><svg>&a;</svg>'],
+    ['a DOCTYPE for another element', '<!DOCTYPE svgx><svg/>'],
+    ['an unclosed comment', '<!-- <svg/>'],
+    ['an unclosed XML declaration', '<?xml version="1.0" <svg/>'],
     ['a stylesheet processing instruction', '<?xml-stylesheet href="x.css"?><svg/>'],
     ['text before the root', 'hello <svg/>'],
     ['an element named like svg', '<svgx/>'],
   ])('rejects %s', (_, value) => {
     expect(sniffImageType(text(value))).toBeNull();
+  });
+
+  it('handles long whitespace and comments without catastrophic backtracking', () => {
+    const start = performance.now();
+    expect(sniffImageType(text(`${' '.repeat(4096)}x`))).toBeNull();
+    expect(sniffImageType(text(`${'<!-- --> '.repeat(400)}x`))).toBeNull();
+    expect(performance.now() - start).toBeLessThan(100);
   });
 
   it('rejects anything else, whatever it is called', () => {

@@ -12,6 +12,8 @@
     "build": "prisma generate && nest build",
     "backup:db": "node --env-file=.env scripts/backup-db.mjs",
     "backup:db:prod": "node scripts/backup-db.mjs",
+    "files:backfill-legacy": "ts-node -r tsconfig-paths/register src/backfill-legacy-files.ts",
+    "files:backfill-legacy:prod": "node dist/backfill-legacy-files",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "dev": "nest start --watch",

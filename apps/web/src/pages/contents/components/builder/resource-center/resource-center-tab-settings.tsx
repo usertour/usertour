@@ -9,6 +9,7 @@ import { useLayoutEffect } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useResourceCenterEditor } from '@/pages/contents/components/builder/resource-center/use-resource-center-editor';
+import { useSubViewCommitter } from '@/pages/contents/components/builder/core';
 import {
   FloatingSidebarPanel,
   SubViewSaveFooter,
@@ -113,7 +114,12 @@ const TabSettingsBody = () => {
 };
 
 const TabSettingsFooter = () => {
-  const { saveEditingTab, isLoading } = useResourceCenterEditor();
+  const { editingTab, commitEditingTab, saveEditingTab, isLoading } = useResourceCenterEditor();
+  useSubViewCommitter({
+    draft: editingTab,
+    resetKey: editingTab?.id,
+    commit: commitEditingTab,
+  });
   return <SubViewSaveFooter isLoading={isLoading} onSave={saveEditingTab} />;
 };
 

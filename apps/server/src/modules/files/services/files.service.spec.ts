@@ -129,7 +129,6 @@ const localStorage = async (localPath: string) => {
       type: 'local',
       typeForced: false,
       publicUrl: '',
-      legacyBackfill: 'auto',
       legacyPublicUrls: [],
       localPath,
       s3: {

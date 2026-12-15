@@ -27,6 +27,7 @@ import { CONTENT_ACTION_CAPABILITIES, isRichTextEmpty } from '@usertour/helpers'
 import { useTranslation } from 'react-i18next';
 import { useEnvironmentId, useProjectId } from '@/pages/contents/components/builder/core';
 import { useResourceCenterEditor } from '@/pages/contents/components/builder/resource-center/use-resource-center-editor';
+import { useSubViewCommitter } from '@/pages/contents/components/builder/core';
 import { useActionsSaveGate } from '@/pages/contents/components/builder/hooks/use-actions-save-gate';
 import { useConditionsSaveGate } from '@/pages/contents/components/builder/hooks/use-conditions-save-gate';
 import { useToken } from '@/pages/contents/components/builder/hooks/use-token';
@@ -202,11 +203,12 @@ const BlockActionBody = () => {
 };
 
 const BlockActionFooter = () => {
-  const { saveCurrentBlock, currentBlock, isLoading } = useResourceCenterEditor();
+  const { commitCurrentBlock, saveCurrentBlock, currentBlock, isLoading } =
+    useResourceCenterEditor();
   const conditionsGate = useConditionsSaveGate();
   const actionsGate = useActionsSaveGate();
-  const handleSave = () => {
-    if (!conditionsGate(currentBlock?.onlyShowBlockConditions)) return;
+  const validate = () => {
+    if (!conditionsGate(currentBlock?.onlyShowBlockConditions)) return false;
     // clickedActions only exists on the ACTION block variant of the
     // ResourceCenterBlock union. Footer renders inside the action page so
     // currentBlock is known to be the ACTION shape; narrow via the type
@@ -215,7 +217,16 @@ const BlockActionFooter = () => {
       currentBlock?.type === ResourceCenterBlockType.ACTION
         ? currentBlock.clickedActions
         : undefined;
-    if (!actionsGate(clickedActions)) return;
+    if (!actionsGate(clickedActions)) return false;
+    return true;
+  };
+  useSubViewCommitter({
+    draft: currentBlock,
+    resetKey: currentBlock?.id,
+    commit: () => validate() && commitCurrentBlock(),
+  });
+  const handleSave = () => {
+    if (!validate()) return;
     saveCurrentBlock();
   };
   return <SubViewSaveFooter isLoading={isLoading} onSave={handleSave} />;

@@ -12,8 +12,6 @@ import request from 'supertest';
 
 import { FileCleanupService } from '@/modules/files/services/file-cleanup.service';
 import { LegacyFilesService } from '@/modules/files/services/legacy-files.service';
-import { LegacyFilesBackfillService } from '@/modules/files/services/legacy-files-backfill.service';
-import { ProjectFilesPurgeService } from '@/modules/files/services/project-files-purge.service';
 import { ProjectPurgeService } from '@/modules/projects/services/project-purge.service';
 import { StorageService } from '@/modules/storage/services/storage.service';
 
@@ -91,7 +89,6 @@ describe('GraphQL files (e2e, local storage)', () => {
         type: 'local',
         typeForced: true,
         publicUrl: '',
-        legacyBackfill: 'off',
         legacyPublicUrls: [],
         localPath: root,
         s3: {
@@ -224,16 +221,6 @@ describe('GraphQL files (e2e, local storage)', () => {
       await prisma.project.update({ where: { id: project.id }, data: { deletedAt: new Date() } });
       return project.id;
     };
-    const withLegacyBackfill = async (mode: string, run: () => Promise<void>) => {
-      const config = app.get(ConfigService);
-      const previous = config.get('storage.legacyBackfill');
-      config.set('storage.legacyBackfill', mode);
-      try {
-        await run();
-      } finally {
-        config.set('storage.legacyBackfill', previous);
-      }
-    };
 
     it('removes uploads abandoned for a day, and nothing else', async () => {
       const stale = await createUpload('image/png', PNG.length);
@@ -321,7 +308,7 @@ describe('GraphQL files (e2e, local storage)', () => {
       await addFile(doomed, sharedLegacy, true);
       await addFile(projectId, sharedLegacy, true);
 
-      await withLegacyBackfill('auto', () => app.get(ProjectPurgeService).purgeProject(doomed));
+      await app.get(ProjectPurgeService).purgeProject(doomed);
 
       expect(await prisma.project.findUnique({ where: { id: doomed } })).toBeNull();
       expect(await prisma.file.count({ where: { projectId: doomed } })).toBe(0);
@@ -339,29 +326,11 @@ describe('GraphQL files (e2e, local storage)', () => {
       expect(await prisma.file.count({ where: { projectId, key: sharedLegacy } })).toBe(1);
     });
 
-    /**
-     * Legacy file services reading URLs under their own base URL, so nothing
-     * else in the database matches. Built apart from the app on purpose: the
-     * backfill job queued at boot must never see this base URL.
-     */
-    const legacyServices = (baseUrl: string) => {
-      const settings: Record<string, unknown> = {
-        'storage.legacyBackfill': 'auto',
-        'storage.legacyPublicUrls': [baseUrl],
-      };
-      const config = { get: (key: string) => settings[key] } as unknown as ConfigService;
-      const legacyFiles = new LegacyFilesService(prisma, storage, config);
-      return {
-        legacyFiles,
-        backfill: new LegacyFilesBackfillService(prisma, config, storage, legacyFiles, {} as never),
-        purge: new ProjectFilesPurgeService(prisma, storage, config, legacyFiles),
-      };
-    };
     const legacyKey = (name: string) => `${randomUUID()}/${name}`;
 
-    it('registers each legacy file once per project that uses it', async () => {
+    it('registers each legacy file once per project that uses it via manual backfill', async () => {
       const baseUrl = `https://legacy-${randomUUID()}.example.com`;
-      const { backfill } = legacyServices(baseUrl);
+      const legacyFiles = new LegacyFilesService(prisma, storage);
       const logo = legacyKey('logo.png');
       const avatar = legacyKey('my avatar.png');
       const shared = legacyKey('shared.png');
@@ -416,7 +385,7 @@ describe('GraphQL files (e2e, local storage)', () => {
           select: { projectId: true, key: true, legacy: true, status: true, size: true },
         });
 
-      const report = await backfill.backfill('report');
+      const report = await legacyFiles.backfill({ baseUrls: [baseUrl], apply: false });
       expect(report).toEqual(
         expect.objectContaining({
           projects: 2,
@@ -429,9 +398,9 @@ describe('GraphQL files (e2e, local storage)', () => {
       );
       expect(await legacyRows()).toEqual([]);
 
-      expect((await backfill.backfill('auto')).registered).toBe(4);
-      const row = (projectId: string, key: string) => ({
-        projectId,
+      expect((await legacyFiles.backfill({ baseUrls: [baseUrl], apply: true })).registered).toBe(4);
+      const row = (ownerId: string, key: string) => ({
+        projectId: ownerId,
         key,
         legacy: true,
         status: FileStatus.UPLOADED,
@@ -448,47 +417,28 @@ describe('GraphQL files (e2e, local storage)', () => {
         ]),
       );
       // Rerunning keeps the rows it made.
-      expect((await backfill.backfill('auto')).registered).toBe(0);
+      expect((await legacyFiles.backfill({ baseUrls: [baseUrl], apply: true })).registered).toBe(0);
     });
 
-    it('accounts for legacy files a project took over after the backfill', async () => {
+    it('leaves unregistered legacy objects untouched when a project is purged', async () => {
       const baseUrl = `https://legacy-${randomUUID()}.example.com`;
-      const { purge } = legacyServices(baseUrl);
-      const doomed = await deletedProject('gql-files-legacy-late');
-      const copied = legacyKey('copied.png');
-      const unregistered = legacyKey('unregistered.png');
-      await store(copied);
-      await store(unregistered);
+      const doomed = await deletedProject('gql-files-legacy-unregistered');
+      const published = `projects/${doomed}/${randomUUID()}.png`;
+      const unregisteredLegacy = legacyKey('unregistered.png');
+      await store(published);
+      await store(unregisteredLegacy);
+      await addFile(doomed, published);
       await buildTheme(prisma, {
         projectId: doomed,
-        settings: { images: [`${baseUrl}/${copied}`, `${baseUrl}/${unregistered}`] },
+        settings: { images: [`${baseUrl}/${unregisteredLegacy}`] },
       });
-      // Registered by the backfill for the project it was copied from.
-      await addFile(projectId, copied, true);
 
-      await purge.purgeProjectFiles(doomed);
-
-      expect(await stored(copied)).toBe(true);
-      expect(await stored(unregistered)).toBe(false);
-      expect(await prisma.file.count({ where: { projectId: doomed } })).toBe(0);
-      await prisma.file.deleteMany({ where: { projectId, key: copied } });
-    });
-
-    it('keeps legacy files when the legacy backfill is off', async () => {
-      const doomed = await deletedProject('gql-files-purged-off');
-      const published = `projects/${doomed}/${randomUUID()}.png`;
-      const legacy = `${randomUUID()}/kept.png`;
-      await store(published);
-      await store(legacy);
-      await addFile(doomed, published);
-      await addFile(doomed, legacy, true);
-
-      await withLegacyBackfill('off', () => app.get(ProjectPurgeService).purgeProject(doomed));
+      await app.get(ProjectPurgeService).purgeProject(doomed);
 
       expect(await prisma.project.findUnique({ where: { id: doomed } })).toBeNull();
       expect(await prisma.file.count({ where: { projectId: doomed } })).toBe(0);
       expect(await stored(published)).toBe(false);
-      expect(await stored(legacy)).toBe(true);
+      expect(await stored(unregisteredLegacy)).toBe(true);
     });
   });
 });

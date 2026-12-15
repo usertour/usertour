@@ -62,17 +62,16 @@ Raster images of any purpose are also limited to 50 megapixels. A small, highly 
 
 ### 7. Files uploaded before this change ("legacy")
 
-Old uploads live at `{uuid}/{fileName}` and are known only as URLs in project data, possibly shared between projects.
+Old uploads live at `{uuid}/{fileName}` in S3 and are known only as URLs in project data, possibly shared between projects.
 
-- **Backfill.** A one-off job scans every place project data stores URLs (project logo, theme settings and variations, content config, version data and config, step data, target, trigger, settings and screenshot, localized versions and their backup; soft-deleted rows included). It matches URLs under `STORAGE_PUBLIC_URL` and the old `AWS_S3_DOMAIN`, keeps only keys shaped `{uuid}/{name}`, checks each object with a HEAD, and gives every project that uses one its own row (`legacy = true`). Then it sets `InstanceSetting.legacyFilesBackfilledAt`. A fixed job id keeps replicas from running it twice; it retries, and is queued again at the next boot until the flag is set.
-- **Purge waits for it.** "The last row deletes the object" is only safe once every project's legacy files have rows, so purges hold back until the flag is set, like a project with a running subscription (0023 §4). Before each purge, the project's legacy files without a row are registered too: content written while the backfill ran, or a URL copied in since.
-- **`STORAGE_LEGACY_BACKFILL`:** `auto` (default) runs it. `report` registers nothing and only logs what it found (files per project, files shared between projects, missing objects, non-image types) so an operator can review first; purges keep waiting meanwhile, so `report` is meant to be short. `off` never runs it, and purges then keep every legacy object.
+- **Manual one-off backfill CLI.** Rather than running automatically on startup or gating project purges, legacy registration is an explicit CLI command (`pnpm --filter @usertour/server files:backfill-legacy -- --dry-run` / `--apply`, or `node /app/apps/server/dist/backfill-legacy-files` in the container). It connects directly to Postgres and S3 (without booting Nest, HTTP, or BullMQ), scans every place project data stores URLs (project logo, theme settings and variations, content config, version data and config, step data, target, trigger, settings and screenshot, localized versions and their backup; soft-deleted rows included), matches URLs under `STORAGE_PUBLIC_URL`, `AWS_S3_DOMAIN`, and any extra `--domain <url>` flags, keeps only keys shaped `{uuid}/{name}`, and checks each object with a HEAD. By default (`--dry-run`) it prints what it found (files per project, files shared between projects, missing objects, non-image types) without writing anything; `--apply` gives every project that uses an existing object its own row (`legacy = true`, idempotent via unique `(projectId, key)`).
+- **No runtime gating.** Project purges never wait for a backfill and never scan project JSON on the fly. Self-hosted installations that never run the CLI simply leave pre-upgrade S3 objects untouched while all newly uploaded files are tracked and deleted normally. Installations that run `--apply` (such as Usertour Cloud) then delete each registered legacy object only with the last project row that references its key, serialized with row-level `FOR UPDATE` locks.
 - **Template images** (`TEMPLATE_IMAGE_URLS` in `@usertour/constants`) are in the cloud bucket under the legacy layout but belong to Usertour; every new modal points at one. They are never registered, so no purge deletes them.
-- The local driver never held legacy files, so there the backfill finds nothing and (in `auto`) only sets the flag.
+- The local driver never held legacy files, so the CLI refuses to run unless S3 storage is configured.
 
 ### 8. Configuration names
 
-Variables follow `STORAGE_<scope>_*`: no scope for settings of either driver (`STORAGE_TYPE`, `STORAGE_PUBLIC_URL`, `STORAGE_LEGACY_BACKFILL`), `LOCAL` and `S3` for one driver's (`STORAGE_LOCAL_PATH`, `STORAGE_S3_REGION`, `_ENDPOINT`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_BUCKET`, `_FORCE_PATH_STYLE`, `_PRESIGNED_URL_BASE`). The old `AWS_S3_*` names keep working as fallbacks with no warning, so existing deployments need no change; `AWS_S3_DOMAIN` stands in for `STORAGE_PUBLIC_URL` only while S3 is the driver, so a leftover value can't redirect local files. Everything is read once into the `storage.*` config.
+Variables follow `STORAGE_<scope>_*`: no scope for settings of either driver (`STORAGE_TYPE`, `STORAGE_PUBLIC_URL`), `LOCAL` and `S3` for one driver's (`STORAGE_LOCAL_PATH`, `STORAGE_S3_REGION`, `_ENDPOINT`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_BUCKET`, `_FORCE_PATH_STYLE`, `_PRESIGNED_URL_BASE`). The old `AWS_S3_*` names keep working as fallbacks with no warning, so existing deployments need no change; `AWS_S3_DOMAIN` stands in for `STORAGE_PUBLIC_URL` only while S3 is the driver, so a leftover value can't redirect local files. Everything is read once into the `storage.*` config.
 
 ### 9. No base64 fallback
 
@@ -86,7 +85,7 @@ Uploads never turn into `data:` URLs anymore. Existing ones keep rendering; noth
 - With bucket versioning on, deleted objects survive as noncurrent versions; they must expire for the deletion to be complete.
 - Upload takes three requests instead of two, and the S3 IAM user needs `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:ListBucket` (the purge sweep lists the project prefix).
 - Browser tabs open across the upgrade use the removed mutation and must reload before uploading.
-- Project purges pause until the legacy backfill has run. In `off` mode, images uploaded before this change stay in storage after their project is deleted.
+- Installations that do not run the manual legacy backfill CLI leave pre-upgrade S3 objects untouched in storage; newly uploaded files are still tracked and deleted with their project. Operators who want pre-upgrade S3 objects erased on project deletion (such as Usertour Cloud) run the CLI once after upgrading (`--dry-run` to inspect, then `--apply`).
 - A file belongs to the project it was uploaded in. Content copied into another project keeps pointing at it, so purging the source project breaks the image there too; it has to be uploaded again in the other project. The same goes for a legacy URL copied into a live project after the backfill: it has no row there, so the purge of the project it came from deletes it. That is the intended outcome, since the file is the purged project's data. Legacy URLs under a domain other than the configured ones aren't found.
 - Only images can go in this bucket. Anything that must not be public (attachments, survey file answers, exports) needs a private bucket and signed URLs.
 
@@ -121,4 +120,4 @@ All of this is additive: existing project files, their URLs and the purge stay a
 - User-owned files → Future Extensions above.
 - Erasure must not wait for CDN expiry → CDN invalidation on purge, or a shorter `s-maxage`.
 - Storage costs matter → quotas per project and a sweep of uploaded files no content references any more.
-- All installations have run the backfill for a long while → consider dropping `STORAGE_LEGACY_BACKFILL=report|off` and the `AWS_S3_DOMAIN` matching.
+- Cloud and long-running S3 installations have finished backfilling → consider dropping the manual legacy backfill CLI and the `AWS_S3_DOMAIN` matching.

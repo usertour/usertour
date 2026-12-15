@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ContentPlacementProvider } from '@/pages/contents/components/builder/components/content-placement';
 import { ContentPlacementManual } from '@/pages/contents/components/builder/components/content-placement/content-placement-manual';
-import { useBuilderStore } from '@/pages/contents/components/builder/core';
+import { useBuilderStore, useSubViewCommitter } from '@/pages/contents/components/builder/core';
 import { useEmbedEditor } from '@/pages/contents/components/builder/embed/use-embed-editor';
 import { SubViewSaveFooter } from '@/pages/contents/components/builder/components/sidebar';
 
@@ -146,13 +146,23 @@ const EmbedTargetBody = () => {
 const EmbedTargetFooter = () => {
   const { isLoading, targetDraft, updateData, backToOverview, setTargetDraft } = useEmbedEditor();
 
-  const handleSave = useCallback(() => {
+  const commitTarget = useCallback((): boolean => {
     if (targetDraft) {
       updateData({ targetElement: targetDraft.targetElement, zIndex: targetDraft.zIndex });
     }
+    return true;
+  }, [targetDraft, updateData]);
+
+  useSubViewCommitter({
+    draft: targetDraft,
+    commit: commitTarget,
+  });
+
+  const handleSave = useCallback(() => {
+    commitTarget();
     backToOverview();
     setTargetDraft(undefined);
-  }, [targetDraft, updateData, backToOverview, setTargetDraft]);
+  }, [commitTarget, backToOverview, setTargetDraft]);
 
   return <SubViewSaveFooter isLoading={isLoading} onSave={handleSave} />;
 };
