@@ -136,7 +136,6 @@ export const Embed = forwardRef<HTMLDivElement, EmbedProps>(
               allowFullScreen={oembedIframe.allowFullScreen}
               frameBorder={oembedIframe.frameBorder ?? '0'}
               referrerPolicy={oembedIframe.referrerPolicy as React.HTMLAttributeReferrerPolicy}
-              tabIndex={-1}
               title={oembedIframe.title ?? 'embed'}
             />
           </div>

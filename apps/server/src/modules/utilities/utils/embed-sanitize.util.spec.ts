@@ -104,6 +104,20 @@ describe('sanitizeStoredEmbedHtml', () => {
     );
   });
 
+  it('preserves explicit allow denials both canonically and when rebuilding', () => {
+    const canonical =
+      '<iframe src="https://example.com/e" width="640" height="360" allow="autoplay \'none\'; fullscreen \'none\'" frameborder="0"></iframe>';
+    expect(sanitizeStoredEmbedHtml(canonical)).toBe(canonical);
+
+    expect(
+      sanitizeStoredEmbedHtml(
+        '<iframe src="https://example.com/e" width="640" height="360" allow="autoplay \'none\'; camera *; fullscreen \'none\'" onload="alert(1)"></iframe>',
+      ),
+    ).toBe(
+      '<iframe src="https://example.com/e" width="640" height="360" allow="autoplay \'none\'; fullscreen \'none\'" frameborder="0"></iframe>',
+    );
+  });
+
   it('rebuilds percentage width/height into numeric dimensions compatible with legacy SDK regex', () => {
     const sanitized = sanitizeStoredEmbedHtml(
       '<iframe src="https://example.com/e" width="100%" height="100%"></iframe>',

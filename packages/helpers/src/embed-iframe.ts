@@ -86,27 +86,44 @@ export const toSafeEmbedUrl = (value: unknown): string | null => {
 };
 
 /**
- * Keeps only allowlisted media Permissions-Policy feature names, stripping
- * sensitive directives (`camera`, `microphone`, `geolocation`, `payment`, ...)
- * and any extra origin lists / wildcards.
+ * Keeps only allowlisted media Permissions-Policy directives without ever
+ * broadening them:
+ * - Bare `<feature>` / `<feature> 'src'` / `<feature> *` -> `<feature>` (`'src'`).
+ * - `<feature> 'none'` (or an explicit allowlist that does not grant `'src'` /
+ *   `'*'`, such as `'self'` or another origin) -> `<feature> 'none'`, so
+ *   explicit denials are never widened to `'src'` or re-enabled by defaults.
+ * - Sensitive directives (`camera`, `microphone`, `geolocation`, `payment`, ...)
+ *   are dropped. Duplicate directives follow first-wins per spec.
  */
 export const sanitizeEmbedAllow = (raw: string | null | undefined): string | undefined => {
   if (!raw) {
     return undefined;
   }
-  const features = new Set<string>();
+  const directives = new Map<string, string>();
   for (const part of raw.split(';')) {
-    const token = part.trim().split(/\s+/)[0]?.toLowerCase();
-    if (token && ALLOWED_EMBED_ALLOW_FEATURES.has(token)) {
-      features.add(token);
+    const tokens = part.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const feature = tokens[0];
+    if (!feature || !ALLOWED_EMBED_ALLOW_FEATURES.has(feature) || directives.has(feature)) {
+      continue;
+    }
+    const targets = tokens.slice(1);
+    if (targets.length === 0) {
+      directives.set(feature, feature);
+    } else if (targets.includes("'none'")) {
+      directives.set(feature, `${feature} 'none'`);
+    } else if (targets.includes("'src'") || targets.includes('*')) {
+      directives.set(feature, feature);
+    } else {
+      directives.set(feature, `${feature} 'none'`);
     }
   }
-  return features.size > 0 ? [...features].join('; ') : undefined;
+  return directives.size > 0 ? [...directives.values()].join('; ') : undefined;
 };
 
 /**
- * Whether every directive in an `allow` attribute is already a bare allowlisted
- * media feature (no sensitive features, wildcards, or extra origins).
+ * Whether every directive in an `allow` attribute is already a canonical safe
+ * media directive (`<feature>` or `<feature> 'none'`, with no sensitive
+ * features, wildcards, or extra origins).
  */
 export const isSafeEmbedAllowValue = (raw: string | null | undefined): boolean => {
   if (!raw) {
@@ -116,7 +133,13 @@ export const isSafeEmbedAllowValue = (raw: string | null | undefined): boolean =
     .split(';')
     .map((part) => part.trim())
     .filter(Boolean);
-  return parts.every((part) => ALLOWED_EMBED_ALLOW_FEATURES.has(part.toLowerCase()));
+  return parts.every((part) => {
+    const tokens = part.toLowerCase().split(/\s+/);
+    if (!ALLOWED_EMBED_ALLOW_FEATURES.has(tokens[0])) {
+      return false;
+    }
+    return tokens.length === 1 || (tokens.length === 2 && tokens[1] === "'none'");
+  });
 };
 
 export const sanitizeEmbedReferrerPolicy = (raw: string | null | undefined): string | undefined => {

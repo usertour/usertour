@@ -65,8 +65,23 @@ describe('embed attribute sanitizers', () => {
     expect(sanitizeEmbedAllow('')).toBeUndefined();
   });
 
+  it('preserves explicit denials and never broadens restricted allow directives', () => {
+    expect(sanitizeEmbedAllow("autoplay 'none'; fullscreen 'none'")).toBe(
+      "autoplay 'none'; fullscreen 'none'",
+    );
+    expect(sanitizeEmbedAllow("autoplay 'NONE'; picture-in-picture 'self'")).toBe(
+      "autoplay 'none'; picture-in-picture 'none'",
+    );
+    expect(sanitizeEmbedAllow("autoplay https://other.example; fullscreen 'src'")).toBe(
+      "autoplay 'none'; fullscreen",
+    );
+    expect(sanitizeEmbedAllow("autoplay 'none'; autoplay")).toBe("autoplay 'none'");
+    expect(sanitizeEmbedAllow("autoplay 'src' https://other.example")).toBe('autoplay');
+  });
+
   it('recognizes canonical safe allow values vs unsafe ones', () => {
     expect(isSafeEmbedAllowValue('autoplay; fullscreen; picture-in-picture')).toBe(true);
+    expect(isSafeEmbedAllowValue("autoplay 'none'; fullscreen 'none'")).toBe(true);
     expect(isSafeEmbedAllowValue('autoplay; camera *')).toBe(false);
     expect(isSafeEmbedAllowValue("autoplay 'self' https://evil.example")).toBe(false);
     expect(isSafeEmbedAllowValue('autoplay *')).toBe(false);
