@@ -27,7 +27,6 @@ const serviceWith = (storage: Partial<Config['storage']>) =>
       type: 'local',
       typeForced: false,
       publicUrl: '',
-      legacyBackfill: 'auto',
       legacyPublicUrls: [],
       localPath: '',
       s3: S3,

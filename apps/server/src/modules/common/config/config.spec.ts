@@ -54,7 +54,6 @@ describe('parseStorageConfig', () => {
         type: 'local',
         typeForced: false,
         publicUrl: '',
-        legacyBackfill: 'auto',
         legacyPublicUrls: [],
         localPath: resolve('.local-storage'),
       }),
@@ -151,14 +150,6 @@ describe('parseStorageConfig', () => {
   it('warns about an unknown STORAGE_TYPE and chooses from the other settings', () => {
     const storage = parseStorageConfig({ STORAGE_TYPE: 'minio', STORAGE_S3_BUCKET: 'bucket' });
     expect(storage).toEqual(expect.objectContaining({ type: 's3', typeForced: false }));
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-
-  it('reads STORAGE_LEGACY_BACKFILL and falls back to auto with a warning', () => {
-    expect(parseStorageConfig({ STORAGE_LEGACY_BACKFILL: 'Report' }).legacyBackfill).toBe('report');
-    expect(parseStorageConfig({ STORAGE_LEGACY_BACKFILL: 'off' }).legacyBackfill).toBe('off');
-    expect(warn).not.toHaveBeenCalled();
-    expect(parseStorageConfig({ STORAGE_LEGACY_BACKFILL: 'never' }).legacyBackfill).toBe('auto');
     expect(warn).toHaveBeenCalledTimes(1);
   });
 

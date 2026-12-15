@@ -1,4 +1,4 @@
-/** What a legacy file backfill found (and, in auto mode, registered). */
+/** What a legacy file backfill found (and, with `--apply`, registered). */
 export type LegacyFilesReport = {
   /** Projects using at least one legacy file. */
   projects: number;
@@ -14,6 +14,6 @@ export type LegacyFilesReport = {
   missingKeys: string[];
   /** Keys whose object isn't one of the image types uploads accept. */
   nonImageKeys: string[];
-  /** Rows created; 0 in report mode. */
+  /** Rows created; 0 in dry-run mode. */
   registered: number;
 };

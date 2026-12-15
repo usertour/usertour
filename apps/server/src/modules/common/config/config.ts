@@ -38,8 +38,6 @@ const firstSet = (env: NodeJS.ProcessEnv, ...names: string[]): string => {
   return '';
 };
 
-const LEGACY_BACKFILL_MODES = ['auto', 'report', 'off'] as const;
-
 /**
  * File storage settings. Every STORAGE_S3_* name falls back to the AWS_S3_*
  * name it replaced, so existing deployments keep working unchanged.
@@ -77,15 +75,6 @@ export const parseStorageConfig = (env: NodeJS.ProcessEnv): Config['storage'] =>
   const publicUrl =
     firstSet(env, 'STORAGE_PUBLIC_URL') || (type === 's3' ? firstSet(env, 'AWS_S3_DOMAIN') : '');
 
-  const requestedBackfill = firstSet(env, 'STORAGE_LEGACY_BACKFILL').toLowerCase();
-  const legacyBackfill = LEGACY_BACKFILL_MODES.find((mode) => mode === requestedBackfill);
-  if (requestedBackfill && !legacyBackfill) {
-    Logger.warn(
-      `STORAGE_LEGACY_BACKFILL="${env.STORAGE_LEGACY_BACKFILL}" is not "auto", "report" or "off"; using "auto".`,
-      'Config',
-    );
-  }
-
   const withoutTrailingSlash = (url: string) => url.replace(/\/+$/, '');
   // Those URLs were `${AWS_S3_DOMAIN}/${key}`; STORAGE_PUBLIC_URL may point
   // somewhere else since. Only the S3 driver ever stored them.
@@ -100,7 +89,6 @@ export const parseStorageConfig = (env: NodeJS.ProcessEnv): Config['storage'] =>
     type,
     typeForced,
     publicUrl: withoutTrailingSlash(publicUrl),
-    legacyBackfill: legacyBackfill ?? 'auto',
     legacyPublicUrls,
     localPath: resolve(firstSet(env, 'STORAGE_LOCAL_PATH') || '.local-storage'),
     s3,

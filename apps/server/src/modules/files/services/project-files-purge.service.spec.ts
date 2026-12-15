@@ -1,10 +1,9 @@
-import type { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from 'nestjs-prisma';
 
+import { StorageUnavailableError } from '@/modules/common/errors/errors';
 import type { StorageService } from '@/modules/storage/services/storage.service';
 
-import type { LegacyFilesService } from './legacy-files.service';
 import { ProjectFilesPurgeService } from './project-files-purge.service';
 
 type Row = { id: string; projectId: string; key: string; legacy: boolean };
@@ -71,12 +70,8 @@ describe('ProjectFilesPurgeService', () => {
       }),
       deletePrefix: jest.fn(async () => 0),
     } as unknown as StorageService;
-    const config = { get: () => 'auto' } as unknown as ConfigService;
-    const legacyFiles = {
-      registerProjectFiles: jest.fn(async () => 0),
-    } as unknown as LegacyFilesService;
 
-    const service = new ProjectFilesPurgeService(prisma, storage, config, legacyFiles);
+    const service = new ProjectFilesPurgeService(prisma, storage);
 
     await Promise.all([service.purgeProjectFiles('p-a'), service.purgeProjectFiles('p-b')]);
 
@@ -121,14 +116,23 @@ describe('ProjectFilesPurgeService', () => {
       }),
       deletePrefix: jest.fn(async () => 0),
     } as unknown as StorageService;
-    const config = { get: () => 'auto' } as unknown as ConfigService;
-    const legacyFiles = {
-      registerProjectFiles: jest.fn(async () => 0),
-    } as unknown as LegacyFilesService;
 
-    const service = new ProjectFilesPurgeService(prisma, storage, config, legacyFiles);
+    const service = new ProjectFilesPurgeService(prisma, storage);
 
     await expect(service.purgeProjectFiles('p-a')).rejects.toThrow('S3 down');
     expect(rows.has('f-a')).toBe(true);
+  });
+
+  it('fails when storage is unavailable and the project owns file rows, but skips cleanly when it has none', async () => {
+    const count = jest.fn();
+    const prisma = { file: { count } } as unknown as PrismaService;
+    const storage = { isEnabled: () => false } as unknown as StorageService;
+    const service = new ProjectFilesPurgeService(prisma, storage);
+
+    count.mockResolvedValueOnce(2);
+    await expect(service.purgeProjectFiles('p-a')).rejects.toBeInstanceOf(StorageUnavailableError);
+
+    count.mockResolvedValueOnce(0);
+    await expect(service.purgeProjectFiles('p-b')).resolves.toBeUndefined();
   });
 });
