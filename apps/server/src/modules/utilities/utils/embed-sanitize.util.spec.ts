@@ -37,22 +37,25 @@ describe('extractSafeEmbedIframe (helpers, against jsdom)', () => {
     });
   });
 
-  it('drops event handlers, srcdoc and styles from the iframe', () => {
+  it('drops event handlers, srcdoc, styles, sensitive allow directives, and non-numeric dimensions', () => {
     expect(
       extractSafeEmbedIframe(
-        '<iframe src="https://example.com/e" onload="alert(1)" srcdoc="<script>alert(1)</script>" style="position:fixed" width="100%"></iframe>',
+        '<iframe src="https://example.com/e" onload="alert(1)" srcdoc="<script>alert(1)</script>" style="position:fixed" width="100%" allow="autoplay; camera *; microphone \'self\' https://evil.example; geolocation; fullscreen" referrerpolicy="bogus"></iframe>',
         parser,
       ),
-    ).toEqual({ src: 'https://example.com/e', width: '100%' });
+    ).toEqual({
+      src: 'https://example.com/e',
+      allow: 'autoplay; fullscreen',
+    });
   });
 
-  it('ignores width/height that are not plain dimensions', () => {
+  it('ignores width/height that are not positive integer pixels', () => {
     expect(
       extractSafeEmbedIframe(
         '<iframe src="https://example.com/e" width="1 onload=alert(1)" height="50%"></iframe>',
         parser,
       ),
-    ).toEqual({ src: 'https://example.com/e', height: '50%' });
+    ).toEqual({ src: 'https://example.com/e' });
   });
 
   it.each([
@@ -60,8 +63,14 @@ describe('extractSafeEmbedIframe (helpers, against jsdom)', () => {
     ['script', '<script>alert(1)</script>'],
     ['svg onload', '<svg onload="alert(1)"></svg>'],
     ['javascript: iframe', '<iframe src="javascript:alert(1)"></iframe>'],
+    ['entity-encoded javascript: iframe', '<iframe src="&#x6a;avascript:alert(1)"></iframe>'],
     ['data: iframe', '<iframe src="data:text/html,<script>alert(1)</script>"></iframe>'],
     ['srcdoc-only iframe', '<iframe srcdoc="<script>alert(1)</script>"></iframe>'],
+    ['commented-out iframe', '<!-- <iframe src="https://example.com/e"></iframe> -->'],
+    [
+      'template-wrapped iframe',
+      '<template><iframe src="https://example.com/e"></iframe></template>',
+    ],
     ['non-iframe provider html', '<blockquote class="twitter-tweet">hi</blockquote>'],
   ])('returns null for %s', (_, html) => {
     expect(extractSafeEmbedIframe(html, parser)).toBeNull();
@@ -86,10 +95,36 @@ describe('sanitizeStoredEmbedHtml', () => {
     expect(sanitizeStoredEmbedHtml(html)).toBe(html);
   });
 
+  it('rebuilds an iframe with sensitive allow directives instead of keeping it verbatim', () => {
+    const sanitized = sanitizeStoredEmbedHtml(
+      '<iframe src="https://example.com/e" width="640" height="360" allow="autoplay; camera *; microphone \'self\'; fullscreen"></iframe>',
+    );
+    expect(sanitized).toBe(
+      '<iframe src="https://example.com/e" width="640" height="360" allow="autoplay; fullscreen" frameborder="0"></iframe>',
+    );
+  });
+
+  it('rebuilds percentage width/height into numeric dimensions compatible with legacy SDK regex', () => {
+    const sanitized = sanitizeStoredEmbedHtml(
+      '<iframe src="https://example.com/e" width="100%" height="100%"></iframe>',
+      { width: 800, height: 450 },
+    );
+    expect(sanitized).toBe(
+      '<iframe src="https://example.com/e" width="800" height="450" frameborder="0"></iframe>',
+    );
+    expect(
+      sanitized
+        ?.replace(/width=[0-9,"']+/, 'width="100%"')
+        .replace(/height=[0-9,"']+/, 'height="100%"'),
+    ).toContain('width="100%" height="100%"');
+  });
+
   it('rebuilds an iframe that carries an event handler', () => {
     expect(
       sanitizeStoredEmbedHtml('<iframe src="https://example.com/e" onload="alert(1)"></iframe>'),
-    ).toBe('<iframe src="https://example.com/e"></iframe>');
+    ).toBe(
+      '<iframe src="https://example.com/e" width="640" height="360" frameborder="0"></iframe>',
+    );
   });
 
   it('rebuilds when markup is hoisted into <head>', () => {
@@ -97,13 +132,17 @@ describe('sanitizeStoredEmbedHtml', () => {
       sanitizeStoredEmbedHtml(
         '<style>body{display:none}</style><iframe src="https://example.com/e"></iframe>',
       ),
-    ).toBe('<iframe src="https://example.com/e"></iframe>');
+    ).toBe(
+      '<iframe src="https://example.com/e" width="640" height="360" frameborder="0"></iframe>',
+    );
   });
 
   it('rebuilds when the iframe has siblings', () => {
     expect(
       sanitizeStoredEmbedHtml('<iframe src="https://example.com/e"></iframe><img src=x onerror=1>'),
-    ).toBe('<iframe src="https://example.com/e"></iframe>');
+    ).toBe(
+      '<iframe src="https://example.com/e" width="640" height="360" frameborder="0"></iframe>',
+    );
   });
 
   it('returns null when no safe iframe exists', () => {
@@ -161,7 +200,7 @@ describe('sanitizeEmbedsInPayload', () => {
     });
     sanitizeEmbedsInPayload([element]);
     expect(element.oembed).toEqual({
-      html: '<iframe src="https://example.com/e"></iframe>',
+      html: '<iframe src="https://example.com/e" width="640" height="360" frameborder="0"></iframe>',
       width: 640,
       height: 360,
     });

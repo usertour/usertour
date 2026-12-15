@@ -1100,6 +1100,7 @@ export class ContentService {
       const { enabled, localized, backup } = build(current ?? undefined);
       // Translated embeds carry their own resolution, rendered like the source's.
       sanitizeEmbedsInPayload(localized);
+      sanitizeEmbedsInPayload(backup);
       // The schema-version stamp marks rows whose unit stores the current
       // save path wrote (semantic '' sentinel / override, never a clone). An
       // enable-only toggle must NOT stamp: it would exempt an older row from

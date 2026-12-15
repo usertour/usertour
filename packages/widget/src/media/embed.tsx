@@ -134,8 +134,9 @@ export const Embed = forwardRef<HTMLDivElement, EmbedProps>(
               height="100%"
               allow={oembedIframe.allow}
               allowFullScreen={oembedIframe.allowFullScreen}
-              frameBorder={oembedIframe.frameBorder}
+              frameBorder={oembedIframe.frameBorder ?? '0'}
               referrerPolicy={oembedIframe.referrerPolicy as React.HTMLAttributeReferrerPolicy}
+              tabIndex={-1}
               title={oembedIframe.title ?? 'embed'}
             />
           </div>
@@ -145,26 +146,31 @@ export const Embed = forwardRef<HTMLDivElement, EmbedProps>(
 
     // Render iframe for parsed URL
     if (fallbackSrc) {
+      const hasAspectRatioBox =
+        !data.height && calculateAspectRatio(data.oembed?.width, data.oembed?.height) > 0;
       const iframeStyle: React.CSSProperties | undefined = isReadOnly
         ? undefined
         : {
             display: 'block',
             pointerEvents: 'none',
           };
+      const iframe = (
+        <iframe
+          src={fallbackSrc}
+          width="100%"
+          height="100%"
+          frameBorder="0"
+          allow="accelerometer; autoplay; fullscreen; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen={true}
+          tabIndex={-1}
+          style={iframeStyle}
+          title="embed"
+        />
+      );
 
       return (
         <div ref={ref} style={containerStyle} {...props}>
-          <iframe
-            src={fallbackSrc}
-            width="100%"
-            height="100%"
-            frameBorder="0"
-            allow="accelerometer; autoplay; fullscreen; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen={true}
-            tabIndex={-1}
-            style={iframeStyle}
-            title="embed"
-          />
+          {hasAspectRatioBox ? <div style={innerStyle}>{iframe}</div> : iframe}
         </div>
       );
     }

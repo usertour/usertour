@@ -7,9 +7,10 @@
  *
  * The providers in the registry (YouTube, Vimeo, Loom, ...) answer with one
  * `<iframe>`, so the payload is reduced to exactly that: the first iframe
- * whose src is http(s), carrying only an allowlist of inert attributes. The
- * widget renders the result as a React element (no innerHTML); the server
- * stores the same reduction re-serialized, so both read the same rules.
+ * whose src is http(s), carrying only an allowlist of inert attributes and
+ * allowlisted policy values. The widget renders the result as a React element
+ * (no innerHTML); the server stores the same reduction re-serialized, so both
+ * read the same rules.
  */
 
 /** The parts of an oEmbed iframe that are kept. Everything else is dropped. */
@@ -30,19 +31,49 @@ export interface EmbedHtmlParser {
 }
 
 const SAFE_PROTOCOLS = new Set(['http:', 'https:']);
-const DIMENSION = /^\d+(?:\.\d+)?%?$/;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: Explicitly reject ASCII control characters in URLs
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+/** Positive integer pixels only: keeps rebuilt markup compatible with legacy SDK regex rewrites. */
+export const EMBED_NUMERIC_DIMENSION = /^[1-9]\d*$/;
+
+/** Permissions-Policy features safe to grant to embedded media iframes. */
+export const ALLOWED_EMBED_ALLOW_FEATURES: ReadonlySet<string> = new Set([
+  'accelerometer',
+  'autoplay',
+  'clipboard-write',
+  'encrypted-media',
+  'fullscreen',
+  'gyroscope',
+  'picture-in-picture',
+  'web-share',
+]);
+
+/** Valid HTML `referrerpolicy` values for embedded iframes. */
+export const ALLOWED_EMBED_REFERRER_POLICIES: ReadonlySet<string> = new Set([
+  'no-referrer',
+  'no-referrer-when-downgrade',
+  'origin',
+  'origin-when-cross-origin',
+  'same-origin',
+  'strict-origin',
+  'strict-origin-when-cross-origin',
+  'unsafe-url',
+]);
+
+const ALLOWED_FRAME_BORDERS = new Set(['0', '1']);
 
 /**
  * The url as an absolute http(s) url, or null. Protocol-relative urls
  * (`//player.example.com/...`, still answered by some providers) are read as
- * https. Anything else — `javascript:`, `data:`, relative paths — is refused.
+ * https. Anything else — `javascript:`, `data:`, control chars, relative paths —
+ * is refused.
  */
 export const toSafeEmbedUrl = (value: unknown): string | null => {
   if (typeof value !== 'string') {
     return null;
   }
   const trimmed = value.trim();
-  if (!trimmed) {
+  if (!trimmed || CONTROL_CHARS.test(trimmed)) {
     return null;
   }
   const candidate = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed;
@@ -54,20 +85,71 @@ export const toSafeEmbedUrl = (value: unknown): string | null => {
   }
 };
 
+/**
+ * Keeps only allowlisted media Permissions-Policy feature names, stripping
+ * sensitive directives (`camera`, `microphone`, `geolocation`, `payment`, ...)
+ * and any extra origin lists / wildcards.
+ */
+export const sanitizeEmbedAllow = (raw: string | null | undefined): string | undefined => {
+  if (!raw) {
+    return undefined;
+  }
+  const features = new Set<string>();
+  for (const part of raw.split(';')) {
+    const token = part.trim().split(/\s+/)[0]?.toLowerCase();
+    if (token && ALLOWED_EMBED_ALLOW_FEATURES.has(token)) {
+      features.add(token);
+    }
+  }
+  return features.size > 0 ? [...features].join('; ') : undefined;
+};
+
+/**
+ * Whether every directive in an `allow` attribute is already a bare allowlisted
+ * media feature (no sensitive features, wildcards, or extra origins).
+ */
+export const isSafeEmbedAllowValue = (raw: string | null | undefined): boolean => {
+  if (!raw) {
+    return true;
+  }
+  const parts = raw
+    .split(';')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts.every((part) => ALLOWED_EMBED_ALLOW_FEATURES.has(part.toLowerCase()));
+};
+
+export const sanitizeEmbedReferrerPolicy = (raw: string | null | undefined): string | undefined => {
+  if (!raw) {
+    return undefined;
+  }
+  const normalized = raw.trim().toLowerCase();
+  return ALLOWED_EMBED_REFERRER_POLICIES.has(normalized) ? normalized : undefined;
+};
+
+export const sanitizeEmbedFrameBorder = (raw: string | null | undefined): string | undefined => {
+  if (!raw) {
+    return undefined;
+  }
+  const normalized = raw.trim();
+  return ALLOWED_FRAME_BORDERS.has(normalized) ? normalized : undefined;
+};
+
 const textAttribute = (element: Element, name: string): string | undefined => {
-  const value = element.getAttribute(name);
+  const value = element.getAttribute(name)?.trim();
   return value ? value : undefined;
 };
 
-const dimensionAttribute = (element: Element, name: string): string | undefined => {
+const numericDimensionAttribute = (element: Element, name: string): string | undefined => {
   const value = element.getAttribute(name)?.trim();
-  return value && DIMENSION.test(value) ? value : undefined;
+  return value && EMBED_NUMERIC_DIMENSION.test(value) ? value : undefined;
 };
 
 /**
  * Reduce oEmbed html to its first http(s) iframe, or null when it has none.
- * Scripts, event handlers, `srcdoc`, styles and every other element are gone:
- * the result is rebuilt from the allowlisted attributes, never passed through.
+ * Scripts, event handlers, `srcdoc`, styles, sensitive `allow` directives, and
+ * every other element are gone: the result is rebuilt from allowlisted fields,
+ * never passed through.
  */
 export const extractSafeEmbedIframe = (
   html: unknown,
@@ -86,11 +168,11 @@ export const extractSafeEmbedIframe = (
   }
   const result: SafeEmbedIframe = { src };
   const optional: Omit<SafeEmbedIframe, 'src' | 'allowFullScreen'> = {
-    width: dimensionAttribute(iframe, 'width'),
-    height: dimensionAttribute(iframe, 'height'),
-    allow: textAttribute(iframe, 'allow'),
-    frameBorder: textAttribute(iframe, 'frameborder'),
-    referrerPolicy: textAttribute(iframe, 'referrerpolicy'),
+    width: numericDimensionAttribute(iframe, 'width'),
+    height: numericDimensionAttribute(iframe, 'height'),
+    allow: sanitizeEmbedAllow(iframe.getAttribute('allow')),
+    frameBorder: sanitizeEmbedFrameBorder(iframe.getAttribute('frameborder')),
+    referrerPolicy: sanitizeEmbedReferrerPolicy(iframe.getAttribute('referrerpolicy')),
     title: textAttribute(iframe, 'title'),
   };
   for (const [key, value] of Object.entries(optional)) {
@@ -98,7 +180,10 @@ export const extractSafeEmbedIframe = (
       result[key as keyof typeof optional] = value;
     }
   }
-  if (iframe.hasAttribute('allowfullscreen')) {
+  if (
+    iframe.hasAttribute('allowfullscreen') &&
+    iframe.getAttribute('allowfullscreen')?.trim().toLowerCase() !== 'false'
+  ) {
     result.allowFullScreen = true;
   }
   return result;

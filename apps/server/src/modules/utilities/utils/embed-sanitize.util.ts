@@ -3,28 +3,38 @@
  * version data are client-supplied JSON stored verbatim, and the widget
  * renders an embed's `oembed.html` and loads its `parsedUrl` in an iframe.
  * The widget no longer trusts either, but stored data should not carry a
- * payload for any renderer, so every content write passes through here.
+ * payload for any renderer, so every content write and oEmbed fetch passes
+ * through here.
  *
  * Per embed element:
  * - `parsedUrl` that is not an absolute http(s) url is dropped (the widget
  *   then shows its placeholder; a v2 write re-resolves it from `url`).
  * - `oembed.html` already consisting of one http(s) iframe with inert
- *   attributes is kept byte-for-byte, so a builder save never sees its own
- *   payload rewritten. Anything else is reduced to that iframe; with no
- *   usable iframe the whole `oembed` is dropped (its width/height/title
- *   describe media that will not render, and an oEmbed-provider url without
- *   a payload retries resolution on the next v2 write).
+ *   attributes and allowlisted policy values is kept byte-for-byte, so a
+ *   builder save never sees its own payload rewritten. Anything else is
+ *   reduced to that iframe (with numeric width/height so legacy/cached SDK
+ *   builds keep working); with no usable iframe the whole `oembed` is dropped
+ *   (its width/height/title describe media that will not render, and an
+ *   oEmbed-provider url without a payload retries resolution on the next v2
+ *   write).
  *
  * Mutates in place — the payloads are the request's own objects.
  */
 
 import {
+  EMBED_NUMERIC_DIMENSION,
   EmbedHtmlParser,
   extractSafeEmbedIframe,
+  isSafeEmbedAllowValue,
   renderSafeEmbedIframe,
+  sanitizeEmbedFrameBorder,
+  sanitizeEmbedReferrerPolicy,
   toSafeEmbedUrl,
 } from '@usertour/helpers';
 import { JSDOM } from 'jsdom';
+
+const DEFAULT_IFRAME_WIDTH = '640';
+const DEFAULT_IFRAME_HEIGHT = '360';
 
 /** Attributes an iframe may carry and still be kept verbatim: none can run script. */
 const INERT_IFRAME_ATTRIBUTES = new Set([
@@ -53,7 +63,17 @@ const getParser = (): EmbedHtmlParser => {
   return parser;
 };
 
-/** Is the html exactly one http(s) iframe with only inert attributes and no content? */
+const fallbackNumericDimension = (value: unknown, fallback: string): string => {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return String(Math.round(value));
+  }
+  return fallback;
+};
+
+/**
+ * Is the html already exactly one http(s) iframe with only inert attributes,
+ * allowlisted policy values, numeric dimensions, and no content?
+ */
 const isCanonicalIframeHtml = (html: string): boolean => {
   const { head, body } = getParser().parseFromString(html, 'text/html');
   // Leading <script>, <style>, <base>, <meta>, ... are hoisted into <head>.
@@ -77,15 +97,44 @@ const isCanonicalIframeHtml = (html: string): boolean => {
   if (Array.from(iframe.attributes).some((attr) => !INERT_IFRAME_ATTRIBUTES.has(attr.name))) {
     return false;
   }
-  return toSafeEmbedUrl(iframe.getAttribute('src')) !== null;
+  if (toSafeEmbedUrl(iframe.getAttribute('src')) === null) {
+    return false;
+  }
+  if (iframe.hasAttribute('allow') && !isSafeEmbedAllowValue(iframe.getAttribute('allow'))) {
+    return false;
+  }
+  if (
+    iframe.hasAttribute('referrerpolicy') &&
+    sanitizeEmbedReferrerPolicy(iframe.getAttribute('referrerpolicy')) === undefined
+  ) {
+    return false;
+  }
+  if (
+    iframe.hasAttribute('frameborder') &&
+    sanitizeEmbedFrameBorder(iframe.getAttribute('frameborder')) === undefined
+  ) {
+    return false;
+  }
+  for (const dim of ['width', 'height'] as const) {
+    if (iframe.hasAttribute(dim)) {
+      const value = iframe.getAttribute(dim)?.trim() ?? '';
+      if (!EMBED_NUMERIC_DIMENSION.test(value)) {
+        return false;
+      }
+    }
+  }
+  return true;
 };
 
 /**
  * The html to store for an embed's oEmbed payload: the original when it is
- * already a canonical iframe, a rebuilt iframe when one can be salvaged,
- * otherwise null.
+ * already a canonical iframe, a rebuilt iframe (with numeric width/height for
+ * legacy/cached SDK regex compatibility) when one can be salvaged, else null.
  */
-export const sanitizeStoredEmbedHtml = (html: unknown): string | null => {
+export const sanitizeStoredEmbedHtml = (
+  html: unknown,
+  fallbackSize?: { width?: unknown; height?: unknown },
+): string | null => {
   if (typeof html !== 'string' || !html) {
     return null;
   }
@@ -93,7 +142,15 @@ export const sanitizeStoredEmbedHtml = (html: unknown): string | null => {
     return html;
   }
   const iframe = extractSafeEmbedIframe(html, getParser());
-  return iframe ? renderSafeEmbedIframe(iframe) : null;
+  if (!iframe) {
+    return null;
+  }
+  return renderSafeEmbedIframe({
+    ...iframe,
+    width: iframe.width ?? fallbackNumericDimension(fallbackSize?.width, DEFAULT_IFRAME_WIDTH),
+    height: iframe.height ?? fallbackNumericDimension(fallbackSize?.height, DEFAULT_IFRAME_HEIGHT),
+    frameBorder: iframe.frameBorder ?? '0',
+  });
 };
 
 type EmbedNode = Record<string, unknown> & { type: 'embed' };
@@ -114,7 +171,10 @@ const sanitizeEmbedNode = (node: EmbedNode): void => {
     // A provider answer without html (photo/link types) renders nothing from it.
     return;
   }
-  const html = sanitizeStoredEmbedHtml(oembed.html);
+  const html = sanitizeStoredEmbedHtml(oembed.html, {
+    width: oembed.width,
+    height: oembed.height,
+  });
   if (html === null) {
     node.oembed = undefined;
   } else {

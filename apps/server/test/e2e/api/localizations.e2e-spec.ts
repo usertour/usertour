@@ -895,7 +895,7 @@ describe('API v2 localizations (e2e)', () => {
 
     it('keeps the stored oembed when an unchanged url is echoed back during a provider outage', async () => {
       const lookup = jest.spyOn(app.get(UtilitiesService), 'queryOembedInfo').mockResolvedValue({
-        html: '<iframe src="ok"></iframe>',
+        html: '<iframe src="https://www.youtube.com/embed/french00000" width="640" height="360" frameborder="0"></iframe>',
         width: 640,
         height: 360,
       } as never);
@@ -919,7 +919,7 @@ describe('API v2 localizations (e2e)', () => {
         (await prisma.versionOnLocalization.findUniqueOrThrow({ where })).localized,
       );
       expect(stored).toContain(`"parsedUrl":"${FRENCH}"`);
-      expect(stored).toContain('<iframe src=\\"ok\\"></iframe>');
+      expect(stored).toContain('https://www.youtube.com/embed/french00000');
 
       lookup.mockClear();
       lookup.mockRejectedValue(new Error('provider down'));
@@ -930,7 +930,7 @@ describe('API v2 localizations (e2e)', () => {
       const kept = JSON.stringify(
         (await prisma.versionOnLocalization.findUniqueOrThrow({ where })).localized,
       );
-      expect(kept).toContain('<iframe src=\\"ok\\"></iframe>');
+      expect(kept).toContain('https://www.youtube.com/embed/french00000');
     });
   });
 
