@@ -1,5 +1,6 @@
 // Embed component for SDK widget
 
+import { extractSafeEmbedIframe, toSafeEmbedUrl } from '@usertour/helpers';
 import { VideoIcon } from '@usertour/icons';
 import { forwardRef, useMemo } from 'react';
 
@@ -108,33 +109,42 @@ export const Embed = forwardRef<HTMLDivElement, EmbedProps>(
       [],
     );
 
-    const sanitizedHtml = useMemo(() => {
-      if (data.oembed?.html) {
-        return data.oembed.html
-          .replace(/width=[0-9,"']+/, 'width="100%"')
-          .replace(/height=[0-9,"']+/, 'height="100%"');
+    // oembed.html is client-supplied step data, never trusted markup: reduce it
+    // to its first http(s) iframe and render that as an element, so no script,
+    // event handler or srcdoc in the stored payload can ever reach the DOM.
+    const oembedIframe = useMemo(() => {
+      if (!data.oembed?.html || typeof DOMParser === 'undefined') {
+        return null;
       }
-      return null;
+      return extractSafeEmbedIframe(data.oembed.html, new DOMParser());
     }, [data.oembed?.html]);
 
-    // Render oembed HTML content
-    if (data.oembed?.html && data.parsedUrl) {
+    // The fallback iframe loads parsedUrl directly; only http(s) may, since a
+    // javascript: src runs in the embedding page's origin.
+    const fallbackSrc = useMemo(() => toSafeEmbedUrl(data.parsedUrl), [data.parsedUrl]);
+
+    // Render the provider's iframe from the oembed payload
+    if (oembedIframe && fallbackSrc) {
       return (
         <div ref={ref} style={containerStyle} {...props}>
-          <div
-            style={innerStyle}
-            className={
-              isReadOnly ? '' : '[&>iframe]:pointer-events-none [&>video]:pointer-events-none'
-            }
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: Sanitized HTML from oembed
-            dangerouslySetInnerHTML={{ __html: sanitizedHtml! }}
-          />
+          <div style={innerStyle} className={isReadOnly ? '' : '[&>iframe]:pointer-events-none'}>
+            <iframe
+              src={oembedIframe.src}
+              width="100%"
+              height="100%"
+              allow={oembedIframe.allow}
+              allowFullScreen={oembedIframe.allowFullScreen}
+              frameBorder={oembedIframe.frameBorder}
+              referrerPolicy={oembedIframe.referrerPolicy as React.HTMLAttributeReferrerPolicy}
+              title={oembedIframe.title ?? 'embed'}
+            />
+          </div>
         </div>
       );
     }
 
     // Render iframe for parsed URL
-    if (data.parsedUrl) {
+    if (fallbackSrc) {
       const iframeStyle: React.CSSProperties | undefined = isReadOnly
         ? undefined
         : {
@@ -145,7 +155,7 @@ export const Embed = forwardRef<HTMLDivElement, EmbedProps>(
       return (
         <div ref={ref} style={containerStyle} {...props}>
           <iframe
-            src={data.parsedUrl}
+            src={fallbackSrc}
             width="100%"
             height="100%"
             frameBorder="0"

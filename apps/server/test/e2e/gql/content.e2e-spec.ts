@@ -688,6 +688,65 @@ describe('GraphQL content (e2e)', () => {
       expect(row?.setting).toEqual({ width: 300 });
     });
 
+    // GHSA-7p7x-2rqj-r7jv: embed html / urls in step data are rendered by the
+    // widget in the dashboard and on customer sites, so they never persist raw.
+    it('neutralizes embed oembed.html and parsedUrl before storing step data', async () => {
+      const { version } = await seedContent();
+      const youtube =
+        '<iframe width="200" height="113" src="https://www.youtube.com/embed/abc" frameborder="0" allowfullscreen></iframe>';
+      const embed = (fields: Record<string, unknown>) => ({
+        type: 'embed',
+        url: 'https://example.com/',
+        children: [{ text: '' }],
+        ...fields,
+      });
+      const step = {
+        cvid: 'step-embed-xss',
+        sequence: 0,
+        name: 'Step',
+        type: 'bubble',
+        target: {},
+        setting: {},
+        data: [
+          {
+            type: 'group',
+            children: [
+              {
+                type: 'column',
+                children: [
+                  embed({
+                    parsedUrl: 'https://example.com/',
+                    oembed: { html: '<img src=x onerror="alert(1)">', width: 640, height: 360 },
+                  }),
+                  embed({ parsedUrl: 'javascript:alert(document.domain)' }),
+                  embed({
+                    parsedUrl: 'https://example.com/',
+                    oembed: { html: youtube, width: 200, height: 113 },
+                  }),
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      const res = await graphql(app, {
+        token,
+        query: 'mutation ($data: VersionUpdateInput!) { updateContentVersion(data: $data) { id } }',
+        variables: { data: { versionId: version.id, content: { steps: [step] } } },
+      });
+      expect(res.body.errors).toBeUndefined();
+
+      const row = await prisma.step.findUnique({
+        where: { versionId_cvid: { versionId: version.id, cvid: step.cvid } },
+      });
+      const [injected, scheme, provider] = (row?.data as any)[0].children[0].children;
+      expect(injected.oembed).toBeUndefined();
+      expect(injected.parsedUrl).toBe('https://example.com/');
+      expect(scheme.parsedUrl).toBeUndefined();
+      expect(provider.oembed).toEqual({ html: youtube, width: 200, height: 113 });
+    });
+
     it('saves when expectedUpdatedAt matches the current version', async () => {
       const { version } = await seedContent();
 

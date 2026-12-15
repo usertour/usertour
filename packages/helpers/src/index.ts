@@ -5,6 +5,7 @@ export * from './error';
 export * from './auth';
 export * from './settings';
 export * from './is-url';
+export * from './embed-iframe';
 export * from './globals';
 export * from './capability-matrix';
 export * from './content';

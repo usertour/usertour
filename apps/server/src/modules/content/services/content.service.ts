@@ -31,6 +31,7 @@ import {
   hasStepBody,
 } from '@usertour/helpers';
 import { ProjectCacheService } from '@/modules/common/services/project-cache.service';
+import { sanitizeEmbedsInPayload } from '@/modules/utilities/utils/embed-sanitize.util';
 
 /**
  * Who performed a version / publish write. Web passes the session user; the
@@ -95,6 +96,9 @@ export class ContentService {
 
   async createContent(input: NewContent) {
     const { steps = [], name, buildUrl, environmentId, config, data, themeId, type } = input;
+    // Embed html / urls are client-supplied and rendered by the widget.
+    sanitizeEmbedsInPayload(steps);
+    sanitizeEmbedsInPayload(data);
 
     const environment = await this.prisma.environment.findUnique({
       where: { id: environmentId },
@@ -269,6 +273,10 @@ export class ContentService {
   async updateContentVersion(input: VersionUpdate, actor?: WriteActor) {
     const { versionId, content, expectedUpdatedAt } = input;
     const { steps, ...bareFields } = content;
+    // Every content write lands here (builder, detail, v2 API): neutralize
+    // embed html / urls before they are stored and rendered by the widget.
+    sanitizeEmbedsInPayload(steps);
+    sanitizeEmbedsInPayload(bareFields.data);
     // Stamp who wrote the version row alongside the write itself.
     const versionFields = actor?.userId
       ? { ...bareFields, updatedByUserId: actor.userId }
@@ -1090,6 +1098,8 @@ export class ContentService {
       // Omitted fields keep their stored value, so a state-only write (the
       // enable toggle) can never clobber a translation saved from elsewhere.
       const { enabled, localized, backup } = build(current ?? undefined);
+      // Translated embeds carry their own resolution, rendered like the source's.
+      sanitizeEmbedsInPayload(localized);
       // The schema-version stamp marks rows whose unit stores the current
       // save path wrote (semantic '' sentinel / override, never a clone). An
       // enable-only toggle must NOT stamp: it would exempt an older row from
