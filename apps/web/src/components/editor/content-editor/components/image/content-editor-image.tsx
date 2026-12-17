@@ -78,7 +78,12 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
 
   // Upload success handler
   const handleUploadSuccess = useCallback(
-    (url: string) => {
+    (url: string, preloaded: boolean) => {
+      // Only skip the `!isLoaded` placeholder when `preloadImage` actually
+      // finished loading `url` (not on timeout or load error).
+      if (preloaded) {
+        setLoadedUrl(url);
+      }
       const current = latest.current.id === id ? latest.current.element : element;
       // Set default width to 100% if not already set
       const updatedElement = {
@@ -160,11 +165,15 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
   );
 
   const handleImageLoad = useCallback(() => {
-    setLoadedUrl(shownUrl);
+    if (shownUrl && !shownUrl.startsWith('blob:')) {
+      setLoadedUrl(shownUrl);
+    }
   }, [shownUrl]);
 
   const handleImageError = useCallback(() => {
-    setLoadedUrl(shownUrl);
+    if (shownUrl && !shownUrl.startsWith('blob:')) {
+      setLoadedUrl(shownUrl);
+    }
     toast({ variant: 'destructive', title: 'Failed to load image' });
   }, [shownUrl, toast]);
 
@@ -208,10 +217,9 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
       <PopoverTrigger asChild>
         <ImagePreview
           url={shownUrl}
-          aria-busy={isLoading}
-          className={isLoading ? 'animate-pulse opacity-60' : undefined}
           style={imageStyle}
           isLoaded={isImageLoaded}
+          isUploading={isLoading}
           onLoad={handleImageLoad}
           onError={handleImageError}
         />

@@ -18,7 +18,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const setup = () => {
   const upload = deferred<string>();
-  const preload = deferred<void>();
+  const preload = deferred<boolean>();
   const calls: string[] = [];
   const options = {
     upload: jest.fn((_file: File, _signal: AbortSignal) => upload.promise),
@@ -26,8 +26,8 @@ const setup = () => {
     onPreview: jest.fn((url: string | undefined) => {
       calls.push(`preview:${url}`);
     }),
-    onUploaded: jest.fn((url: string) => {
-      calls.push(`uploaded:${url}`);
+    onUploaded: jest.fn((url: string, preloaded: boolean) => {
+      calls.push(`uploaded:${url}:${preloaded}`);
     }),
     onError: jest.fn((_error: unknown) => {
       calls.push('error');
@@ -62,15 +62,29 @@ describe('startImageUpload', () => {
     expect(options.onUploaded).not.toHaveBeenCalled();
     expect(hasPendingUploads()).toBe(true);
 
-    preload.resolve();
+    preload.resolve(true);
     await flush();
     expect(calls).toEqual([
       `preview:${PREVIEW_URL}`,
-      `uploaded:${PUBLISHED_URL}`,
+      `uploaded:${PUBLISHED_URL}:true`,
       'preview:undefined',
     ]);
     expect(options.onUploaded).toHaveBeenCalledTimes(1);
+    expect(options.onUploaded).toHaveBeenCalledWith(PUBLISHED_URL, true);
     expect(revoke).toHaveBeenCalledWith(PREVIEW_URL);
+    expect(hasPendingUploads()).toBe(false);
+  });
+
+  it('passes preloaded=false when image preload times out or fails', async () => {
+    const { upload, preload, options, file } = setup();
+
+    startImageUpload(file, options);
+    upload.resolve(PUBLISHED_URL);
+    await flush();
+    preload.resolve(false);
+    await flush();
+
+    expect(options.onUploaded).toHaveBeenCalledWith(PUBLISHED_URL, false);
     expect(hasPendingUploads()).toBe(false);
   });
 
@@ -114,7 +128,7 @@ describe('startImageUpload', () => {
     upload.resolve(PUBLISHED_URL);
     await flush();
     abort();
-    preload.resolve();
+    preload.resolve(true);
     await flush();
 
     expect(options.onUploaded).not.toHaveBeenCalled();
@@ -129,7 +143,7 @@ describe('startImageUpload', () => {
     startImageUpload(first.file, first.options);
     const { abort } = startImageUpload(second.file, second.options);
     first.upload.resolve(PUBLISHED_URL);
-    first.preload.resolve();
+    first.preload.resolve(true);
     await flush();
     expect(hasPendingUploads()).toBe(true);
 
