@@ -1,24 +1,18 @@
 -- Managed file storage (ADR 0024): every uploaded file gets a row owned by its
 -- project, so deleting the project can delete its files. Existing uploads are
--- registered later by the legacy backfill job (legacy = true, no purpose).
+-- registered via the legacy backfill CLI (legacy = true, no purpose).
 
 -- CreateEnum
 CREATE TYPE "FileStatus" AS ENUM ('PENDING', 'PROCESSING', 'UPLOADED');
-
--- CreateEnum
-CREATE TYPE "FilePurpose" AS ENUM ('PROJECT_LOGO', 'CONTENT_ICON', 'CONTENT_IMAGE', 'THEME_IMAGE', 'THEME_AVATAR');
-
--- Set once the legacy backfill has registered every pre-existing upload URL;
--- project purges wait for it (STORAGE_LEGACY_BACKFILL auto / report).
-ALTER TABLE "InstanceSetting" ADD COLUMN "legacyFilesBackfilledAt" TIMESTAMPTZ(6);
 
 -- CreateTable
 CREATE TABLE "File" (
     "id" UUID NOT NULL,
     "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(6) NOT NULL,
     "projectId" TEXT NOT NULL,
     "key" TEXT NOT NULL,
-    "purpose" "FilePurpose",
+    "purpose" TEXT,
     "mimeType" TEXT NOT NULL,
     "size" INTEGER NOT NULL,
     "status" "FileStatus" NOT NULL DEFAULT 'PENDING',
