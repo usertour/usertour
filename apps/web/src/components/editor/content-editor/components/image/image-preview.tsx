@@ -1,37 +1,51 @@
-// Image preview component with CSS background loading effect
+// Image preview component with upload overlay and initial-load placeholder
 
 import { cn } from '@usertour/tailwind';
 import { forwardRef, memo } from 'react';
-import type { CSSProperties, ImgHTMLAttributes } from 'react';
+import type { CSSProperties, HTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 
-export interface ImagePreviewProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> {
+import { UploadingOverlay } from '@/components/upload';
+
+export interface ImagePreviewProps
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'onLoad' | 'onError'> {
   url: string;
   style?: CSSProperties;
   isLoaded: boolean;
+  isUploading?: boolean;
   onLoad: () => void;
   onError: () => void;
 }
 
 export const ImagePreview = memo(
-  forwardRef<HTMLImageElement, ImagePreviewProps>(
-    ({ url, style, isLoaded, onLoad, onError, className, ...props }, ref) => {
+  forwardRef<HTMLDivElement, ImagePreviewProps>(
+    ({ url, style, isLoaded, isUploading = false, onLoad, onError, className, ...props }, ref) => {
       const { t } = useTranslation();
       return (
-        <img
+        <div
           ref={ref}
-          src={url}
           style={style}
+          aria-busy={isUploading || undefined}
           className={cn(
-            'cursor-pointer',
-            !isLoaded && 'min-h-40 animate-pulse bg-muted',
+            'relative inline-block max-w-full cursor-pointer',
+            isUploading && 'min-h-12 min-w-12',
             className,
           )}
-          alt={t('contentBuilder.editor.image.previewAlt')}
-          onLoad={onLoad}
-          onError={onError}
           {...props}
-        />
+        >
+          <img
+            src={url}
+            className={cn(
+              'block h-auto',
+              style?.width ? 'w-full' : 'max-w-full',
+              !isLoaded && !isUploading && 'min-h-40 animate-pulse bg-muted',
+            )}
+            alt={t('contentBuilder.editor.image.previewAlt')}
+            onLoad={onLoad}
+            onError={onError}
+          />
+          {isUploading && <UploadingOverlay />}
+        </div>
       );
     },
   ),
