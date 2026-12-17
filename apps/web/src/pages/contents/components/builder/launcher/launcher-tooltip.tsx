@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { ContentAlignment } from '@/pages/contents/components/builder/components/content-alignment';
 import { ContentWidth } from '@/pages/contents/components/builder/components/content-width';
 import { useLauncherEditor } from '@/pages/contents/components/builder/launcher/use-launcher-editor';
+import { mergeLauncherTooltipDraft } from '@/pages/contents/components/builder/launcher/merge-launcher-tooltip-draft';
 import {
   FloatingSidebarPanel,
   SubViewSaveFooter,
@@ -97,7 +98,14 @@ const LauncherTooltipFooter = () => {
   } = useLauncherEditor();
 
   const commitTooltip = useCallback((): boolean => {
-    updateLocalData({ tooltip: launcherTooltip });
+    if (!launcherTooltip) {
+      return true;
+    }
+    // Commit only the fields owned by this sidebar panel so canvas edits
+    // written directly to `data.tooltip.content` (images, rich text) survive.
+    updateLocalData((prev) => ({
+      tooltip: mergeLauncherTooltipDraft(prev.tooltip, launcherTooltip),
+    }));
     return true;
   }, [launcherTooltip, updateLocalData]);
 

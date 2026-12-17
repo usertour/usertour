@@ -14,6 +14,7 @@ import {
   resourceCenterTypeConfig,
   type ResourceCenterUIState,
 } from '@/pages/contents/components/builder/resource-center/resource-center-config';
+import { mergeCommittedBlock } from '@/pages/contents/components/builder/resource-center/merge-committed-block';
 
 // Validate block required fields before explicit save. V1 ran this
 // inside saveCurrentBlock; moved verbatim. Auto-save doesn't consult
@@ -171,16 +172,16 @@ export const useResourceCenterEditor = (): UseResourceCenterEditorReturn => {
   // the embed's active page belonged to a non-selected tab.
   const updateBlock = useCallback(
     (id: string, updates: Partial<ResourceCenterBlock>) => {
-      updateData({
-        tabs: data.tabs.map((tab) => ({
+      updateData((prev) => ({
+        tabs: prev.tabs.map((tab) => ({
           ...tab,
           blocks: tab.blocks.map((block) =>
             block.id === id ? ({ ...block, ...updates } as ResourceCenterBlock) : block,
           ),
         })),
-      });
+      }));
     },
-    [data, updateData],
+    [updateData],
   );
 
   // ── Sub-view navigation ────────────────────────────────────────────
@@ -249,26 +250,27 @@ export const useResourceCenterEditor = (): UseResourceCenterEditorReturn => {
       return false;
     }
     setIsShowError(false);
-    const exists = data.tabs.some((tab) => tab.id === editingTab.id);
-    if (exists) {
-      updateData({
-        tabs: data.tabs.map((tab) =>
-          tab.id === editingTab.id
-            ? {
-                ...tab,
-                name: editingTab.name,
-                iconSource: editingTab.iconSource,
-                iconType: editingTab.iconType,
-                iconUrl: editingTab.iconUrl,
-              }
-            : tab,
-        ),
-      });
-      return true;
-    }
-    updateData({ tabs: [...data.tabs, editingTab] });
+    updateData((prev) => {
+      const exists = prev.tabs.some((tab) => tab.id === editingTab.id);
+      if (exists) {
+        return {
+          tabs: prev.tabs.map((tab) =>
+            tab.id === editingTab.id
+              ? {
+                  ...tab,
+                  name: editingTab.name,
+                  iconSource: editingTab.iconSource,
+                  iconType: editingTab.iconType,
+                  iconUrl: editingTab.iconUrl,
+                }
+              : tab,
+          ),
+        };
+      }
+      return { tabs: [...prev.tabs, editingTab] };
+    });
     return true;
-  }, [uiState.editingTab, data, updateData, setIsShowError]);
+  }, [uiState.editingTab, updateData, setIsShowError]);
 
   const saveEditingTab = useCallback(() => {
     const editingTab = uiState.editingTab;
@@ -302,16 +304,19 @@ export const useResourceCenterEditor = (): UseResourceCenterEditorReturn => {
     }
     setIsShowError(false);
     // Update in place if the block id already exists in the tab, otherwise
-    // append — the new-block sub-view only commits here on save.
-    updateData(
-      updateTabBlocks(data, currentTabId, (blocks) =>
+    // append — the new-block sub-view only commits here on save. Merge against
+    // the latest store state so canvas-owned block `content` edits survive.
+    updateData((prev) =>
+      updateTabBlocks(prev, currentTabId, (blocks) =>
         blocks.some((block) => block.id === currentBlock.id)
-          ? blocks.map((block) => (block.id === currentBlock.id ? currentBlock : block))
+          ? blocks.map((block) =>
+              block.id === currentBlock.id ? mergeCommittedBlock(block, currentBlock) : block,
+            )
           : [...blocks, currentBlock],
       ),
     );
     return true;
-  }, [uiState.currentBlock, currentTabId, data, updateData, setIsShowError]);
+  }, [uiState.currentBlock, currentTabId, updateData, setIsShowError]);
 
   const saveCurrentBlock = useCallback(() => {
     if (commitCurrentBlock()) {
