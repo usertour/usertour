@@ -95,7 +95,13 @@ export const parseStorageConfig = (env: NodeJS.ProcessEnv): Config['storage'] =>
   };
 };
 
-const config: Config = {
+/**
+ * Build the application config inside Nest's `ConfigModule` load factory rather
+ * than at module import time: `tracer.ts` runs `dotenv.config()` before
+ * `AppModule` loads, leaving `${VAR}` references unexpanded in `process.env`
+ * until `ConfigModule.forRoot({ expandVariables: true })` runs `dotenv-expand`.
+ */
+export default (): Config => ({
   nest: {
     port: process.env.NEST_SERVER_PORT ? Number.parseInt(process.env.NEST_SERVER_PORT) : 3000,
   },
@@ -266,6 +272,4 @@ const config: Config = {
     // obvious in a leaked DB dump.
     key: process.env.ENCRYPTION_KEY || '0'.repeat(64),
   },
-};
-
-export default (): Config => config;
+});

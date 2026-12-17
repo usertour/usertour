@@ -1,8 +1,14 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
 import { Logger } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import { config as loadDotEnv } from 'dotenv';
 
-import { resolve } from 'node:path';
-
-import { parseProjectDeletionGraceDays, parseStorageConfig } from './config';
+import type { Config } from '../types/config.type';
+import config, { parseProjectDeletionGraceDays, parseStorageConfig } from './config';
 
 describe('parseProjectDeletionGraceDays', () => {
   let warn: jest.SpyInstance;
@@ -157,5 +163,72 @@ describe('parseStorageConfig', () => {
     expect(parseStorageConfig({ STORAGE_LOCAL_PATH: '/var/lib/usertour' }).localPath).toBe(
       '/var/lib/usertour',
     );
+  });
+});
+
+describe('default config factory with Nest ConfigModule variable expansion', () => {
+  it('reads expanded .env variables even when dotenv.config ran earlier (tracer.ts boot order)', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'usertour-config-expand-'));
+    const envPath = join(tempDir, '.env');
+    writeFileSync(
+      envPath,
+      [
+        'TEST_STORAGE_CDN_URL=https://assets.example.com',
+        'AWS_S3_BUCKET=expanded-bucket',
+        'AWS_S3_DOMAIN=${TEST_STORAGE_CDN_URL}',
+      ].join('\n'),
+    );
+
+    const trackedKeys = [
+      'TEST_STORAGE_CDN_URL',
+      'STORAGE_TYPE',
+      'STORAGE_PUBLIC_URL',
+      'STORAGE_S3_BUCKET',
+      'STORAGE_S3_ENDPOINT',
+      'STORAGE_S3_ACCESS_KEY_ID',
+      'STORAGE_S3_SECRET_ACCESS_KEY',
+      'AWS_S3_BUCKET',
+      'AWS_S3_DOMAIN',
+    ] as const;
+    const saved = new Map<string, string | undefined>();
+    for (const key of trackedKeys) {
+      saved.set(key, process.env[key]);
+      delete process.env[key];
+    }
+
+    try {
+      // Simulate tracer.ts loading .env without expanding ${...} before AppModule boots.
+      loadDotEnv({ path: envPath });
+      expect(process.env.AWS_S3_DOMAIN).toBe('${TEST_STORAGE_CDN_URL}');
+
+      const moduleRef = await Test.createTestingModule({
+        imports: [
+          ConfigModule.forRoot({
+            envFilePath: envPath,
+            load: [config],
+            expandVariables: true,
+          }),
+        ],
+      }).compile();
+
+      const configService = moduleRef.get(ConfigService);
+      const storage = configService.get<Config['storage']>('storage');
+
+      expect(storage?.type).toBe('s3');
+      expect(storage?.s3.bucket).toBe('expanded-bucket');
+      expect(storage?.publicUrl).toBe('https://assets.example.com');
+      expect(storage?.legacyPublicUrls).toEqual(['https://assets.example.com']);
+
+      await moduleRef.close();
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = value;
+        }
+      }
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

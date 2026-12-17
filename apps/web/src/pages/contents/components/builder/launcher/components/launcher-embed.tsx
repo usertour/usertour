@@ -3,6 +3,7 @@ import { isEqual } from 'lodash';
 import { useCallback, useMemo, useRef } from 'react';
 import { useBuilderStore } from '@/pages/contents/components/builder/core';
 import { useCurrentTheme } from '@/pages/contents/components/builder/hooks/use-current-theme';
+import { mergeLauncherTooltipDraft } from '@/pages/contents/components/builder/launcher/merge-launcher-tooltip-draft';
 import { useLauncherEditor } from '@/pages/contents/components/builder/launcher/use-launcher-editor';
 import { LauncherContentMain } from '@/pages/contents/components/builder/launcher/components/launcher-content';
 import { PlusIcon } from '@usertour/icons';
@@ -18,13 +19,16 @@ export const LauncherBuilderEmbed = () => {
   const theme = useCurrentTheme({ fallbackToDefault: true });
   const { data, updateDataTooltip, launcherTarget, launcherTooltip } = useLauncherEditor();
 
-  // The target / tooltip sub-views edit drafts in UI state; overlay them on the
-  // saved data so the preview reflects in-flight edits.
+  // The target / tooltip sub-views edit drafts in UI state; overlay only the
+  // sidebar-owned tooltip fields so live canvas edits to `data.tooltip.content`
+  // stay visible in the preview.
   const previewData = useMemo(
     () => ({
       ...data,
       ...(launcherTarget ? { target: launcherTarget } : {}),
-      ...(launcherTooltip ? { tooltip: launcherTooltip } : {}),
+      ...(launcherTooltip
+        ? { tooltip: mergeLauncherTooltipDraft(data.tooltip, launcherTooltip) }
+        : {}),
     }),
     [data, launcherTarget, launcherTooltip],
   );
