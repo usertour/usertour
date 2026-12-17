@@ -35,7 +35,7 @@ import { pendingFileKey, publishedFileKey } from '../utils/file-key.util';
 import { imageDimensions } from '../utils/image-dimensions.util';
 import { sanitizeSvg } from '../utils/sanitize-svg.util';
 import { SNIFF_BYTES, sniffImageType } from '../utils/sniff-image-type.util';
-import { isUploadImageMimeType, maxUploadBytes } from '../utils/upload-limits.util';
+import { isFilePurpose, isUploadImageMimeType, maxUploadBytes } from '../utils/upload-limits.util';
 import { createUploadToken, isValidUploadToken } from '../utils/upload-token.util';
 
 const SVG = 'image/svg+xml';
@@ -207,9 +207,12 @@ export class FilesService {
    * written from that buffer.
    */
   private async publish(file: File, apiOrigin: string): Promise<UploadedFile> {
-    const purpose = file.purpose as FilePurpose;
     let publishedKey: string | null = null;
     try {
+      if (!isFilePurpose(file.purpose)) {
+        throw new FileUploadNotFoundError();
+      }
+      const purpose = file.purpose;
       const head = await this.storage.read(file.key, { start: 0, end: INSPECT_BYTES - 1 });
       if (!head) {
         throw new FileUploadNotFoundError();

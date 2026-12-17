@@ -206,41 +206,34 @@ enum FileStatus {
   UPLOADED
 }
 
-/// What a file was uploaded for; picks its size limit (FILE_PURPOSE_MAX_BYTES
-/// in @usertour/constants).
-enum FilePurpose {
-  PROJECT_LOGO
-  CONTENT_ICON
-  CONTENT_IMAGE
-  THEME_IMAGE
-  THEME_AVATAR
-}
-
 /// An object in file storage, owned by a project and deleted with it
 /// (ADR 0024). The id is also the object's file name and appears in public
 /// URLs, so it is a random UUID: never sort by it, use createdAt.
 model File {
-  id              String       @id @default(uuid()) @db.Uuid
-  createdAt       DateTime     @default(now()) @db.Timestamptz(6)
-  updatedAt       DateTime     @updatedAt @db.Timestamptz(6)
-  project         Project      @relation(fields: [projectId], references: [id])
+  id              String     @id @default(uuid()) @db.Uuid
+  createdAt       DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(6)
+  project         Project    @relation(fields: [projectId], references: [id])
   projectId       String
   /// Storage key: `pending/{id}` until completed, then
   /// `projects/{projectId}/{id}.{ext}`. Legacy rows keep the key of the URL
   /// they were found under, which other projects may share: the object is
   /// deleted only with the last row that has its key.
   key             String
-  /// Null only for legacy rows (CHECK constraint in the migration).
-  purpose         FilePurpose?
+  /// What the file was uploaded for (`FilePurpose` in @usertour/types, picks
+  /// `FILE_PURPOSE_MAX_BYTES` in @usertour/constants). Stored as text so new
+  /// upload purposes can be added or retired without enum DDL migrations; null
+  /// only for legacy rows (CHECK constraint in the migration).
+  purpose         String?
   /// Declared type while pending; the sniffed type once uploaded.
   mimeType        String
   /// Declared size in bytes while pending; the stored size once uploaded.
   size            Int
-  status          FileStatus   @default(PENDING)
+  status          FileStatus @default(PENDING)
   createdByUserId String?
   /// Registered by the legacy backfill from a URL stored before managed files.
-  legacy          Boolean      @default(false)
-  completedAt     DateTime?    @db.Timestamptz(6)
+  legacy          Boolean    @default(false)
+  completedAt     DateTime?  @db.Timestamptz(6)
 
   @@unique([projectId, key])
   @@index([key])

@@ -1,7 +1,7 @@
 /**
  * What an uploaded file is for. Picks its size limit
- * (`FILE_PURPOSE_MAX_BYTES` in @usertour/constants); values match the Prisma
- * `FilePurpose` enum.
+ * (`FILE_PURPOSE_MAX_BYTES` in @usertour/constants); stored as text in
+ * `File.purpose`.
  */
 export enum FilePurpose {
   PROJECT_LOGO = 'PROJECT_LOGO',
