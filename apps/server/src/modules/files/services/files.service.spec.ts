@@ -347,6 +347,18 @@ describe('FilesService', () => {
       expect(db.rows.has(fileId)).toBe(false);
     });
 
+    it('fails closed when a pending row carries an unknown purpose', async () => {
+      const fileId = await uploaded(PNG);
+      (db.rows.get(fileId) as File).purpose = 'UNKNOWN_PURPOSE';
+
+      await expect(service.completeFileUpload(OWNER, fileId, API)).rejects.toBeInstanceOf(
+        FileUploadNotFoundError,
+      );
+      expect(db.rows.has(fileId)).toBe(false);
+      expect(await storage.head(`pending/${fileId}`)).toBeNull();
+      expect(await projectFiles()).toEqual([]);
+    });
+
     it.each([
       ['more pixels than browsers should decode', png(10_000, 5_001), ImageTooLargeError],
       ['image headers that never give its size', PNG.subarray(0, 20), FileContentInvalidError],

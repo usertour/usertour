@@ -5,8 +5,9 @@ import { join } from 'node:path';
 
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { FilePurpose, FileStatus } from '@prisma/client';
+import { FileStatus } from '@prisma/client';
 import { TEMPLATE_IMAGE_URLS } from '@usertour/constants';
+import { FilePurpose } from '@usertour/types';
 import { PrismaService } from 'nestjs-prisma';
 import request from 'supertest';
 
