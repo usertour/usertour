@@ -5,11 +5,11 @@ const PRELOAD_TIMEOUT_MS = 10_000;
 
 export interface StartImageUploadOptions {
   upload: (file: File, signal: AbortSignal) => Promise<string>;
-  /** Resolves once the image at `url` is loaded, or loading it has failed. */
-  preload: (url: string) => Promise<void>;
+  /** Resolves `true` once the image at `url` loaded, or `false` on error / timeout. */
+  preload: (url: string) => Promise<boolean>;
   /** The local preview while the upload runs, then undefined. */
   onPreview: (previewUrl: string | undefined) => void;
-  onUploaded: (url: string) => void;
+  onUploaded: (url: string, preloaded: boolean) => void;
   onError: (error: unknown) => void;
 }
 
@@ -33,9 +33,9 @@ export const startImageUpload = (file: File, options: StartImageUploadOptions) =
   void (async () => {
     try {
       const url = await options.upload(file, controller.signal);
-      await options.preload(url);
+      const preloaded = await options.preload(url);
       if (!controller.signal.aborted) {
-        options.onUploaded(url);
+        options.onUploaded(url, preloaded);
       }
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -59,15 +59,15 @@ export const startImageUpload = (file: File, options: StartImageUploadOptions) =
   };
 };
 
-export const preloadImage = (url: string): Promise<void> =>
+export const preloadImage = (url: string): Promise<boolean> =>
   new Promise((resolve) => {
     const image = new Image();
-    const timer = setTimeout(resolve, PRELOAD_TIMEOUT_MS);
-    const done = () => {
+    const finish = (loaded: boolean) => {
       clearTimeout(timer);
-      resolve();
+      resolve(loaded);
     };
-    image.onload = done;
-    image.onerror = done;
+    const timer = setTimeout(() => finish(false), PRELOAD_TIMEOUT_MS);
+    image.onload = () => finish(true);
+    image.onerror = () => finish(false);
     image.src = url;
   });

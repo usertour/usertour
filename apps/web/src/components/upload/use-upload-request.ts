@@ -12,7 +12,7 @@ export interface UseUploadRequestOptions {
   purpose: FilePurpose;
   /** Owning project id; overrides UploadProjectProvider and active project. */
   projectId?: string;
-  onUploaded: (url: string) => void;
+  onUploaded: (url: string, preloaded: boolean) => void;
 }
 
 /**
@@ -58,9 +58,9 @@ export const useUploadRequest = ({ purpose, projectId, onUploaded }: UseUploadRe
         upload,
         preload: preloadImage,
         onPreview: setPreviewUrl,
-        onUploaded: (url) => {
+        onUploaded: (url, preloaded) => {
           option.onSuccess?.({ url });
-          onUploaded(url);
+          onUploaded(url, preloaded);
         },
         onError: (error) => {
           const title =

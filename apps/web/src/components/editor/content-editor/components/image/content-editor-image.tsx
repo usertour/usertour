@@ -78,10 +78,12 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
 
   // Upload success handler
   const handleUploadSuccess = useCallback(
-    (url: string) => {
-      // `startImageUpload` already preloaded `url`, so mark it loaded before
-      // swapping out the `blob:` preview to avoid a 1-frame `!isLoaded` flash.
-      setLoadedUrl(url);
+    (url: string, preloaded: boolean) => {
+      // Only skip the `!isLoaded` placeholder when `preloadImage` actually
+      // finished loading `url` (not on timeout or load error).
+      if (preloaded) {
+        setLoadedUrl(url);
+      }
       const current = latest.current.id === id ? latest.current.element : element;
       // Set default width to 100% if not already set
       const updatedElement = {
