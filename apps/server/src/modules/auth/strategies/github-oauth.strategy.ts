@@ -12,11 +12,19 @@ export class GithubOauthStrategy extends PassportStrategy(Strategy, 'github') {
     private configService: ConfigService,
     private authService: AuthService,
   ) {
+    const mockOrigin = configService.get<string>('auth.mockatoo.origin');
+    const useMock = configService.get<boolean>('auth.mockatoo.enabled');
+
     super({
-      clientID: configService.get('auth.github.clientId'),
-      clientSecret: configService.get('auth.github.clientSecret'),
+      clientID: useMock ? 'mockatoo' : configService.get('auth.github.clientId'),
+      clientSecret: useMock ? 'mockatoo-secret' : configService.get('auth.github.clientSecret'),
       callbackURL: configService.get('auth.github.callbackUrl'),
       scope: ['read:user', 'user:email'],
+      ...(useMock && {
+        authorizationURL: `${mockOrigin}/github/login/oauth/authorize`,
+        tokenURL: `${mockOrigin}/github/login/oauth/access_token`,
+        userProfileURL: `${mockOrigin}/github/api/v3/user`,
+      }),
       passReqToCallback: true,
     });
   }

@@ -60,6 +60,10 @@ export interface Config {
     };
   };
   auth: {
+    mockatoo: {
+      enabled: boolean;
+      origin: string;
+    };
     cookie: {
       secure: boolean;
       domain: string;
