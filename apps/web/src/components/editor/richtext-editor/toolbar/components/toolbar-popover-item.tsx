@@ -11,6 +11,7 @@ import {
 } from '@usertour/ui';
 import { cn } from '@usertour/tailwind';
 import { memo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { usePopperEditorContext } from '../../editor';
 import {
@@ -36,6 +37,7 @@ export const ToolbarPopoverItem = memo(
     popoverZIndex,
   }: ToolbarPopoverItemProps) => {
     const { zIndex } = usePopperEditorContext();
+    const { t } = useTranslation();
 
     return (
       <Popover open={open} onOpenChange={onOpenChange}>
@@ -46,7 +48,7 @@ export const ToolbarPopoverItem = memo(
                 TOOLBAR_BUTTON_BASE,
                 open ? TOOLBAR_BUTTON_ACTIVE : TOOLBAR_BUTTON_INACTIVE,
               )}
-              aria-label={ariaLabel}
+              aria-label={t(ariaLabel)}
             >
               {children}
             </PopoverTrigger>
@@ -56,13 +58,19 @@ export const ToolbarPopoverItem = memo(
             usePortal
             style={{ zIndex: zIndex + EDITOR_RICH_TOOLBAR_MORE }}
           >
-            <p>{tooltip}</p>
+            <p>{t(tooltip)}</p>
           </TooltipContent>
         </Tooltip>
         <PopoverContent
           data-toolbar-popover=""
           sideOffset={5}
-          className="w-auto border-none bg-transparent p-0 shadow-none drop-shadow-popover"
+          collisionPadding={8}
+          className="w-auto rounded-xl p-0"
+          // Keep toolbar-level selection guards and arrow navigation out of the portaled form.
+          onMouseDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') event.stopPropagation();
+          }}
           style={popoverZIndex ? { zIndex: popoverZIndex } : undefined}
         >
           {popoverContent}

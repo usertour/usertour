@@ -15,15 +15,19 @@ export const setPath = <T extends Record<string, unknown>>(
   path: string,
   value: unknown,
 ): T => {
-  const next = cloneDeep(obj);
+  // A drag can update several derived fields per frame. Copy only the
+  // branches along the path and leave the source draft untouched.
+  const next = { ...obj };
   const keys = path.split('.');
   let target: Record<string, unknown> = next as Record<string, unknown>;
   for (let i = 0; i < keys.length - 1; i++) {
     const key = keys[i];
     const child = target[key];
-    if (child === undefined || child === null || typeof child !== 'object') {
-      target[key] = {};
-    }
+    target[key] = Array.isArray(child)
+      ? [...child]
+      : child && typeof child === 'object'
+        ? { ...child }
+        : {};
     target = target[key] as Record<string, unknown>;
   }
   target[keys[keys.length - 1]] = value;

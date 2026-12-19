@@ -1,5 +1,21 @@
 import chroma from 'chroma-js';
 
+/** Canonical picker value. Empty input and the theme's Auto sentinel are not colors. */
+export function parseColorInput(input: string): string | undefined {
+  const value = input.trim().toLowerCase();
+  const hex = value.replace(/^#/, '');
+  if (/^[0-9a-f]{3,4}$/.test(hex)) {
+    return `#${Array.from(hex, (channel) => channel + channel).join('')}`;
+  }
+  if (/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) return `#${hex}`;
+  if (!/^(?:rgb|hsl)a?\(/.test(value)) return;
+  try {
+    return chroma(value).hex();
+  } catch {
+    return;
+  }
+}
+
 /**
  * Convert hex color to HSL string format for Tailwind CSS
  * @param hexColor - Hex color string (e.g., "#FFFFFF")
@@ -63,8 +79,8 @@ type RGB = [number, number, number];
 function hexToRgb(hex: string): RGB {
   if (!hex) return [0, 0, 0];
 
-  // Handle #RRGGBB format
-  if (hex.match(/^#[0-9a-f]{6}$/i)) {
+  // State colors derive from the RGB channels even when the input includes alpha.
+  if (hex.match(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i)) {
     return [
       Number.parseInt(hex.substring(1, 3), 16),
       Number.parseInt(hex.substring(3, 5), 16),

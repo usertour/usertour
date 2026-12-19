@@ -1,6 +1,38 @@
 import chroma from 'chroma-js';
 
-import { generateStateColors, hexToHSLAString, hexToHSLString, hexToRGBStr } from '../color';
+import {
+  generateStateColors,
+  hexToHSLAString,
+  hexToHSLString,
+  hexToRGBStr,
+  parseColorInput,
+} from '../color';
+
+describe('parseColorInput', () => {
+  it.each([
+    [' #Bcf ', '#bbccff'],
+    ['7C3AED', '#7c3aed'],
+    ['#abcd', '#aabbccdd'],
+    ['#7C3AED80', '#7c3aed80'],
+    ['#00000000', '#00000000'],
+    ['rgb(124, 58, 237)', '#7c3aed'],
+    ['hsl(120, 100%, 50%)', '#00ff00'],
+    ['rgba(0, 0, 255, 0.5)', '#0000ff80'],
+  ])('normalizes %s', (input, expected) => {
+    expect(parseColorInput(input)).toBe(expected);
+  });
+
+  it.each(['', ' ', 'Auto', '##fff', 'rgb(', '#12345', 'red', 'var(--brand)'])(
+    'rejects %s without converting to Auto',
+    (input) => expect(parseColorInput(input)).toBeUndefined(),
+  );
+
+  it('uses RGB channels when deriving states for colors with alpha', () => {
+    expect(generateStateColors('#7c3aed80', '#ffffff')).toEqual(
+      generateStateColors('#7c3aed', '#ffffff'),
+    );
+  });
+});
 
 /**
  * Value-level pins for the color conversion primitives that back the

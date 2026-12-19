@@ -1,96 +1,80 @@
 'use client';
 
+import { EditorThemeContext, useColorPicker } from '@/components/themes/use-color-picker';
 import { EDITOR_RICH_ACTION_CONTENT } from '@usertour/constants';
-import { PopoverArrow, ColorPickerPanel } from '@usertour/ui';
-import { useCurrentUserId } from '@usertour/data';
-import { memo, useCallback, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useSlate } from 'slate-react';
-
+import { convertSettings, parseColorInput } from '@usertour/helpers';
+import { ColorPickerPanel } from '@usertour/ui';
+import { memo, useContext, useEffect, useMemo, useState } from 'react';
+import { ReactEditor, useSlate } from 'slate-react';
 import { getTextProps, removeTextProps, setTextProps } from '../../../lib/text';
+import { useColorPreview } from '../../color-preview';
 import { usePopperEditorContext } from '../../editor';
 import { ICON_SIZE } from '../toolbar.styles';
 import type { ColorToolbarItemConfig } from '../toolbar.types';
 import { ToolbarPopoverItem } from './toolbar-popover-item';
 
-// Constants
-const COLOR_MARK = 'color';
-const DEFAULT_COLOR = '#000000';
-
 interface ColorButtonProps {
   config: ColorToolbarItemConfig;
 }
 
-/**
- * Button for selecting font color
- * Uses ToolbarPopoverItem for consistent styling with other toolbar buttons
- */
 export const ColorButton = memo(({ config }: ColorButtonProps) => {
   const editor = useSlate();
   const { zIndex } = usePopperEditorContext();
+  const [colorPreview, setColorPreview] = useColorPreview();
   const [open, setOpen] = useState(false);
-  const userId = useCurrentUserId();
-  const { t } = useTranslation();
-
-  // Get current color from editor marks
-  // Note: Don't use useMemo here - editor reference is stable but marks change,
-  // we need to recalculate on every render triggered by useSlate
-  const currentColor = getTextProps(editor, COLOR_MARK, DEFAULT_COLOR);
-
-  // Handle color change from panel
-  const handleColorChange = useCallback(
-    (isAuto: boolean, color?: string) => {
-      setOpen(false);
-
-      if (isAuto) {
-        removeTextProps(editor, COLOR_MARK);
-      } else if (color) {
-        setTextProps(editor, COLOR_MARK, color);
-      }
-    },
-    [editor],
+  const [inherited, setInherited] = useState<string>();
+  const theme = useContext(EditorThemeContext);
+  const settings = useMemo(
+    () => (open && theme ? convertSettings(theme) : undefined),
+    [open, theme],
   );
-
+  const picker = useColorPicker(settings);
+  const fallback = inherited ?? settings?.mainColor.color ?? '#000000';
+  const currentColor = getTextProps(editor, 'color') || fallback;
   const Icon = config.icon;
 
-  // Popover content with color picker panel
-  const popoverContent = useMemo(
-    () => (
-      <>
-        <ColorPickerPanel
-          color={currentColor}
-          onChange={handleColorChange}
-          showAutoButton
-          userId={userId}
-          labels={{
-            useThisColor: t('common.colorPicker.useThisColor'),
-            removeColor: t('common.colorPicker.removeColor'),
-            tailwindColors: t('common.colorPicker.tailwindColors'),
-            recentlyUsed: t('common.colorPicker.recentlyUsed'),
-            done: t('common.colorPicker.done'),
-            colorPicker: t('common.colorPicker.colorPicker'),
-            colorPalette: t('common.colorPicker.colorPalette'),
-          }}
-        />
-        <PopoverArrow className="fill-background" width={20} height={10} />
-      </>
-    ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currentColor, handleColorChange, userId, t],
-  );
+  // The floating toolbar can disappear on deselection without a popover close event.
+  useEffect(() => () => setColorPreview(null), [setColorPreview]);
+
+  const handleOpenChange = (next: boolean) => {
+    if (next && editor.selection) {
+      // A mark lives on the leaf. Its parent still inherits the block/link color.
+      const [node] = ReactEditor.toDOMPoint(editor, editor.selection.anchor);
+      const text = node.parentElement?.closest('[data-slate-node="text"]');
+      setInherited(text ? parseColorInput(getComputedStyle(text).color) : undefined);
+    }
+    if (!next) setColorPreview(null);
+    setOpen(next);
+  };
 
   return (
     <ToolbarPopoverItem
       tooltip={config.tooltip}
       ariaLabel={config.ariaLabel}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={handleOpenChange}
       popoverZIndex={zIndex + EDITOR_RICH_ACTION_CONTENT}
-      popoverContent={popoverContent}
+      popoverContent={
+        <ColorPickerPanel
+          {...picker}
+          color={currentColor}
+          autoColor={fallback}
+          showAutoButton
+          onPreview={setColorPreview}
+          onChange={(auto, color) => {
+            handleOpenChange(false);
+            if (auto) removeTextProps(editor, 'color');
+            else if (color) setTextProps(editor, 'color', color);
+          }}
+        />
+      }
     >
       <div className="flex flex-col items-center justify-center h-full">
         <Icon size={ICON_SIZE.COLOR} />
-        <div className="w-4 h-0.5 rounded-sm" style={{ backgroundColor: currentColor }} />
+        <div
+          className="w-4 h-0.5 rounded-sm"
+          style={{ backgroundColor: colorPreview ?? currentColor }}
+        />
       </div>
     </ToolbarPopoverItem>
   );

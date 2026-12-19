@@ -142,19 +142,16 @@ const CASCADE_RULES: Array<{
   },
 ];
 
-const applyCascade = (settings: ThemeTypesSetting, changedPath: string): ThemeTypesSetting => {
-  const rule = CASCADE_RULES.find((r) => r.trigger === changedPath);
-  if (!rule) return settings;
-  let next = settings;
-  for (const [path, value] of Object.entries(rule.derive(next))) {
-    next = setPath(
-      next as unknown as Record<string, unknown>,
-      path,
-      value,
-    ) as unknown as ThemeTypesSetting;
+// A preview and a committed edit must derive exactly the same hover/active colors.
+export function updateThemeField(settings: ThemeTypesSetting, path: string, value: unknown) {
+  let next = setPath(settings, path, value);
+  const rule = CASCADE_RULES.find((r) => r.trigger === path);
+  if (!rule) return next;
+  for (const [derivedPath, derivedValue] of Object.entries(rule.derive(next))) {
+    next = setPath(next, derivedPath, derivedValue);
   }
   return next;
-};
+}
 
 export interface UseThemeDraftArgs {
   initialBase: ThemeTypesSetting;
@@ -241,24 +238,12 @@ export function useThemeDraft({
   const setField = useCallback(
     (path: string, value: unknown) => {
       if (activeVariationId === null) {
-        setBase((prev) => {
-          const after = setPath(
-            prev as unknown as Record<string, unknown>,
-            path,
-            value,
-          ) as unknown as ThemeTypesSetting;
-          return applyCascade(after, path);
-        });
+        setBase((prev) => updateThemeField(prev, path, value));
       } else {
         setVariations((prev) =>
           prev.map((v) => {
             if (v.id !== activeVariationId) return v;
-            const after = setPath(
-              v.settings as unknown as Record<string, unknown>,
-              path,
-              value,
-            ) as unknown as ThemeTypesSetting;
-            return { ...v, settings: applyCascade(after, path) };
+            return { ...v, settings: updateThemeField(v.settings, path, value) };
           }),
         );
       }

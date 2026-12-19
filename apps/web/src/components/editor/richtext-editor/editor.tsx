@@ -8,6 +8,7 @@ import { Editor, Element as SlateElement, Path, Transforms } from 'slate';
 import { Editable, RenderElementProps, RenderLeafProps, Slate } from 'slate-react';
 import { toggleTextProps } from '../lib/text';
 import { PopperEditorContextProps, PopperEditorProps } from '../types/editor';
+import { ColorPreviewProvider } from './color-preview';
 import { ELEMENTS } from './elements';
 import { useSlateEditor } from './hooks';
 import { EditorToolbar, UserAttrButton } from './toolbar';
@@ -266,16 +267,18 @@ export const PopperEditor = (props: PopperEditorProps) => {
     >
       <PopperEditorContext.Provider value={contextValue}>
         <Slate editor={editor} initialValue={initialValue} onChange={handleSlateChange}>
-          {isShowToolBar && <EditorToolbar />}
-          <SlashCommandEditableWrapper
-            renderElement={renderElement}
-            renderLeaf={renderLeaf}
-            placeholder={t('contentBuilder.editor.placeholder')}
-            spellCheck
-            autoFocus={false}
-            style={{ outline: 'none' }}
-            onKeyDown={handleKeyDown}
-          />
+          <ColorPreviewProvider>
+            {isShowToolBar && <EditorToolbar />}
+            <SlashCommandEditableWrapper
+              renderElement={renderElement}
+              renderLeaf={renderLeaf}
+              placeholder={t('contentBuilder.editor.placeholder')}
+              spellCheck
+              autoFocus={false}
+              style={{ outline: 'none' }}
+              onKeyDown={handleKeyDown}
+            />
+          </ColorPreviewProvider>
         </Slate>
       </PopperEditorContext.Provider>
     </div>

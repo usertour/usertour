@@ -1,8 +1,6 @@
 import { cn } from '@usertour/tailwind';
+import { parseColorInput } from '@usertour/helpers';
 import { forwardRef } from 'react';
-
-const isHexColor = (s: string): boolean => /^#?[0-9a-fA-F]{6}$|^#?[0-9a-fA-F]{8}$/.test(s);
-const stripHash = (s: string): string => (s.startsWith('#') ? s.slice(1) : s);
 
 interface Props extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   // The hex color to render in the swatch. When `isAuto` is set, this should
@@ -10,14 +8,15 @@ interface Props extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'chi
   // the label still reads "Auto").
   color: string;
   isAuto?: boolean;
+  autoLabel?: string;
 }
 
 // Swatch + label trigger button. Typically used as a popover trigger inside
 // a color field that owns the popover and color picker panel.
 export const CompactColorButton = forwardRef<HTMLButtonElement, Props>(
-  ({ color, isAuto = false, className, ...props }, ref) => {
-    const swatchColor = isHexColor(color) ? color : '#ffffff';
-    const display = isAuto ? 'Auto' : isHexColor(color) ? stripHash(color).toUpperCase() : color;
+  ({ color, isAuto = false, autoLabel = 'Auto', className, ...props }, ref) => {
+    const swatchColor = parseColorInput(color);
+    const display = isAuto ? autoLabel : swatchColor ? swatchColor.slice(1).toUpperCase() : color;
 
     return (
       <button

@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import type { RenderElementProps, RenderLeafProps, RenderPlaceholderProps } from 'slate-react';
 import { Editable } from 'slate-react';
+import { useColorPreviewDecoration } from '../../color-preview';
 
 import { useSlashCommandKeyboard } from './slash-command-keyboard-handler';
 
@@ -37,6 +38,7 @@ export const SlashCommandEditableWrapper = ({
   ...editableProps
 }: SlashCommandEditableWrapperProps) => {
   const handleSlashKeyDown = useSlashCommandKeyboard();
+  const decorate = useColorPreviewDecoration();
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
@@ -54,6 +56,7 @@ export const SlashCommandEditableWrapper = ({
   return (
     <Editable
       {...editableProps}
+      decorate={decorate}
       placeholder={placeholder}
       renderPlaceholder={renderPlaceholder}
       onKeyDown={handleKeyDown}
