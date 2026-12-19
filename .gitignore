@@ -58,5 +58,8 @@ stats.html
 # generated (prisma-dbml-generator artifact; read by nothing in-repo)
 apps/server/prisma/dbml/
 
+# uploaded files of the local storage driver (STORAGE_LOCAL_PATH default)
+.local-storage/
+
 # vite (bundled config it writes while loading vite.config.ts; left behind when the process is killed mid-load)
 *.timestamp-*.mjs

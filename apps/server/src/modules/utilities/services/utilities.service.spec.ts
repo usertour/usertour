@@ -7,7 +7,7 @@ const EMPTY_ANSWER = { html: '', width: 0, height: 0 };
 
 const build = (get: jest.Mock) => {
   const httpService = { axiosRef: { get } } as unknown as HttpService;
-  return new UtilitiesService({} as any, httpService, {} as any, {} as any, {} as any);
+  return new UtilitiesService({} as any, httpService, {} as any, {} as any, {} as any, {} as any);
 };
 
 const refusal = (status: number) =>

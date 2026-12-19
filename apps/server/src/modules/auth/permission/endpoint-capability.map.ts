@@ -111,6 +111,10 @@ export const ENDPOINT_CAPABILITY: Record<string, Capability> = {
   'webhooks.sendWebhookTestEvent': Capability.WebhookManage,
   'webhooks.resendWebhookMessage': Capability.WebhookManage,
 
+  // files
+  'files.createFileUpload': Capability.FileUpload,
+  'files.completeFileUpload': Capability.FileUpload,
+
   // localizations
   'localizations.createLocalization': Capability.LocalizationCreate, // W
   'localizations.updateLocalization': Capability.LocalizationUpdate, // W

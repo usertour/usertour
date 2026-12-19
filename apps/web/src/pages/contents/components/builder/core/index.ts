@@ -19,3 +19,4 @@ export {
   useIsBusy,
 } from '@/pages/contents/components/builder/core/access/use-builder-store';
 export { useBuilderInit } from '@/pages/contents/components/builder/core/lifecycle/use-builder-init';
+export { useSubViewCommitter } from '@/pages/contents/components/builder/core/lifecycle/use-sub-view-committer';

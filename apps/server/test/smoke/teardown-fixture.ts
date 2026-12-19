@@ -84,6 +84,7 @@ async function deleteProject(projectId: string, name: string) {
   await prisma.accessToken.deleteMany({ where: { environmentId: { in: envIds } } });
   await prisma.environmentSigningSecret.deleteMany({ where: { environmentId: { in: envIds } } });
   await prisma.projectSSOIdentityProvider.deleteMany({ where: { projectId } });
+  await prisma.file.deleteMany({ where: { projectId } });
   await prisma.outboundDelivery.deleteMany({
     where: { message: { environmentId: { in: envIds } } },
   });

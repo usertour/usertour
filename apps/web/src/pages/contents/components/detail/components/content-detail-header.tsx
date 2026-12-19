@@ -4,6 +4,7 @@ import { useAppContext } from '@/contexts/app-context';
 import { useContentDetailUI } from '@/contexts/content-detail-ui-context';
 import { useContentBuilder } from '@/hooks/use-content-builder';
 import { useContentDetail } from '@/hooks/use-content-detail';
+import { useHasPendingUploads } from '@/hooks/use-pending-uploads';
 import { useContentPublishState } from '@/hooks/use-content-publish-state';
 import { useContentVersion } from '@/hooks/use-content-version';
 import { isVersionPublished } from '@/utils/content';
@@ -94,7 +95,11 @@ export const ContentDetailHeader = () => {
   const navigator = useNavigate();
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { contentId, contentType, isSaving } = useContentDetailUI();
+  const { contentId, contentType, isSaving: isSavingVersion } = useContentDetailUI();
+  // An image still uploading counts as saving: it lands in the version (and
+  // triggers a save) when it finishes, and leaving now would abort it.
+  const isUploading = useHasPendingUploads();
+  const isSaving = isSavingVersion || isUploading;
   const { content, loading } = useContentDetail(contentId);
   const [openPublish, setOpenPublish] = useState(false);
   const { version } = useContentVersion(content?.editedVersionId);
@@ -190,7 +195,7 @@ export const ContentDetailHeader = () => {
             {isSaving ? (
               <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
                 <SpinnerIcon className="h-4 w-4 animate-spin" />
-                {t('contents.detail.saving')}
+                {isUploading ? t('components.upload.uploading') : t('contents.detail.saving')}
               </span>
             ) : (
               statusText && <span className="text-sm text-muted-foreground">{statusText}</span>

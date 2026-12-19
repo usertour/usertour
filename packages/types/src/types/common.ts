@@ -62,6 +62,8 @@ export type GlobalConfig = {
   needsSystemAdminSetup: boolean;
   require2FA: boolean;
   machineTranslationEnabled: boolean;
+  /** File storage works (S3 or local disk); image uploads are disabled otherwise. */
+  fileUploadEnabled: boolean;
   /** Project owners may delete their projects (PROJECT_DELETION_ENABLED). */
   projectDeletionEnabled: boolean;
   /** Deployment allows private / non-HTTPS outbound targets (webhooks, SSO discovery). */

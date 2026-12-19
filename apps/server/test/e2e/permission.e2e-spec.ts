@@ -21,6 +21,7 @@ import {
   buildContent,
   buildEnvironment,
   buildEvent,
+  buildFile,
   buildIntegration,
   buildInvite,
   buildLocalization,
@@ -126,6 +127,7 @@ describe('Permission authorization (HTTP e2e)', () => {
     });
     const signingSecret = await buildSigningSecret(prisma, { environmentId });
     const ssoProvider = await buildSsoProvider(prisma, { projectId });
+    const file = await buildFile(prisma, { projectId });
     // A removable, action-on-able member of project A — used by
     // team.removeTeamMember / changeTeamMemberRole / activeUserProject.
     const removable = await buildUser(prisma);
@@ -150,6 +152,7 @@ describe('Permission authorization (HTTP e2e)', () => {
       webhookMessageId: webhookMessage.id,
       signingSecretId: signingSecret.id,
       ssoProviderId: ssoProvider.id,
+      fileId: file.id,
       removableUserId: removable.id,
       inviteId: invite.id,
       // Per-role consumable ids used by the spot-check to keep OWNER and
@@ -183,6 +186,8 @@ describe('Permission authorization (HTTP e2e)', () => {
       ssoProviderForAdminDelete: ssoProvider.id,
       signingSecretForOwnerRevoke: signingSecret.id,
       signingSecretForAdminRevoke: signingSecret.id,
+      fileForOwnerComplete: file.id,
+      fileForAdminComplete: file.id,
       removableUserForChangeRole: removable.id,
     });
   }, 60000);
@@ -201,6 +206,7 @@ describe('Permission authorization (HTTP e2e)', () => {
         where: { environmentId: seed.environmentId },
       });
       await prisma.projectSSOIdentityProvider.deleteMany({ where: { projectId: seed.projectId } });
+      await prisma.file.deleteMany({ where: { projectId: seed.projectId } });
       // createSigningSecret / createWebhook (cross-project allow direction is
       // never fired, but the in-project W mutations materialize rows).
       await prisma.outboundDelivery.deleteMany({
@@ -267,7 +273,7 @@ describe('Permission authorization (HTTP e2e)', () => {
     );
 
   it('covers every role-gated endpoint', () => {
-    expect(ENDPOINTS).toHaveLength(132);
+    expect(ENDPOINTS).toHaveLength(134);
   });
 
   for (const ep of ENDPOINTS) {

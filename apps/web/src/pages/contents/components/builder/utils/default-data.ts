@@ -1,3 +1,4 @@
+import { TEMPLATE_IMAGE_URLS } from '@usertour/constants';
 import { ContentEditorRoot } from '@usertour/types';
 import { EmptyGroup, EmptyColumn, EmptyText } from '@/components/editor';
 
@@ -158,7 +159,7 @@ const defaultModalContent = [
         children: [
           {
             element: {
-              url: 'https://assets.usertour.io/5d9975de-f095-40ee-a6f9-8da3c3c38515/stick-figures-holding-word-welcome-vector-banner-text-welcome-welcome-together-people-big-colorful-letters-114865217.webp',
+              url: TEMPLATE_IMAGE_URLS.modalWelcome,
               type: 'image',
             },
             children: null,

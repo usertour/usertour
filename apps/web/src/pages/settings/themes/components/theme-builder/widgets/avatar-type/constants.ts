@@ -1,9 +1,4 @@
 /**
- * Accepted file types for avatar upload
- */
-export const ACCEPT_FILE_TYPES = 'image/svg+xml,image/png,image/jpeg,image/gif,image/webp';
-
-/**
  * Local base path for avatar images (used in web admin to avoid bundling large files)
  */
 export const LOCAL_AVATAR_PATH = '/images/avatar';

@@ -1,14 +1,19 @@
 'use client';
-import { Button, CardContent, CardFooter, CardHeader, CardTitle, ScrollArea } from '@usertour/ui';
-import { RiArrowLeftSLine, SpinnerIcon } from '@usertour/icons';
+import { Button, CardContent, CardHeader, CardTitle, ScrollArea } from '@usertour/ui';
+import { RiArrowLeftSLine } from '@usertour/icons';
 import { LauncherData } from '@usertour/types';
 import { useTranslation } from 'react-i18next';
 import { ContentAlignment } from '@/pages/contents/components/builder/components/content-alignment';
 import { ContentWidth } from '@/pages/contents/components/builder/components/content-width';
 import { useLauncherEditor } from '@/pages/contents/components/builder/launcher/use-launcher-editor';
-import { FloatingSidebarPanel } from '@/pages/contents/components/builder/components/sidebar';
+import { mergeLauncherTooltipDraft } from '@/pages/contents/components/builder/launcher/merge-launcher-tooltip-draft';
+import {
+  FloatingSidebarPanel,
+  SubViewSaveFooter,
+} from '@/pages/contents/components/builder/components/sidebar';
 import { LauncherPosition } from '@/pages/contents/components/builder/launcher/components/launcher-position';
 import { LauncherSettings } from '@/pages/contents/components/builder/launcher/components/launcher-settings';
+import { useSubViewCommitter } from '@/pages/contents/components/builder/core';
 import { useCallback, useLayoutEffect } from 'react';
 
 const LauncherTooltipHeader = () => {
@@ -91,22 +96,31 @@ const LauncherTooltipFooter = () => {
     backToLauncher,
     setLauncherTooltip,
   } = useLauncherEditor();
-  const { t } = useTranslation();
+
+  const commitTooltip = useCallback((): boolean => {
+    if (!launcherTooltip) {
+      return true;
+    }
+    // Commit only the fields owned by this sidebar panel so canvas edits
+    // written directly to `data.tooltip.content` (images, rich text) survive.
+    updateLocalData((prev) => ({
+      tooltip: mergeLauncherTooltipDraft(prev.tooltip, launcherTooltip),
+    }));
+    return true;
+  }, [launcherTooltip, updateLocalData]);
+
+  useSubViewCommitter({
+    draft: launcherTooltip,
+    commit: commitTooltip,
+  });
 
   const saveTooltip = useCallback(() => {
-    updateLocalData({ tooltip: launcherTooltip });
+    commitTooltip();
     backToLauncher();
     setLauncherTooltip(undefined);
-  }, [launcherTooltip, updateLocalData, backToLauncher, setLauncherTooltip]);
+  }, [commitTooltip, backToLauncher, setLauncherTooltip]);
 
-  return (
-    <CardFooter className="flex-none border-t border-border/50 p-4">
-      <Button className="w-full h-10" disabled={isLoading} onClick={saveTooltip}>
-        {isLoading && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}
-        {t('contentBuilder.common.save')}
-      </Button>
-    </CardFooter>
-  );
+  return <SubViewSaveFooter isLoading={isLoading} onSave={saveTooltip} />;
 };
 
 export const LauncherTooltip = () => {

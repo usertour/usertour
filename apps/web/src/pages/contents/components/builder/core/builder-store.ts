@@ -71,6 +71,10 @@ export interface BuilderState {
   // across content types.
   collapsed: boolean;
   saveState: SaveState;
+  // True when an active builder sub-view (flow step, RC tab/block, checklist
+  // item, launcher target/tooltip, embed target) has edits not yet committed
+  // into `currentVersion`. Read by BuilderLeaveGuard alongside saveState.
+  subViewDirty: boolean;
   history: HistoryStack;
   // Per-type sub-mode UI buffer (Launcher target/tooltip, Checklist item,
   // ResourceCenter block/tab). Held here — not in useTypeEditor's local
@@ -115,6 +119,7 @@ export interface BuilderStatePrivateSetters {
   // Save FSM transition. Provider's saveContent is the only writer;
   // consumers read via `useSaveState()`.
   transitionSaveState: (next: SaveState | ((prev: SaveState) => SaveState)) => void;
+  setSubViewDirty: (dirty: boolean) => void;
   // Server-driven currentVersion update — used by Provider's
   // fetchContentAndVersion after init/save. Bypasses history capture
   // so save round-trips don't pollute the undo stack; the public
@@ -167,6 +172,7 @@ const initialState: BuilderState = {
   position: 'left',
   collapsed: false,
   saveState: { status: 'idle' },
+  subViewDirty: false,
   history: EMPTY_HISTORY,
   typeEditorUIState: undefined,
 };
@@ -214,6 +220,11 @@ export const createBuilderStore = () =>
     transitionSaveState: (next) => {
       const computed = typeof next === 'function' ? next(get().saveState) : next;
       set({ saveState: computed });
+    },
+    setSubViewDirty: (dirty) => {
+      if (get().subViewDirty !== dirty) {
+        set({ subViewDirty: dirty });
+      }
     },
     undo: () => {
       const { past, future } = get().history;

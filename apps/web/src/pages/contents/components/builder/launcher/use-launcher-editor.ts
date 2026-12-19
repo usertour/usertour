@@ -22,7 +22,9 @@ import {
 
 export interface UseLauncherEditorReturn {
   data: LauncherData;
-  updateData: (updates: Partial<LauncherData>) => void;
+  updateData: (
+    updates: Partial<LauncherData> | ((prev: LauncherData) => Partial<LauncherData>),
+  ) => void;
   updateDataTooltip: (updates: Partial<LauncherData['tooltip']>) => void;
   updateDataBehavior: (updates: Partial<LauncherData['behavior']>) => void;
   updateDataTarget: (updates: Partial<LauncherData['target']>) => void;
@@ -86,23 +88,23 @@ export const useLauncherEditor = (): UseLauncherEditorReturn => {
 
   const updateDataTooltip = useCallback(
     (updates: Partial<LauncherData['tooltip']>) => {
-      editor.updateData({ tooltip: { ...data.tooltip, ...updates } });
+      editor.updateData((prev) => ({ tooltip: { ...prev.tooltip, ...updates } }));
     },
-    [editor.updateData, data],
+    [editor.updateData],
   );
 
   const updateDataBehavior = useCallback(
     (updates: Partial<LauncherData['behavior']>) => {
-      editor.updateData({ behavior: { ...data.behavior, ...updates } });
+      editor.updateData((prev) => ({ behavior: { ...prev.behavior, ...updates } }));
     },
-    [editor.updateData, data],
+    [editor.updateData],
   );
 
   const updateDataTarget = useCallback(
     (updates: Partial<LauncherData['target']>) => {
-      editor.updateData({ target: { ...data.target, ...updates } });
+      editor.updateData((prev) => ({ target: { ...prev.target, ...updates } }));
     },
-    [editor.updateData, data],
+    [editor.updateData],
   );
 
   // Sub-view navigation — the descendant router owns which launcher

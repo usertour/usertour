@@ -33,6 +33,13 @@ export class GlobalConfigDTO {
   machineTranslationEnabled: boolean;
 
   /**
+   * File storage works (S3, or the local disk fallback). The web disables
+   * every image upload entry point when off; the server refuses uploads either way.
+   */
+  @Field(() => Boolean)
+  fileUploadEnabled: boolean;
+
+  /**
    * PROJECT_DELETION_ENABLED: owners may delete their projects. The web
    * hides the Danger zone when off; the server refuses the endpoints either way.
    */

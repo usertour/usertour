@@ -14,6 +14,7 @@ import {
   resourceCenterTypeConfig,
   type ResourceCenterUIState,
 } from '@/pages/contents/components/builder/resource-center/resource-center-config';
+import { mergeCommittedBlock } from '@/pages/contents/components/builder/resource-center/merge-committed-block';
 
 // Validate block required fields before explicit save. V1 ran this
 // inside saveCurrentBlock; moved verbatim. Auto-save doesn't consult
@@ -65,6 +66,7 @@ export interface UseResourceCenterEditorReturn {
   reorderTabs: (startIndex: number, endIndex: number) => void;
   editingTab: ResourceCenterTab | null;
   setEditingTab: React.Dispatch<React.SetStateAction<ResourceCenterTab | null>>;
+  commitEditingTab: () => boolean;
   saveEditingTab: () => void;
   // Block ops (scoped to the route :tabId, except updateBlock — see below)
   startCreateBlock: (type: ResourceCenterBlockType) => void;
@@ -73,6 +75,7 @@ export interface UseResourceCenterEditorReturn {
   reorderBlocks: (startIndex: number, endIndex: number) => void;
   currentBlock: ResourceCenterBlock | null;
   setCurrentBlock: React.Dispatch<React.SetStateAction<ResourceCenterBlock | null>>;
+  commitCurrentBlock: () => boolean;
   saveCurrentBlock: () => void;
   // Sub-view navigation — the descendant router owns which view is open.
   gotoTab: (tabId: string) => void;
@@ -169,16 +172,16 @@ export const useResourceCenterEditor = (): UseResourceCenterEditorReturn => {
   // the embed's active page belonged to a non-selected tab.
   const updateBlock = useCallback(
     (id: string, updates: Partial<ResourceCenterBlock>) => {
-      updateData({
-        tabs: data.tabs.map((tab) => ({
+      updateData((prev) => ({
+        tabs: prev.tabs.map((tab) => ({
           ...tab,
           blocks: tab.blocks.map((block) =>
             block.id === id ? ({ ...block, ...updates } as ResourceCenterBlock) : block,
           ),
         })),
-      });
+      }));
     },
-    [data, updateData],
+    [updateData],
   );
 
   // ── Sub-view navigation ────────────────────────────────────────────
@@ -237,73 +240,89 @@ export const useResourceCenterEditor = (): UseResourceCenterEditorReturn => {
     [data, currentTabId, updateData, navigate],
   );
 
+  const commitEditingTab = useCallback((): boolean => {
+    const editingTab = uiState.editingTab;
+    if (!editingTab) {
+      return true;
+    }
+    if (editingTab.name.trim() === '') {
+      setIsShowError(true);
+      return false;
+    }
+    setIsShowError(false);
+    updateData((prev) => {
+      const exists = prev.tabs.some((tab) => tab.id === editingTab.id);
+      if (exists) {
+        return {
+          tabs: prev.tabs.map((tab) =>
+            tab.id === editingTab.id
+              ? {
+                  ...tab,
+                  name: editingTab.name,
+                  iconSource: editingTab.iconSource,
+                  iconType: editingTab.iconType,
+                  iconUrl: editingTab.iconUrl,
+                }
+              : tab,
+          ),
+        };
+      }
+      return { tabs: [...prev.tabs, editingTab] };
+    });
+    return true;
+  }, [uiState.editingTab, updateData, setIsShowError]);
+
   const saveEditingTab = useCallback(() => {
     const editingTab = uiState.editingTab;
     if (!editingTab) {
       return;
     }
-    if (editingTab.name.trim() === '') {
-      setIsShowError(true);
+    const exists = data.tabs.some((tab) => tab.id === editingTab.id);
+    if (!commitEditingTab()) {
       return;
     }
-    setIsShowError(false);
-    const exists = data.tabs.some((tab) => tab.id === editingTab.id);
+    setEditingTab(null);
     if (exists) {
-      updateData({
-        tabs: data.tabs.map((tab) =>
-          tab.id === editingTab.id
-            ? {
-                ...tab,
-                name: editingTab.name,
-                iconSource: editingTab.iconSource,
-                iconType: editingTab.iconType,
-                iconUrl: editingTab.iconUrl,
-              }
-            : tab,
-        ),
-      });
-      setEditingTab(null);
       exitTabSettings();
       return;
     }
     // New tab — append and switch to it (a tab is top-level navigation, so the
     // post-save destination is the new tab, not "back to a list").
-    updateData({ tabs: [...data.tabs, editingTab] });
-    setEditingTab(null);
     navigate(`../../${editingTab.id}`, { relative: 'path' });
-  }, [
-    uiState.editingTab,
-    data,
-    updateData,
-    setEditingTab,
-    setIsShowError,
-    exitTabSettings,
-    navigate,
-  ]);
+  }, [uiState.editingTab, data, commitEditingTab, setEditingTab, exitTabSettings, navigate]);
 
   // ── Block operations (scoped to the route :tabId via blockList above) ──
 
-  const saveCurrentBlock = useCallback(() => {
+  const commitCurrentBlock = useCallback((): boolean => {
     const currentBlock = uiState.currentBlock;
     if (!currentBlock || !currentTabId) {
-      return;
+      return true;
     }
     if (!isBlockValid(currentBlock)) {
       setIsShowError(true);
-      return;
+      return false;
     }
     setIsShowError(false);
     // Update in place if the block id already exists in the tab, otherwise
-    // append — the new-block sub-view only commits here on save.
-    updateData(
-      updateTabBlocks(data, currentTabId, (blocks) =>
+    // append — the new-block sub-view only commits here on save. Merge against
+    // the latest store state so canvas-owned block `content` edits survive.
+    updateData((prev) =>
+      updateTabBlocks(prev, currentTabId, (blocks) =>
         blocks.some((block) => block.id === currentBlock.id)
-          ? blocks.map((block) => (block.id === currentBlock.id ? currentBlock : block))
+          ? blocks.map((block) =>
+              block.id === currentBlock.id ? mergeCommittedBlock(block, currentBlock) : block,
+            )
           : [...blocks, currentBlock],
       ),
     );
-    exitBlock();
-  }, [uiState.currentBlock, currentTabId, data, updateData, setIsShowError, exitBlock]);
+    return true;
+  }, [uiState.currentBlock, currentTabId, updateData, setIsShowError]);
+
+  const saveCurrentBlock = useCallback(() => {
+    if (commitCurrentBlock()) {
+      exitBlock();
+    }
+  }, [commitCurrentBlock, exitBlock]);
 
   return {
     data,
@@ -315,6 +334,7 @@ export const useResourceCenterEditor = (): UseResourceCenterEditorReturn => {
     reorderTabs: tabList.reorder,
     editingTab: uiState.editingTab,
     setEditingTab,
+    commitEditingTab,
     saveEditingTab,
     startCreateBlock,
     removeBlock: blockList.removeById,
@@ -322,6 +342,7 @@ export const useResourceCenterEditor = (): UseResourceCenterEditorReturn => {
     reorderBlocks: blockList.reorder,
     currentBlock: uiState.currentBlock,
     setCurrentBlock,
+    commitCurrentBlock,
     saveCurrentBlock,
     gotoTab,
     gotoBlock,

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { Prisma } from '@prisma/client';
 import type { PrismaClient } from '@prisma/client';
 
@@ -464,6 +466,29 @@ export async function buildWebhook(
       secret: 'factory-secret',
       ...overrides,
       environmentId: overrides.environmentId,
+    },
+  });
+}
+
+/** A PENDING upload: nothing in storage, so completing it fails after the permission check. */
+export async function buildFile(
+  prisma: PrismaClient,
+  overrides: Partial<Prisma.FileUncheckedCreateInput> = {},
+) {
+  if (!overrides.projectId) {
+    const project = await buildProject(prisma);
+    overrides.projectId = project.id;
+  }
+  const id = overrides.id ?? randomUUID();
+  return prisma.file.create({
+    data: {
+      id,
+      key: `pending/${id}`,
+      purpose: 'CONTENT_IMAGE',
+      mimeType: 'image/png',
+      size: 1024,
+      ...overrides,
+      projectId: overrides.projectId,
     },
   });
 }

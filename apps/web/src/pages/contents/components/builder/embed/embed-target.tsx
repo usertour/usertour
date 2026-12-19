@@ -6,7 +6,6 @@ import { useCallback, useLayoutEffect } from 'react';
 import {
   Button,
   CardContent,
-  CardFooter,
   CardHeader,
   CardTitle,
   FieldSection,
@@ -16,13 +15,14 @@ import {
   ScrollArea,
   SurfaceCard,
 } from '@usertour/ui';
-import { RiArrowLeftSLine, SpinnerIcon } from '@usertour/icons';
+import { RiArrowLeftSLine } from '@usertour/icons';
 import { useTranslation } from 'react-i18next';
 
 import { ContentPlacementProvider } from '@/pages/contents/components/builder/components/content-placement';
 import { ContentPlacementManual } from '@/pages/contents/components/builder/components/content-placement/content-placement-manual';
-import { useBuilderStore } from '@/pages/contents/components/builder/core';
+import { useBuilderStore, useSubViewCommitter } from '@/pages/contents/components/builder/core';
 import { useEmbedEditor } from '@/pages/contents/components/builder/embed/use-embed-editor';
+import { SubViewSaveFooter } from '@/pages/contents/components/builder/components/sidebar';
 
 // The target sub-view: the shell's target element and, for the cover
 // placement, its z-index, edited as a draft and written back on Save. The
@@ -145,24 +145,26 @@ const EmbedTargetBody = () => {
 
 const EmbedTargetFooter = () => {
   const { isLoading, targetDraft, updateData, backToOverview, setTargetDraft } = useEmbedEditor();
-  const { t } = useTranslation();
 
-  const handleSave = useCallback(() => {
+  const commitTarget = useCallback((): boolean => {
     if (targetDraft) {
       updateData({ targetElement: targetDraft.targetElement, zIndex: targetDraft.zIndex });
     }
+    return true;
+  }, [targetDraft, updateData]);
+
+  useSubViewCommitter({
+    draft: targetDraft,
+    commit: commitTarget,
+  });
+
+  const handleSave = useCallback(() => {
+    commitTarget();
     backToOverview();
     setTargetDraft(undefined);
-  }, [targetDraft, updateData, backToOverview, setTargetDraft]);
+  }, [commitTarget, backToOverview, setTargetDraft]);
 
-  return (
-    <CardFooter className="flex-none border-t border-border/50 p-4">
-      <Button className="w-full h-10" disabled={isLoading} onClick={handleSave}>
-        {isLoading && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}
-        {t('contentBuilder.common.save')}
-      </Button>
-    </CardFooter>
-  );
+  return <SubViewSaveFooter isLoading={isLoading} onSave={handleSave} />;
 };
 
 // Rendered into the persistent panel layout, like the step detail. Seeds the

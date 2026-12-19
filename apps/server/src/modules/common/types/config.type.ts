@@ -49,14 +49,30 @@ export interface Config {
     docUrl: string;
     ssoCallbackUrl: string;
   };
-  aws: {
+  storage: {
+    /** STORAGE_TYPE when set, otherwise s3 when any S3 setting is present, else local. */
+    type: 's3' | 'local';
+    /** Whether STORAGE_TYPE chose the driver. A broken forced driver fails the boot. */
+    typeForced: boolean;
+    /** Base URL uploaded files are served from, without a trailing slash; '' when unset. */
+    publicUrl: string;
+    /**
+     * Base URLs that files uploaded before the files table existed were
+     * served from, without a trailing slash (used by the manual legacy-file
+     * backfill CLI). Empty on the local driver, which never held such files.
+     */
+    legacyPublicUrls: string[];
+    /** Absolute directory the local driver stores files in. */
+    localPath: string;
     s3: {
       region: string;
       endpoint: string;
       accessKeyId: string;
       secretAccessKey: string;
       bucket: string;
-      domain: string;
+      forcePathStyle: boolean;
+      /** Browser-reachable endpoint for presigned uploads when `endpoint` is internal. */
+      presignedUrlBase: string;
     };
   };
   auth: {

@@ -1,24 +1,19 @@
 'use client';
 
 import { BUILDER_Z } from '@usertour/constants';
-import {
-  Button,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-  Input,
-  Label,
-  ScrollArea,
-} from '@usertour/ui';
-import { RiArrowLeftSLine, SpinnerIcon } from '@usertour/icons';
+import { Button, CardContent, CardHeader, CardTitle, Input, Label, ScrollArea } from '@usertour/ui';
+import { RiArrowLeftSLine } from '@usertour/icons';
 import { LauncherIconSource } from '@usertour/types';
 import { cuid } from '@usertour/helpers';
 import { useLayoutEffect } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useResourceCenterEditor } from '@/pages/contents/components/builder/resource-center/use-resource-center-editor';
-import { FloatingSidebarPanel } from '@/pages/contents/components/builder/components/sidebar';
+import { useSubViewCommitter } from '@/pages/contents/components/builder/core';
+import {
+  FloatingSidebarPanel,
+  SubViewSaveFooter,
+} from '@/pages/contents/components/builder/components/sidebar';
 import { IconPicker } from '@/pages/contents/components/builder/components/icon-picker';
 import {
   ContentError,
@@ -119,16 +114,13 @@ const TabSettingsBody = () => {
 };
 
 const TabSettingsFooter = () => {
-  const { saveEditingTab, isLoading } = useResourceCenterEditor();
-  const { t } = useTranslation();
-  return (
-    <CardFooter className="flex-none border-t border-border/50 p-4">
-      <Button className="w-full h-10" disabled={isLoading} onClick={saveEditingTab}>
-        {isLoading && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}
-        {t('contentBuilder.common.save')}
-      </Button>
-    </CardFooter>
-  );
+  const { editingTab, commitEditingTab, saveEditingTab, isLoading } = useResourceCenterEditor();
+  useSubViewCommitter({
+    draft: editingTab,
+    resetKey: editingTab?.id,
+    commit: commitEditingTab,
+  });
+  return <SubViewSaveFooter isLoading={isLoading} onSave={saveEditingTab} />;
 };
 
 export const ResourceCenterTabSettings = () => {

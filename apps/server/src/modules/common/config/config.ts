@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+
 import { Logger } from '@nestjs/common';
 
 import type { Config } from '../types/config.type';
@@ -25,7 +27,81 @@ export const parseProjectDeletionGraceDays = (raw: string | undefined): number =
   return DEFAULT_PROJECT_DELETION_GRACE_DAYS;
 };
 
-const config: Config = {
+/** The first of `names` that is set to something other than blanks, trimmed; '' when none is. */
+const firstSet = (env: NodeJS.ProcessEnv, ...names: string[]): string => {
+  for (const name of names) {
+    const value = env[name]?.trim();
+    if (value) {
+      return value;
+    }
+  }
+  return '';
+};
+
+/**
+ * File storage settings. Every STORAGE_S3_* name falls back to the AWS_S3_*
+ * name it replaced, so existing deployments keep working unchanged.
+ * AWS_S3_DOMAIN stands in for STORAGE_PUBLIC_URL only while the S3 driver is
+ * active: a value left over from an old S3 setup must not redirect the URLs
+ * of files on the local driver.
+ */
+export const parseStorageConfig = (env: NodeJS.ProcessEnv): Config['storage'] => {
+  const s3 = {
+    region: firstSet(env, 'STORAGE_S3_REGION', 'AWS_S3_REGION'),
+    endpoint: firstSet(env, 'STORAGE_S3_ENDPOINT', 'AWS_S3_ENDPOINT'),
+    accessKeyId: firstSet(env, 'STORAGE_S3_ACCESS_KEY_ID', 'AWS_S3_ACCESS_KEY_ID'),
+    secretAccessKey: firstSet(env, 'STORAGE_S3_SECRET_ACCESS_KEY', 'AWS_S3_SECRET_ACCESS_KEY'),
+    bucket: firstSet(env, 'STORAGE_S3_BUCKET', 'AWS_S3_BUCKET'),
+    forcePathStyle: firstSet(env, 'STORAGE_S3_FORCE_PATH_STYLE') === 'true',
+    presignedUrlBase: firstSet(env, 'STORAGE_S3_PRESIGNED_URL_BASE'),
+  };
+
+  const requestedType = firstSet(env, 'STORAGE_TYPE').toLowerCase();
+  const typeForced = requestedType === 's3' || requestedType === 'local';
+  if (requestedType && !typeForced) {
+    Logger.warn(
+      `STORAGE_TYPE="${env.STORAGE_TYPE}" is not "s3" or "local"; choosing the driver from the other storage settings.`,
+      'Config',
+    );
+  }
+  // A region alone doesn't select S3: it is often set for other AWS clients.
+  const s3Configured = Boolean(s3.bucket || s3.endpoint || s3.accessKeyId || s3.secretAccessKey);
+  const type = typeForced
+    ? (requestedType as 's3' | 'local')
+    : s3Configured
+      ? ('s3' as const)
+      : ('local' as const);
+
+  const publicUrl =
+    firstSet(env, 'STORAGE_PUBLIC_URL') || (type === 's3' ? firstSet(env, 'AWS_S3_DOMAIN') : '');
+
+  const withoutTrailingSlash = (url: string) => url.replace(/\/+$/, '');
+  // Those URLs were `${AWS_S3_DOMAIN}/${key}`; STORAGE_PUBLIC_URL may point
+  // somewhere else since. Only the S3 driver ever stored them.
+  const legacyPublicUrls =
+    type === 's3'
+      ? [...new Set([publicUrl, firstSet(env, 'AWS_S3_DOMAIN')].map(withoutTrailingSlash))].filter(
+          Boolean,
+        )
+      : [];
+
+  return {
+    type,
+    typeForced,
+    publicUrl: withoutTrailingSlash(publicUrl),
+    legacyPublicUrls,
+    localPath: resolve(firstSet(env, 'STORAGE_LOCAL_PATH') || '.local-storage'),
+    s3,
+  };
+};
+
+/**
+ * Build the application config inside Nest's `ConfigModule` load factory rather
+ * than at module import time: `tracer.ts` runs `dotenv.config()` before
+ * `AppModule` loads, leaving `${VAR}` references unexpanded in `process.env`
+ * until `ConfigModule.forRoot({ expandVariables: true })` runs `dotenv-expand`.
+ */
+export default (): Config => ({
   nest: {
     port: process.env.NEST_SERVER_PORT ? Number.parseInt(process.env.NEST_SERVER_PORT) : 3000,
   },
@@ -94,16 +170,7 @@ const config: Config = {
     ssoCallbackUrl:
       process.env.SSO_CALLBACK_URL || `${process.env.API_URL || ''}/api/auth/sso/callback`,
   },
-  aws: {
-    s3: {
-      region: process.env.AWS_S3_REGION,
-      endpoint: process.env.AWS_S3_ENDPOINT,
-      accessKeyId: process.env.AWS_S3_ACCESS_KEY_ID,
-      secretAccessKey: process.env.AWS_S3_SECRET_ACCESS_KEY,
-      bucket: process.env.AWS_S3_BUCKET,
-      domain: process.env.AWS_S3_DOMAIN,
-    },
-  },
+  storage: parseStorageConfig(process.env),
   stripe: {
     apiKey: process.env.STRIPE_API_KEY || 'test',
     webhookSecret: {
@@ -205,6 +272,4 @@ const config: Config = {
     // obvious in a leaked DB dump.
     key: process.env.ENCRYPTION_KEY || '0'.repeat(64),
   },
-};
-
-export default (): Config => config;
+});

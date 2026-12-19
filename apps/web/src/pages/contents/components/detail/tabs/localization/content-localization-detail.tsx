@@ -1,5 +1,6 @@
 import { useAppContext } from '@/contexts/app-context';
 import { useContentDetailUI } from '@/contexts/content-detail-ui-context';
+import { UploadProjectProvider } from '@/contexts/upload-project-context';
 import { useContentDetail } from '@/hooks/use-content-detail';
 import { useContentLocalizations } from '@/hooks/use-content-localizations';
 import { useContentVersion } from '@/hooks/use-content-version';
@@ -742,16 +743,18 @@ export const ContentLocalizationDetail = (props: ContentLocalizationDetailProps)
     : VersionDataLocalizationMain;
 
   return (
-    <MainComponent
-      // Remount on locale / version switch so working state re-initializes.
-      key={`${version.id}:${localization.id}`}
-      content={content}
-      version={version}
-      localization={localization}
-      defaultLocalization={defaultLocalization}
-      contentLocalization={contentLocalization}
-      resolveTargetVersionId={resolveTargetVersionId}
-    />
+    <UploadProjectProvider projectId={content.projectId ?? undefined}>
+      <MainComponent
+        // Remount on locale / version switch so working state re-initializes.
+        key={`${version.id}:${localization.id}`}
+        content={content}
+        version={version}
+        localization={localization}
+        defaultLocalization={defaultLocalization}
+        contentLocalization={contentLocalization}
+        resolveTargetVersionId={resolveTargetVersionId}
+      />
+    </UploadProjectProvider>
   );
 };
 

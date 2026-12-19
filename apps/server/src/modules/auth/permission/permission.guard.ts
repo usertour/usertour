@@ -94,6 +94,13 @@ export class PermissionGuard implements CanActivate {
             select: { environmentId: true },
           })
         )?.environmentId ?? null,
+      getFileProjectId: async (fileId) =>
+        (
+          await this.prisma.file.findUnique({
+            where: { id: fileId },
+            select: { projectId: true },
+          })
+        )?.projectId ?? null,
     });
   }
 

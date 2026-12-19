@@ -37,6 +37,7 @@ import {
   buildContent,
   buildEnvironment,
   buildEvent,
+  buildFile,
   buildIntegration,
   buildInvite,
   buildLocalization,
@@ -198,6 +199,10 @@ async function seedProject(suffix: string, members: { role: string; email: strin
   const ssoProvider = await buildSsoProvider(prisma, { projectId });
   const ssoProviderForOwnerDelete = await buildSsoProvider(prisma, { projectId });
   const ssoProviderForAdminDelete = await buildSsoProvider(prisma, { projectId });
+  // completeFileUpload consumes its row (nothing was uploaded, so the
+  // upload is discarded), so OWNER and ADMIN need one each.
+  const fileForOwnerComplete = await buildFile(prisma, { projectId });
+  const fileForAdminComplete = await buildFile(prisma, { projectId });
   const step = await buildStep(prisma, { versionId: version.id });
 
   const users: Record<string, string> = {};
@@ -264,6 +269,8 @@ async function seedProject(suffix: string, members: { role: string; email: strin
     ssoProviderId: ssoProvider.id,
     ssoProviderForOwnerDelete: ssoProviderForOwnerDelete.id,
     ssoProviderForAdminDelete: ssoProviderForAdminDelete.id,
+    fileForOwnerComplete: fileForOwnerComplete.id,
+    fileForAdminComplete: fileForAdminComplete.id,
     stepId: step.id,
     bizUserId: bizUser.id,
     bizUserForOwnerDelete: bizUserForOwnerDelete.id,
@@ -360,6 +367,8 @@ async function seedProject(suffix: string, members: { role: string; email: strin
       `export SMOKE_SSO_PROVIDER_ID=${a.ssoProviderId}`,
       `export SMOKE_SSO_PROVIDER_FOR_OWNER_DELETE_ID=${a.ssoProviderForOwnerDelete}`,
       `export SMOKE_SSO_PROVIDER_FOR_ADMIN_DELETE_ID=${a.ssoProviderForAdminDelete}`,
+      `export SMOKE_FILE_FOR_OWNER_COMPLETE_ID=${a.fileForOwnerComplete}`,
+      `export SMOKE_FILE_FOR_ADMIN_COMPLETE_ID=${a.fileForAdminComplete}`,
       `export SMOKE_B_PROJECT_ID=${b.projectId}`,
       `export SMOKE_B_ENVIRONMENT_ID=${b.environmentId}`,
       `export SMOKE_B_ENVIRONMENT_FOR_OWNER_DELETE_ID=${b.environmentForOwnerDelete}`,
@@ -408,6 +417,8 @@ async function seedProject(suffix: string, members: { role: string; email: strin
       `export SMOKE_B_SSO_PROVIDER_ID=${b.ssoProviderId}`,
       `export SMOKE_B_SSO_PROVIDER_FOR_OWNER_DELETE_ID=${b.ssoProviderForOwnerDelete}`,
       `export SMOKE_B_SSO_PROVIDER_FOR_ADMIN_DELETE_ID=${b.ssoProviderForAdminDelete}`,
+      `export SMOKE_B_FILE_FOR_OWNER_COMPLETE_ID=${b.fileForOwnerComplete}`,
+      `export SMOKE_B_FILE_FOR_ADMIN_COMPLETE_ID=${b.fileForAdminComplete}`,
       `export SMOKE_TOKEN_OWNER=${tokens.OWNER}`,
       `export SMOKE_TOKEN_ADMIN=${tokens.ADMIN}`,
       `export SMOKE_TOKEN_VIEWER=${tokens.VIEWER}`,

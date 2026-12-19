@@ -201,7 +201,7 @@ export const FieldRenderer = (props: FieldRendererProps) => {
           path={field.path}
           label={field.label ? t(field.label) : ''}
           description={field.description ? t(field.description) : undefined}
-          maxSizeBytes={field.maxSizeBytes}
+          purpose={field.purpose}
           previewAspect={field.previewAspect}
         />
       );

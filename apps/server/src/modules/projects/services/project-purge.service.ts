@@ -8,6 +8,8 @@ import { ENVIRONMENT_DELETING } from '@/modules/environments/constants/environme
 import type { EnvironmentDeletingPayload } from '@/modules/environments/types/environment-deleting-payload.type';
 
 import { QUEUE_PROJECT_PURGE } from '../constants/project-purge-queue.constant';
+import { PROJECT_PURGING } from '../constants/project-purging.constant';
+import type { ProjectPurgingPayload } from '../types/project-purging-payload.type';
 
 const BATCH_SIZE = 5000;
 /** Bounds one run; the hourly job picks up whatever is left. */
@@ -123,6 +125,12 @@ export class ProjectPurgeService implements OnModuleInit {
         );
       }
     }
+
+    // Files in object storage. Not caught — a file left behind would outlive
+    // the project, so the purge is retried.
+    await this.eventEmitter.emitAsync(PROJECT_PURGING, {
+      projectId,
+    } satisfies ProjectPurgingPayload);
 
     const contentIds = (
       await prisma.content.findMany({
