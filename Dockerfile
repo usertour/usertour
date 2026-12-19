@@ -6,7 +6,7 @@
 # enough to saturate a 4 vCPU replica on their own. Same major as the LTS line
 # in use, release and distribution named so a rebuild never moves to another
 # Node minor or Debian release on its own.
-FROM node:22.23-trixie-slim AS builder
+FROM node:22.24-trixie-slim AS builder
 
 WORKDIR /app
 
@@ -47,7 +47,7 @@ RUN SDK_VERSION=$(node -e "console.log(require('./apps/sdk/package.json').versio
     cp -r apps/sdk/dist/$SDK_VERSION/* /sdk-dist/
 
 # Production stage
-FROM node:22.23-trixie-slim
+FROM node:22.24-trixie-slim
 
 WORKDIR /app
 
