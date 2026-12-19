@@ -27,8 +27,6 @@ export function useColorPicker(settings?: ThemeTypesSetting) {
       colorPalette: t('common.colorPicker.colorPalette'),
       colorValue: t('common.colorPicker.colorValue'),
       invalidColor: t('common.colorPicker.invalidColor'),
-      pickFromScreen: t('common.colorPicker.pickFromScreen'),
-      systemPicker: t('common.colorPicker.systemPicker'),
     }),
     [t],
   );

@@ -3,7 +3,6 @@ import { useId } from 'react';
 import { Button } from '../../primitives/button';
 import { Input } from '../../primitives/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../primitives/tooltip';
-import { EyeDropper } from './eye-dropper';
 import type { ColorPickerPanelLabels } from './types';
 
 interface ColorInputProps {
@@ -20,7 +19,6 @@ export function ColorInput({ color, value, labels, invalid, onInput, onSubmit }:
   return (
     <>
       <div className="mt-3.5 flex items-center gap-2">
-        <EyeDropper color={color} labels={labels} onChange={onInput} />
         <div className="relative min-w-0 flex-1">
           <span
             className="pointer-events-none absolute left-2 top-1/2 z-10 size-4 -translate-y-1/2 rounded ring-1 ring-inset ring-foreground/10"

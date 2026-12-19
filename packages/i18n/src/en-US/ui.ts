@@ -2175,8 +2175,6 @@ const translations = {
       auto: 'Auto',
       colorValue: 'Color value',
       invalidColor: 'Enter a valid HEX, RGB or HSL color.',
-      pickFromScreen: 'Pick a color from the screen',
-      systemPicker: 'Open system color picker',
       brandBackground: 'Brand background',
       brandText: 'Brand text',
       mainBackground: 'Main background',

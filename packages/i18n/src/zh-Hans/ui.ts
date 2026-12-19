@@ -2064,8 +2064,6 @@ const translations = {
       auto: '自动',
       colorValue: '颜色值',
       invalidColor: '请输入有效的 HEX、RGB 或 HSL 颜色值。',
-      pickFromScreen: '从屏幕取色',
-      systemPicker: '打开系统颜色选择器',
       brandBackground: '品牌背景色',
       brandText: '品牌文字色',
       mainBackground: '主背景色',

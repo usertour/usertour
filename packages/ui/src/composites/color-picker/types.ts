@@ -20,8 +20,6 @@ export interface ColorPickerPanelLabels {
   colorPalette: string;
   colorValue: string;
   invalidColor: string;
-  pickFromScreen: string;
-  systemPicker: string;
 }
 
 export interface ColorPickerPanelProps {
