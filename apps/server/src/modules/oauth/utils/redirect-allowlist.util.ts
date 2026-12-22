@@ -23,6 +23,8 @@ const ALLOWED_HOSTS = new Set([
   'cursor.com',
   'www.cursor.com',
   'vscode.dev',
+  'antigravity.google',
+  'antigravity.google.com',
 ]);
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
