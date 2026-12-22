@@ -1,4 +1,5 @@
 import { useAppContext } from '@/contexts/app-context';
+import { UploadProjectProvider } from '@/contexts/upload-project-context';
 import { useCanUseCustomCss } from '@/hooks/use-should-show-made-with';
 import { useListAttributesQuery, useCurrentUserId, type Theme } from '@usertour/data';
 import { StorageKeys, defaultSettings } from '@usertour/constants';
@@ -169,61 +170,63 @@ export const ThemeBuilder = (props: ThemeBuilderProps) => {
   );
 
   return (
-    <BuilderProvider value={builderContextValue}>
-      {/* AdminShellMuted's content card is `flex h-full w-full` (flex-row);
+    <UploadProjectProvider projectId={theme.projectId}>
+      <BuilderProvider value={builderContextValue}>
+        {/* AdminShellMuted's content card is `flex h-full w-full` (flex-row);
           we stack TopBar + 3-column body vertically and let the inner panes
           own their own scroll. */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-card">
-        <TopBar
-          theme={theme}
-          onRename={onRename}
-          onActionComplete={onActionComplete}
-          hasUnsavedChanges={draft.hasUnsavedChanges}
-          isSaving={isSaving}
-          onSave={handleSave}
-          isReadOnly={isReadOnly}
-          isViewOnly={isViewOnly}
-        />
-        <div className="flex flex-1 overflow-hidden">
-          <VariationsSidebar
-            variations={draft.variations}
-            activeVariationId={activeVariationId}
-            activeVariation={draft.activeVariation}
-            onSelect={setActiveVariationId}
-            onAdd={onAddVariation}
-            onRename={draft.renameVariation}
-            onDelete={onDeleteVariation}
-            onConditionsChange={(conds) => {
-              if (draft.activeVariation) {
-                draft.updateVariationConditions(draft.activeVariation.id, conds);
-              }
-            }}
-            onReorder={draft.reorderVariations}
-            disabled={isReadOnly}
-            width={leftResizable.width}
-            resize={{
-              isAtMin: leftResizable.isAtMin,
-              onMouseDown: leftResizable.handleProps.onMouseDown,
-            }}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-card">
+          <TopBar
+            theme={theme}
+            onRename={onRename}
+            onActionComplete={onActionComplete}
+            hasUnsavedChanges={draft.hasUnsavedChanges}
+            isSaving={isSaving}
+            onSave={handleSave}
+            isReadOnly={isReadOnly}
+            isViewOnly={isViewOnly}
           />
-          <PreviewPane
-            settings={draft.activeSettings}
-            widgetType={activeWidgetType}
-            onWidgetTypeChange={setActiveWidgetType}
-          />
-          <CompactPanel
-            width={rightResizable.width}
-            variant="right"
-            resize={{
-              isAtMin: rightResizable.isAtMin,
-              onMouseDown: rightResizable.handleProps.onMouseDown,
-              ariaLabel: t('themeBuilder.aria.resizeSidebar'),
-            }}
-          >
-            <SectionsAccordion onSectionExpanded={onSectionExpanded} />
-          </CompactPanel>
+          <div className="flex flex-1 overflow-hidden">
+            <VariationsSidebar
+              variations={draft.variations}
+              activeVariationId={activeVariationId}
+              activeVariation={draft.activeVariation}
+              onSelect={setActiveVariationId}
+              onAdd={onAddVariation}
+              onRename={draft.renameVariation}
+              onDelete={onDeleteVariation}
+              onConditionsChange={(conds) => {
+                if (draft.activeVariation) {
+                  draft.updateVariationConditions(draft.activeVariation.id, conds);
+                }
+              }}
+              onReorder={draft.reorderVariations}
+              disabled={isReadOnly}
+              width={leftResizable.width}
+              resize={{
+                isAtMin: leftResizable.isAtMin,
+                onMouseDown: leftResizable.handleProps.onMouseDown,
+              }}
+            />
+            <PreviewPane
+              settings={draft.activeSettings}
+              widgetType={activeWidgetType}
+              onWidgetTypeChange={setActiveWidgetType}
+            />
+            <CompactPanel
+              width={rightResizable.width}
+              variant="right"
+              resize={{
+                isAtMin: rightResizable.isAtMin,
+                onMouseDown: rightResizable.handleProps.onMouseDown,
+                ariaLabel: t('themeBuilder.aria.resizeSidebar'),
+              }}
+            >
+              <SectionsAccordion onSectionExpanded={onSectionExpanded} />
+            </CompactPanel>
+          </div>
         </div>
-      </div>
-    </BuilderProvider>
+      </BuilderProvider>
+    </UploadProjectProvider>
   );
 };

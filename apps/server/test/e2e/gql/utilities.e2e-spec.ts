@@ -14,9 +14,9 @@ import { buildAuthorizedUser, teardownProject } from './_support';
  * each op's contract. Auth (who-can-call) is covered by permission.e2e-spec; here
  * we exercise behavior.
  *
- * The three ops have awkward dependencies on instance config / the network, so a
- * couple of happy-paths are intentionally environment-dependent — documented as
- * gaps below rather than written as flaky assertions:
+ * Both ops have awkward dependencies on instance config / the network, so a
+ * happy-path is intentionally environment-dependent — documented as a gap below
+ * rather than written as a flaky assertion:
  *
  *   - globalConfig — @Public(), reads instance config + DB. Solid happy-path:
  *     called WITHOUT a token, asserts the full GlobalConfig shape. The boolean
@@ -30,12 +30,6 @@ import { buildAuthorizedUser, teardownProject } from './_support';
  *     surfaces a GraphQL error. The "valid url returns real embed html" path is
  *     a NETWORK-DEPENDENT GAP — not asserted to avoid flakiness against a
  *     third-party service.
- *
- *   - createPresignedUrl — gated by S3ConfigGuard. If the test env has no S3
- *     config the guard throws (asserted via errors). If S3 IS configured the
- *     resolver returns a { signedUrl, cdnUrl } Storage shape (asserted). The
- *     test handles BOTH so it is robust across configured/unconfigured envs; the
- *     branch not taken in a given env is the documented CONFIG-DEPENDENT GAP.
  */
 describe('GraphQL utilities (e2e)', () => {
   let app: INestApplication;
@@ -48,8 +42,8 @@ describe('GraphQL utilities (e2e)', () => {
     app = await createTestApp();
     prisma = app.get(PrismaService);
 
-    // A project + OWNER token are only needed for the auth-gated ops
-    // (queryOembedInfo, createPresignedUrl). globalConfig is @Public().
+    // A project + OWNER token are only needed for the auth-gated op
+    // (queryOembedInfo). globalConfig is @Public().
     const project = await buildProject(prisma, { name: 'gql-utilities' });
     projectId = project.id;
     const owner = await buildAuthorizedUser(prisma, app, { projectId, role: 'OWNER' });
@@ -223,41 +217,5 @@ describe('GraphQL utilities (e2e)', () => {
       const oembed = gqlData(res).queryOembedInfo;
       expect(oembed).toEqual({ html: '', width: 0, height: 0 });
     }, 30000);
-  });
-
-  describe('createPresignedUrl (S3ConfigGuard)', () => {
-    const CREATE_PRESIGNED = `mutation ($data: createPresignedUrlInput!) {
-      createPresignedUrl(data: $data) { signedUrl cdnUrl }
-    }`;
-
-    it('either returns a Storage shape (S3 configured) or errors via S3ConfigGuard', async () => {
-      const res = await graphql(app, {
-        token,
-        query: CREATE_PRESIGNED,
-        variables: {
-          data: { fileName: 'utilities-e2e.png', storageType: 'image', contentType: 'image/png' },
-        },
-      });
-
-      if (res.body.errors?.length) {
-        // S3 not configured in this env: S3ConfigGuard threw before the
-        // resolver ran. This is the gated/error case.
-        //
-        // DOCUMENTED GAP: the success path (presigned URL returned) is
-        // config-dependent and only asserted when S3 happens to be configured.
-        expect(res.body.errors.length).toBeGreaterThan(0);
-      } else {
-        // S3 IS configured: assert the Storage response shape.
-        const storage = gqlData(res).createPresignedUrl;
-        expect(storage).toEqual(
-          expect.objectContaining({
-            signedUrl: expect.any(String),
-            cdnUrl: expect.any(String),
-          }),
-        );
-        // cdnUrl is `${domain}/${uuid}/${fileName}` — must end with the file name.
-        expect(storage.cdnUrl.endsWith('/utilities-e2e.png')).toBe(true);
-      }
-    });
   });
 });

@@ -34,6 +34,8 @@ export enum ScopeKind {
   Sso = 'sso',
   /** webhook id → webhook.environmentId → project, else explicit environmentId. */
   Webhook = 'webhook',
+  /** file id → file.projectId. */
+  File = 'file',
 }
 
 /**
@@ -70,6 +72,8 @@ export interface ScopeServices {
   getIntegrationEnvironmentId: (integrationId: string) => Promise<string | null>;
   /** environmentId a webhook belongs to. */
   getWebhookEnvironmentId: (webhookId: string) => Promise<string | null>;
+  /** projectId a file belongs to. Only called with a well-formed UUID. */
+  getFileProjectId: (fileId: string) => Promise<string | null>;
 }
 
 const argProjectId = (args: Record<string, any>): string | undefined =>
@@ -226,6 +230,21 @@ const fromWebhook =
     return projectId ? crossCheck(args, projectId) : null;
   };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const fromFile =
+  (services: ScopeServices): ScopeResolver =>
+  async (args) => {
+    // File ids are UUID columns: a malformed id would make the lookup throw
+    // (a 500) instead of resolving nothing.
+    const fileId = args.fileId;
+    if (typeof fileId !== 'string' || !UUID.test(fileId)) {
+      return null;
+    }
+    const projectId = await services.getFileProjectId(fileId);
+    return projectId ? crossCheck(args, projectId) : null;
+  };
+
 export const createScopeResolvers = (
   services: ScopeServices,
 ): Record<ScopeKind, ScopeResolver> => ({
@@ -244,4 +263,5 @@ export const createScopeResolvers = (
   [ScopeKind.Integration]: fromIntegration(services),
   [ScopeKind.Sso]: projectLevelEntity('projectSSOIdentityProvider', services),
   [ScopeKind.Webhook]: fromWebhook(services),
+  [ScopeKind.File]: fromFile(services),
 });

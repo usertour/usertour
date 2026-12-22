@@ -21,7 +21,7 @@ Legend: `[x]` covered · `[ ]` pending · `[~]` documented gap (see note).
 - [x] **projects** — getProjectConfig, getProjectLicenseInfo, updateProjectName, updateProjectLicense (happy-path = documented gap), projectDeletionPreflight, requestProjectDeletionCode, deleteProject (`project-deletion.e2e-spec.ts`: lockout of dashboard / SDK / API key, then purge)
 - [x] **team** — getInvites, getTeamMembers, getInvite, inviteTeamMember, removeTeamMember, changeTeamMemberRole, cancelInvite, activeUserProject
 - [x] **analytics** — queryContentAnalytics, queryContentQuestionAnalytics, queryBizSession, deleteSession, endSession, querySessionDetail, listSessionsDetail, querySessionsByExternalId, queryTooltipTargetMissingSessions, queryTrackerUsers
-- [x] **utilities** — globalConfig, queryOembedInfo (network — graceful-error covered), createPresignedUrl (S3 — branches by env config)
+- [x] **utilities** — globalConfig, queryOembedInfo (network — graceful-error covered)
 - [x] **users** — me, updateUser, changePassword, changeEmail, createOwnedProject, projects(resolveField)
 
 ## Phase 3 — admin (system-admin)
@@ -46,9 +46,6 @@ per-file `IS_SELF_HOSTED_MODE` env toggle.
   non-expired). Error path (invalid license rejected, DB untouched) is covered.
 - **utilities.queryOembedInfo** — real third-party embed fetch not asserted
   (network-flaky); no-provider-match and graceful-error paths are covered.
-- **utilities.createPresignedUrl** — branches on env: with S3 configured the
-  success shape is asserted; the guard-rejection branch is the gap (or vice-versa
-  in a no-S3 env). The test is robust to both.
 - **admin.updateInstanceLicense** — happy-path needs a signed instance license
   (same as projects). require2FA turn-on and last-system-admin guard not exercised
   (would pollute the shared instance singleton).

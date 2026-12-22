@@ -949,13 +949,21 @@ export class ContentService {
   }
 
   async getContent(id: string) {
-    return await this.prisma.content.findUnique({
+    const content = await this.prisma.content.findUnique({
       where: { id, deleted: false },
       include: {
+        environment: { select: { projectId: true } },
         publishedVersion: true,
         contentOnEnvironments: { include: { environment: true, publishedVersion: true } },
       },
     });
+    if (!content) {
+      return null;
+    }
+    return {
+      ...content,
+      projectId: content.projectId ?? content.environment.projectId,
+    };
   }
 
   async getContentVersion(id: string) {

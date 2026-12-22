@@ -1,16 +1,12 @@
 import { Public } from '@/modules/auth/decorators/public.decorator';
 import { UserEntity } from '@/modules/auth/decorators/user.decorator';
-import { S3ConfigGuard } from '@/modules/common/guards/s3-config.guard';
 import { resolveMcpResource, resolveOrigin } from '@/modules/common/utils/resolve-origin.util';
 import { UserDTO } from '@/modules/users/dtos/user.dto';
-import { UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Args, Context, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Context, Query, Resolver } from '@nestjs/graphql';
 import { Request } from 'express';
-import { createPresignedUrlInput } from './dtos/create-presigned-url.input';
 import { GlobalConfigDTO } from './dtos/global-config.dto';
 import { OEmbedDTO } from './dtos/oembed.dto';
-import { StorageDTO } from './dtos/storage.dto';
 import { UtilitiesService } from './services/utilities.service';
 
 @Resolver()
@@ -19,15 +15,6 @@ export class UtilitiesResolver {
     private utilitiesService: UtilitiesService,
     private configService: ConfigService,
   ) {}
-
-  @UseGuards(S3ConfigGuard)
-  @Mutation(() => StorageDTO)
-  async createPresignedUrl(
-    @UserEntity() user: UserDTO,
-    @Args('data') data: createPresignedUrlInput,
-  ) {
-    return this.utilitiesService.createPresignedUrl(user.id, data);
-  }
 
   @Query(() => OEmbedDTO)
   async queryOembedInfo(@UserEntity() _: UserDTO, @Args('url') url: string) {

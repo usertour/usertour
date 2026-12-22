@@ -42,7 +42,7 @@ import type { BuilderTypeConfig } from '@/pages/contents/components/builder/core
 
 export interface UseTypeEditorReturn<TData, TUIState> {
   data: TData;
-  updateData: (updates: Partial<TData>) => void;
+  updateData: (updates: Partial<TData> | ((prev: TData) => Partial<TData>)) => void;
   uiState: TUIState;
   setUIState: Dispatch<SetStateAction<TUIState>>;
   isLoading: boolean;
@@ -77,15 +77,16 @@ export const useTypeEditor = <TData, TUIState = undefined>(
   // so the abstraction is read-time normalization + write-time
   // materialization, no separate seeding effect.
   const updateData = useCallback(
-    (updates: Partial<TData>) => {
+    (updates: Partial<TData> | ((prev: TData) => Partial<TData>)) => {
       setCurrentVersion((prev) => {
         if (!prev) {
           return prev;
         }
         const normalized = normalizeData(prev.data as TData | undefined);
+        const patch = typeof updates === 'function' ? updates(normalized) : updates;
         return {
           ...prev,
-          data: { ...normalized, ...updates },
+          data: { ...normalized, ...patch },
         };
       });
     },

@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, CardContent, CardFooter, CardHeader, CardTitle, ScrollArea } from '@usertour/ui';
+import { Button, CardContent, CardHeader, CardTitle, ScrollArea } from '@usertour/ui';
 import { useContentList } from '@/pages/contents/components/builder/hooks/use-content-list';
 import { RiAddCircleLine, RiArrowLeftSLine, SpinnerIcon } from '@usertour/icons';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +10,11 @@ import { AttributeBizTypes, Attribute, RulesCondition } from '@usertour/types';
 import { cuid } from '@usertour/helpers';
 import { useCallback, useEffect } from 'react';
 import { ContentTrigger } from '@/pages/contents/components/builder/components/content-trigger';
-import { useBuilderStore, useProjectId } from '@/pages/contents/components/builder/core';
+import {
+  useBuilderStore,
+  useProjectId,
+  useSubViewCommitter,
+} from '@/pages/contents/components/builder/core';
 import {
   TriggerProvider,
   useTriggerContext,
@@ -19,6 +23,7 @@ import { useFlowEditor } from '@/pages/contents/components/builder/flow/use-flow
 import { useSeedStepFromRoute } from '@/pages/contents/components/builder/flow/use-seed-step-from-route';
 import { useToken } from '@/pages/contents/components/builder/hooks/use-token';
 import { useListAttributesQuery } from '@usertour/data';
+import { SubViewSaveFooter } from '@/pages/contents/components/builder/components/sidebar';
 
 const FlowBuilderTriggerHeader = () => {
   const currentContent = useBuilderStore((state) => state.currentContent);
@@ -63,36 +68,33 @@ const FlowBuilderTriggerBody = (props: { attributes: Attribute[]; loading: boole
   const handleOnActionsChange = (actions: RulesCondition[], index: number) => {
     setShowError(false);
     updateCurrentStep((step) => {
-      if (step.trigger?.[index]) {
-        step.trigger[index].actions = [...actions];
-      } else {
-        step.trigger = [{ actions, conditions: [], id: cuid() }];
-      }
-      return step;
+      const triggers = step.trigger ?? [];
+      const nextTrigger = triggers[index]
+        ? triggers.map((item, i) => (i === index ? { ...item, actions: [...actions] } : item))
+        : [{ actions: [...actions], conditions: [], id: cuid() }];
+      return { ...step, trigger: nextTrigger };
     });
   };
 
   const handleOnConditonsChange = (conditions: RulesCondition[], index: number) => {
     setShowError(false);
     updateCurrentStep((step) => {
-      if (step.trigger?.[index]) {
-        step.trigger[index].conditions = [...conditions];
-      } else {
-        step.trigger = [{ conditions, actions: [], id: cuid() }];
-      }
-      return step;
+      const triggers = step.trigger ?? [];
+      const nextTrigger = triggers[index]
+        ? triggers.map((item, i) => (i === index ? { ...item, conditions: [...conditions] } : item))
+        : [{ conditions: [...conditions], actions: [], id: cuid() }];
+      return { ...step, trigger: nextTrigger };
     });
   };
 
   const handleOnWaitChange = (wait: number, index: number) => {
     setShowError(false);
     updateCurrentStep((step) => {
-      if (step.trigger?.[index]) {
-        step.trigger[index].wait = wait;
-      } else {
-        step.trigger = [{ conditions: [], actions: [], wait, id: cuid() }];
-      }
-      return step;
+      const triggers = step.trigger ?? [];
+      const nextTrigger = triggers[index]
+        ? triggers.map((item, i) => (i === index ? { ...item, wait } : item))
+        : [{ conditions: [], actions: [], wait, id: cuid() }];
+      return { ...step, trigger: nextTrigger };
     });
   };
 
@@ -175,19 +177,17 @@ const FlowBuilderTriggerFooter = (props: { attributes: Attribute[] }) => {
   const setCurrentVersion = useBuilderStore((state) => state.setCurrentVersion);
   const { currentStep, exitToFlow } = useFlowEditor();
   const { setShowError } = useTriggerContext();
-  const { t } = useTranslation();
 
-  // Commit the edited trigger into the currentVersion draft, then return to
-  // the flow overview. Auto-save (FSM) persists it — no per-step mutation,
-  // no re-fetch.
-  const handleSave = useCallback(() => {
+  // Commit the edited trigger into the currentVersion draft without navigating;
+  // shared by the Save button and BuilderLeaveGuard's Save & Leave.
+  const commitTrigger = useCallback((): boolean => {
     setShowError(false);
     // Don't gate on currentStep.id — a not-yet-saved new step has a cvid but
     // no server id yet (auto-save backfills it). Requiring id here silently
     // dropped triggers added to a fresh step during the auto-save round-trip /
     // error window. Commit into the draft by cvid, same as flow-detail.
     if (!currentStep || !currentStep.trigger || !attributes) {
-      return;
+      return false;
     }
     for (let index = 0; index < currentStep.trigger.length; index++) {
       const { actions, conditions } = currentStep.trigger[index];
@@ -197,18 +197,18 @@ const FlowBuilderTriggerFooter = (props: { attributes: Attribute[] }) => {
         currentStep,
       });
       if (hasError(conditions, attributes)) {
-        return;
+        return false;
       }
       // Incomplete actions: signal the outer ContentError so the trigger
       // card lights up red and the tooltip surfaces a reason — otherwise
       // Save would silent-return with no visible cue.
       if (actionFailures.length > 0) {
         setShowError(true);
-        return;
+        return false;
       }
       if (conditions.length === 0 || actions.length === 0) {
         setShowError(true);
-        return;
+        return false;
       }
     }
     const { trigger, cvid } = currentStep;
@@ -224,16 +224,24 @@ const FlowBuilderTriggerFooter = (props: { attributes: Attribute[] }) => {
         ),
       };
     });
-    exitToFlow();
-  }, [currentStep, attributes, currentVersion, setShowError, setCurrentVersion, exitToFlow]);
+    return true;
+  }, [currentStep, attributes, currentVersion, setShowError, setCurrentVersion]);
 
-  return (
-    <CardFooter className="flex-none border-t border-border/50 p-4">
-      <Button className="w-full h-10" onClick={handleSave}>
-        {t('contentBuilder.common.save')}
-      </Button>
-    </CardFooter>
-  );
+  useSubViewCommitter({
+    // Normalize an empty/null trigger on a loaded step to `[]` so adding the
+    // first trigger isn't mistaken for initial seeding and marks the view dirty.
+    draft: currentStep ? (currentStep.trigger ?? []) : null,
+    resetKey: currentStep?.cvid,
+    commit: commitTrigger,
+  });
+
+  const handleSave = useCallback(() => {
+    if (commitTrigger()) {
+      exitToFlow();
+    }
+  }, [commitTrigger, exitToFlow]);
+
+  return <SubViewSaveFooter onSave={handleSave} />;
 };
 
 // Trigger-editing content. The floating panel chrome is provided by the

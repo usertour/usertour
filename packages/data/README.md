@@ -65,6 +65,7 @@ A module with a document of its name under `src/documents` owns that document; a
 | `hooks/content.ts` | Contents, versions, publish records, the builder's content list and version writes |
 | `hooks/environments.ts` | Environments and the installation check |
 | `hooks/events.ts` | Event definitions |
+| `hooks/files.ts` | Project file uploads: register, then verify and publish |
 | `hooks/identity-verification.ts` | Identity verification settings |
 | `hooks/integrations.ts` | Integrations and their object mappings |
 | `hooks/localizations.ts` | Localizations and version translations |
@@ -75,7 +76,6 @@ A module with a document of its name under `src/documents` owns that document; a
 | `hooks/segments.ts` | Segments and segment membership |
 | `hooks/sessions.ts` | Sessions: list, detail, export rows, end and delete |
 | `hooks/sso.ts` | SSO providers and the project's SSO settings |
-| `hooks/storage.ts` | Presigned upload URLs |
 | `hooks/subscription.ts` | Billing sessions and the subscription |
 | `hooks/team.ts` | Members, invites and the active project |
 | `hooks/themes.ts` | Themes |

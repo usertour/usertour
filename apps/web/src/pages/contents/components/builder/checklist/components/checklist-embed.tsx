@@ -24,12 +24,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useBuilderConfig, useProjectId } from '@/pages/contents/components/builder/core';
 import { useCurrentTheme } from '@/pages/contents/components/builder/hooks/use-current-theme';
 import { useOembedInfo } from '@/pages/contents/components/builder/hooks/use-oembed-info';
-import { useUpload } from '@/hooks/use-upload';
 import { useChecklistEditor } from '@/pages/contents/components/builder/checklist/use-checklist-editor';
 
 export const ChecklistEmbed = () => {
   const { data: localData, currentItem, updateData: updateLocalData } = useChecklistEditor();
-  const { upload } = useUpload();
   const theme = useCurrentTheme({ fallbackToDefault: true });
   const { shouldShowMadeWith = true } = useBuilderConfig();
   const projectId = useProjectId();
@@ -97,7 +95,6 @@ export const ChecklistEmbed = () => {
               <ChecklistPopperContentBody>
                 <ContentEditor
                   zIndex={BUILDER_Z.canvas}
-                  customUploadRequest={upload}
                   initialValue={localData.content}
                   onValueChange={handleContentChange}
                   projectId={projectId}

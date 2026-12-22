@@ -18,6 +18,7 @@ import { SubscriptionResolver } from '@/modules/subscription/subscription.resolv
 import { TeamResolver } from '@/modules/team/resolvers/team.resolver';
 import { ThemesResolver } from '@/modules/themes/themes.resolver';
 import { WebhooksResolver } from '@/modules/webhooks/webhooks.resolver';
+import { FilesResolver } from '@/modules/files/files.resolver';
 
 import { ENDPOINT_CAPABILITY } from './endpoint-capability.map';
 import { PermissionGuard } from './permission.guard';
@@ -48,6 +49,7 @@ const RESOLVERS: Record<string, new (...args: any[]) => any> = {
   team: TeamResolver,
   themes: ThemesResolver,
   webhooks: WebhooksResolver,
+  files: FilesResolver,
 };
 
 /**

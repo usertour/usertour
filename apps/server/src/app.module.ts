@@ -37,6 +37,7 @@ import { McpModule } from './mcp/mcp.module';
 import { OAuthModule } from '@/modules/oauth/oauth.module';
 import { IntegrationsModule } from '@/modules/integrations/integrations.module';
 import { WebhooksModule } from '@/modules/webhooks/webhooks.module';
+import { FilesModule } from '@/modules/files/files.module';
 import { LicenseModule } from '@/modules/license/license.module';
 import { CommonModule } from '@/modules/common/common.module';
 import { HealthModule } from '@/modules/health/health.module';
@@ -172,6 +173,7 @@ import { Logger } from '@nestjs/common';
     SubscriptionModule,
     IntegrationsModule,
     WebhooksModule,
+    FilesModule,
     AuditModule,
     LicenseModule,
     OpenAPIModule,
