@@ -108,6 +108,8 @@ const ENDPOINT_ROLES: Record<string, Role[]> = {
   'webhooks.rotateWebhookSecret': W,
   'webhooks.sendWebhookTestEvent': W,
   'webhooks.resendWebhookMessage': W,
+  'files.createFileUpload': W,
+  'files.completeFileUpload': W,
   // localizations
   'localizations.createLocalization': W,
   'localizations.updateLocalization': W,
@@ -175,8 +177,8 @@ const ENDPOINT_ROLES: Record<string, Role[]> = {
 };
 
 describe('endpoint → capability compatibility baseline', () => {
-  it('snapshot covers exactly the same 132 endpoints as the capability map', () => {
-    expect(Object.keys(ENDPOINT_ROLES).length).toBe(132);
+  it('snapshot covers exactly the same 134 endpoints as the capability map', () => {
+    expect(Object.keys(ENDPOINT_ROLES).length).toBe(134);
     expect(Object.keys(ENDPOINT_ROLES).sort()).toEqual(Object.keys(ENDPOINT_CAPABILITY).sort());
   });
 

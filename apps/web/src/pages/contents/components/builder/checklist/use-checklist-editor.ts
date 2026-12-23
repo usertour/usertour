@@ -30,6 +30,7 @@ export interface UseChecklistEditorReturn {
   currentItem: ChecklistItemType | null;
   setCurrentItem: React.Dispatch<React.SetStateAction<ChecklistItemType | null>>;
   removeItem: (id: string) => void;
+  commitCurrentItem: () => void;
   saveCurrentItem: () => void;
   startCreateItem: () => void;
   gotoItem: (id: string) => void;
@@ -68,9 +69,9 @@ export const useChecklistEditor = (): UseChecklistEditorReturn => {
     navigate('item/new');
   }, [navigate]);
 
-  // Commit the currentItem draft: update in place if its id already exists,
-  // otherwise append (the new-item case).
-  const saveCurrentItem = useCallback(() => {
+  // Commit the currentItem draft into currentVersion without navigating;
+  // shared by saveCurrentItem and BuilderLeaveGuard's Save & Leave.
+  const commitCurrentItem = useCallback(() => {
     if (!currentItem) {
       return;
     }
@@ -80,9 +81,13 @@ export const useChecklistEditor = (): UseChecklistEditorReturn => {
         ? items.map((item) => (item.id === currentItem.id ? currentItem : item))
         : [...items, currentItem],
     });
+  }, [currentItem, items, editor.updateData]);
+
+  const saveCurrentItem = useCallback(() => {
+    commitCurrentItem();
     // Exit the per-item edit sub-view back to the main checklist view.
     navigate('..');
-  }, [currentItem, items, editor.updateData, navigate]);
+  }, [commitCurrentItem, navigate]);
 
   return {
     data,
@@ -90,6 +95,7 @@ export const useChecklistEditor = (): UseChecklistEditorReturn => {
     currentItem,
     setCurrentItem,
     removeItem: itemList.removeById,
+    commitCurrentItem,
     saveCurrentItem,
     startCreateItem,
     gotoItem,

@@ -95,6 +95,8 @@ export enum Capability {
   // outbound webhooks
   WebhookRead = 'webhook:read',
   WebhookManage = 'webhook:manage',
+  // files (images uploaded to the project's file storage)
+  FileUpload = 'file:upload',
   // project
   ProjectRead = 'project:read',
   ProjectActivate = 'project:activate',

@@ -2,6 +2,8 @@ import { NoPermissionError } from '@/modules/common/errors/errors';
 
 import { ScopeKind, type ScopeServices, createScopeResolvers } from './scope-resolver.registry';
 
+const FILE_ID = '3f1c2a9e-8b7d-4c6e-9a1f-2b3c4d5e6f70';
+
 describe('scope resolvers', () => {
   // proj-1 owns env-1 and entities *-1; proj-2 owns env-2 (for cross-project checks).
   const services: ScopeServices = {
@@ -21,6 +23,12 @@ describe('scope resolvers', () => {
     getIntegrationEnvironmentId: async (integrationId) =>
       integrationId === 'int-1' ? 'env-1' : null,
     getWebhookEnvironmentId: async (webhookId) => (webhookId === 'wh-1' ? 'env-1' : null),
+    getFileProjectId: async (fileId) => {
+      if (!/^[0-9a-f-]{36}$/i.test(fileId)) {
+        throw new Error('Prisma rejects a malformed UUID');
+      }
+      return fileId === FILE_ID ? 'proj-1' : null;
+    },
   };
   const resolvers = createScopeResolvers(services);
 
@@ -190,6 +198,25 @@ describe('scope resolvers', () => {
     it('throws when a client-supplied projectId disagrees (cross-project IDOR)', async () => {
       await expect(
         resolvers[ScopeKind.Webhook]({ data: { id: 'wh-1' }, projectId: 'proj-2' }),
+      ).rejects.toBeInstanceOf(NoPermissionError);
+    });
+  });
+
+  describe('File', () => {
+    it('derives project from the file id', async () => {
+      expect(await resolvers[ScopeKind.File]({ fileId: FILE_ID })).toEqual({ projectId: 'proj-1' });
+    });
+    it('resolves nothing for a malformed or unknown file id, without looking it up', async () => {
+      expect(await resolvers[ScopeKind.File]({ fileId: 'not-a-uuid' })).toBeNull();
+      expect(await resolvers[ScopeKind.File]({ fileId: 42 })).toBeNull();
+      expect(await resolvers[ScopeKind.File]({})).toBeNull();
+      expect(
+        await resolvers[ScopeKind.File]({ fileId: '00000000-0000-4000-8000-000000000000' }),
+      ).toBeNull();
+    });
+    it('throws when a client-supplied projectId disagrees', async () => {
+      await expect(
+        resolvers[ScopeKind.File]({ fileId: FILE_ID, projectId: 'proj-2' }),
       ).rejects.toBeInstanceOf(NoPermissionError);
     });
   });

@@ -20,6 +20,14 @@ export interface BuilderProviderMethods {
   // failure and useBuilderInit gates its history-clear on the result.
   fetchContentAndVersion: (contentId: string) => Promise<boolean>;
   setAutoSaveValidator: (fn: ((version: ContentVersion) => boolean) | null) => void;
+  /**
+   * Registers a committer for the active sub-view's local draft buffer (step,
+   * tab, block, item, target, tooltip). Pass null on unmount. Returns true
+   * when committed (or nothing to commit), false when validation failed.
+   */
+  setSubViewCommitter: (fn: (() => boolean) | null) => void;
+  /** Commits the active sub-view's draft into `currentVersion`, if any. */
+  commitSubView: () => boolean;
 }
 
 // The builder's full identity + static options, passed to BuilderProvider

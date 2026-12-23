@@ -208,7 +208,6 @@ export const PopperEditor = (props: PopperEditorProps) => {
     zIndex = 0,
     initialValue = [],
     onValueChange,
-    customUploadRequest,
     showToolbar: isShowToolBar = true,
     attributes,
     isInline = false,
@@ -228,7 +227,6 @@ export const PopperEditor = (props: PopperEditorProps) => {
     withLinks: true,
     onValueChange,
     zIndex,
-    customUploadRequest,
     attributes,
     ElementComponent: Element,
     LeafComponent: Leaf,
@@ -290,14 +288,7 @@ PopperEditor.displayName = 'PopperEditor';
  * Minimal inline editor for single-line input with user attributes
  */
 export const PopperEditorMini = (props: PopperEditorProps) => {
-  const {
-    zIndex = 0,
-    initialValue = [],
-    onValueChange,
-    customUploadRequest,
-    attributes,
-    className,
-  } = props;
+  const { zIndex = 0, initialValue = [], onValueChange, attributes, className } = props;
   const { t } = useTranslation();
 
   const { editor, setEditorRef, handleSlateChange, contextValue, renderElement, renderLeaf } =
@@ -305,7 +296,6 @@ export const PopperEditorMini = (props: PopperEditorProps) => {
       withLinks: false, // Mini editor doesn't support links
       onValueChange,
       zIndex,
-      customUploadRequest,
       attributes,
       ElementComponent: Element,
       LeafComponent: Leaf,

@@ -69,6 +69,7 @@ export async function teardownProject(prisma: PrismaService, projectId: string):
   // OutboundMessage rows (and their OutboundDelivery attempts) cascade with their webhook.
   await prisma.webhook.deleteMany({ where: { environmentId } });
   await prisma.invite.deleteMany({ where: { projectId } });
+  await prisma.file.deleteMany({ where: { projectId } });
   await prisma.environmentSigningSecret.deleteMany({ where: { environmentId } });
   await prisma.environment.deleteMany({ where: { projectId } });
   await prisma.userOnProject.deleteMany({ where: { projectId } });

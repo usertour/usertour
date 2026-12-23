@@ -105,6 +105,7 @@ describe('capability coverage tripwire — every write capability derives or is 
     'billing', // web-only (updateProjectLicense carries @AuditWeb)
     'team', // web-only mutations (@AuditWeb member)
     'sso', // web-only mutations (@AuditWeb sso_provider)
+    'file', // web-only uploads; not audited — the mutation that puts the URL to use is
   ]);
   // `activate` = switching the active project in the UI — the adjudicated
   // unaudited activeUserProject, not a durable write.

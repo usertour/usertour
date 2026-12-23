@@ -128,3 +128,19 @@ describe('Cursor 3.14 DCR shape', () => {
     }
   });
 });
+
+describe('Antigravity DCR shape', () => {
+  it('accepts local and Remote Agents OAuth callbacks over https', () => {
+    for (const uri of [
+      'https://antigravity.google/oauth-callback',
+      'https://antigravity.google.com/oauth/callback',
+    ]) {
+      expect(isAllowedRedirectUri(uri)).toBe(true);
+    }
+  });
+
+  it('rejects non-https and spoofing lookalike hosts for Antigravity', () => {
+    expect(isAllowedRedirectUri('http://antigravity.google/oauth-callback')).toBe(false);
+    expect(isAllowedRedirectUri('https://antigravity.google.evil.com/oauth-callback')).toBe(false);
+  });
+});

@@ -18,8 +18,6 @@ export {
   ContentEditorSideBarType,
 } from '@usertour/types';
 export type {
-  ContentEditorUploadRequestOption,
-  ContentEditorUploadFunc,
   ContentEditorButtonData,
   ContentEditorWidth,
   ContentEditorHeight,
@@ -51,7 +49,6 @@ export interface ContentEditorProps {
   projectId: string;
   className?: string;
   style?: React.CSSProperties;
-  customUploadRequest?: (file: File) => Promise<string>;
   onValueChange?: (value: ContentEditorRoot[]) => void;
   getOembedInfo?: (url: string) => Promise<ContentOmbedInfo>;
   initialValue?: ContentEditorRoot[];
@@ -122,7 +119,6 @@ export type ContentEditorContextProps = ContentEditorProps & {
 export type PopperEditorProps = {
   onPositionChange?: (isBottom: boolean) => void;
   onValueChange?: (value: Descendant[]) => void;
-  customUploadRequest?: (file: File) => Promise<string>;
   isBottom?: boolean;
   zIndex: number;
   showToolbar?: boolean;

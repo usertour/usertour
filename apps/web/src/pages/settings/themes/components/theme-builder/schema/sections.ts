@@ -1,5 +1,6 @@
 import {
   AvatarType,
+  FilePurpose,
   MissingTooltipTargetBehavior,
   ModalPosition,
   ProgressBarPosition,
@@ -900,6 +901,7 @@ export const builderSections: BuilderSection[] = [
             path: 'resourceCenter.headerBackground.imageUrl',
             label: 'themeBuilder.subSections.uploadBackgroundImage',
             description: 'themeBuilder.descriptions.pngJpgSvg',
+            purpose: FilePurpose.THEME_IMAGE,
             visibleWhen: (s) => s.resourceCenter?.headerBackground.type === 'image',
           },
         ],
@@ -916,7 +918,7 @@ export const builderSections: BuilderSection[] = [
             path: 'resourceCenter.logoUrl',
             label: '',
             description: 'themeBuilder.descriptions.logoSpec',
-            maxSizeBytes: 2 * 1024 * 1024,
+            purpose: FilePurpose.THEME_IMAGE,
             previewAspect: 'wide',
           },
         ],
@@ -1025,6 +1027,7 @@ export const builderSections: BuilderSection[] = [
         path: 'resourceCenterLauncherButton.iconUrl',
         label: 'themeBuilder.subSections.customIcon',
         description: 'themeBuilder.descriptions.customIconSpec',
+        purpose: FilePurpose.THEME_IMAGE,
         visibleWhen: (s) => s.resourceCenterLauncherButton?.iconType === 'custom',
       },
       {

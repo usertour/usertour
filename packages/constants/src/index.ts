@@ -29,3 +29,4 @@ export * from './constants/content-editor-path';
 export * from './constants/resource-center';
 export * from './constants/webhook';
 export * from './constants/integration';
+export * from './constants/file';

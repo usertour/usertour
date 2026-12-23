@@ -26,7 +26,6 @@ import {
 } from '@usertour/types';
 import { forwardRef, useState } from 'react';
 import { type Theme } from '@usertour/data';
-import { useUpload } from '@/hooks/use-upload';
 import { useOembedInfo } from '@/pages/contents/components/builder/hooks/use-oembed-info';
 import { useBuilderConfig } from '@/pages/contents/components/builder/core';
 
@@ -64,8 +63,6 @@ export const ContentPopper = forwardRef<HTMLDivElement, ContentPopperProps>(
     const getOembedInfo = useOembedInfo();
     const { globalStyle, themeSetting } = useSettingsStyles(theme?.settings);
     const { shouldShowMadeWith = true } = useBuilderConfig();
-
-    const { upload } = useUpload();
 
     const handleEditorValueChange = (value: any) => {
       setData(value);
@@ -139,7 +136,6 @@ export const ContentPopper = forwardRef<HTMLDivElement, ContentPopperProps>(
                 // curtain needs it), so editor overlays must clear the lifted
                 // surface — canvas would tie with it and lose under backdrop.
                 zIndex={BUILDER_Z.canvasOverlay}
-                customUploadRequest={upload}
                 initialValue={data}
                 attributes={attributeList}
                 enabledElementTypes={enabledElementTypes}

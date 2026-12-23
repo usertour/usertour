@@ -1,7 +1,7 @@
 # 0023: Project deletion — soft delete now, purge after a grace period
 
 - **Date:** 2026-12-12
-- **Status:** Accepted
+- **Status:** Accepted — §6 purge amended by [0024](0024-project-file-storage.md) (the purge also deletes the project's uploaded files, which may stay in CDN caches up to a day longer); everything else stands
 
 ## Context
 

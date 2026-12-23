@@ -5,7 +5,6 @@ import { CONTENT_ACTION_CAPABILITIES, cuid } from '@usertour/helpers';
 import {
   Button,
   CardContent,
-  CardFooter,
   CardHeader,
   CardTitle,
   Input,
@@ -15,7 +14,7 @@ import {
 } from '@usertour/ui';
 import { useAttributeList } from '@/hooks/use-attribute-list';
 import { useContentList } from '@/pages/contents/components/builder/hooks/use-content-list';
-import { RiArrowLeftSLine, SpinnerIcon } from '@usertour/icons';
+import { RiArrowLeftSLine } from '@usertour/icons';
 import { Conditions, DEFAULT_CONDITION_TYPES } from '@/components/conditions';
 import { Actions } from '@/components/editor';
 import { useListEventsQuery, useListSegmentsQuery } from '@usertour/data';
@@ -23,7 +22,11 @@ import { ChecklistItemType, ContentDataType, RulesCondition, RulesType } from '@
 import { useId, useLayoutEffect } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useEnvironmentId, useProjectId } from '@/pages/contents/components/builder/core';
+import {
+  useEnvironmentId,
+  useProjectId,
+  useSubViewCommitter,
+} from '@/pages/contents/components/builder/core';
 import {
   defaultChecklistItem,
   useChecklistEditor,
@@ -31,7 +34,10 @@ import {
 import { useActionsSaveGate } from '@/pages/contents/components/builder/hooks/use-actions-save-gate';
 import { useConditionsSaveGate } from '@/pages/contents/components/builder/hooks/use-conditions-save-gate';
 import { useToken } from '@/pages/contents/components/builder/hooks/use-token';
-import { FloatingSidebarPanel } from '@/pages/contents/components/builder/components/sidebar';
+import {
+  FloatingSidebarPanel,
+  SubViewSaveFooter,
+} from '@/pages/contents/components/builder/components/sidebar';
 
 const ChecklistItemHeader = () => {
   const { backToChecklist, setCurrentItem } = useChecklistEditor();
@@ -181,30 +187,37 @@ const ChecklistItemBody = () => {
 };
 
 const ChecklistItemFooter = () => {
-  const { saveCurrentItem, currentItem, isLoading } = useChecklistEditor();
-  const { t } = useTranslation();
+  const { commitCurrentItem, saveCurrentItem, currentItem, isLoading } = useChecklistEditor();
   const conditionsGate = useConditionsSaveGate();
   const actionsGate = useActionsSaveGate();
-  const handleSave = () => {
+  const validate = () => {
     // Conditions and actions are validated by different schema registries —
     // routing actions through the conditions gate (as the v1 wiring did)
     // silently no-ops because no condition schema matches an action type.
     if (!conditionsGate(currentItem?.completeConditions, currentItem?.onlyShowTaskConditions)) {
-      return;
+      return false;
     }
     if (!actionsGate(currentItem?.clickedActions)) {
+      return false;
+    }
+    return true;
+  };
+  useSubViewCommitter({
+    draft: currentItem,
+    resetKey: currentItem?.id,
+    commit: () => {
+      if (!validate()) return false;
+      commitCurrentItem();
+      return true;
+    },
+  });
+  const handleSave = () => {
+    if (!validate()) {
       return;
     }
     saveCurrentItem();
   };
-  return (
-    <CardFooter className="flex-none border-t border-border/50 p-4">
-      <Button className="w-full h-10" disabled={isLoading} onClick={handleSave}>
-        {isLoading && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}
-        {t('contentBuilder.common.save')}
-      </Button>
-    </CardFooter>
-  );
+  return <SubViewSaveFooter isLoading={isLoading} onSave={handleSave} />;
 };
 
 export const ChecklistItem = () => {

@@ -37,6 +37,7 @@ fragment ContentFields on Content {
   config
   type
   environmentId
+  projectId
   editedVersionId
   publishedVersionId
   published

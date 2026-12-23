@@ -19,8 +19,6 @@ export interface UseSlateEditorOptions {
   onValueChange?: (value: Descendant[]) => void;
   /** z-index for context */
   zIndex?: number;
-  /** Custom upload request handler */
-  customUploadRequest?: PopperEditorProps['customUploadRequest'];
   /** User attributes for the editor */
   attributes?: PopperEditorProps['attributes'];
   /** Element renderer component */
@@ -66,7 +64,6 @@ export const useSlateEditor = (options: UseSlateEditorOptions): UseSlateEditorRe
     withLinks = true,
     onValueChange,
     zIndex = 0,
-    customUploadRequest,
     attributes,
     ElementComponent,
     LeafComponent,
@@ -117,11 +114,10 @@ export const useSlateEditor = (options: UseSlateEditorOptions): UseSlateEditorRe
       zIndex,
       container: editorRef,
       isEditorHover,
-      customUploadRequest,
       setIsEditorHover,
       attributes,
     }),
-    [zIndex, editorRef, isEditorHover, customUploadRequest, attributes],
+    [zIndex, editorRef, isEditorHover, attributes],
   );
 
   // Memoize mouse event handlers

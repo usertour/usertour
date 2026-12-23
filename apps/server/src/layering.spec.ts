@@ -27,6 +27,7 @@ const LAYERS: Record<string, Layer> = {
   openapi: 'entrypoints', // REST v1
   mcp: 'entrypoints',
   'web-socket': 'entrypoints', // the gateways and their socket plumbing; the delivery runtime is modules/delivery
+  cli: 'entrypoints', // operational CLIs compiled into dist/cli/
 
   // ── modules: business and infrastructure alike, each with its thin GraphQL adapter ──
   modules: 'modules',

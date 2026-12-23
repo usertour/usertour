@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBlocker, useParams } from 'react-router-dom';
 import { useEvent } from 'react-use';
+import { useHasPendingUploads } from '@/hooks/use-pending-uploads';
 import {
   useBuilderMethods,
+  useBuilderStore,
   useIsBusy,
   useSaveState,
 } from '@/pages/contents/components/builder/core';
@@ -17,8 +19,9 @@ import { LeaveConfirmDialog } from '@/pages/contents/components/builder/core/lif
 //                    back/forward, navigate()).
 //
 // `hasUnsavedWork` folds every state that means "don't lose this": a save in
-// flight (isBusy), local edits not yet saved (dirty), and a failed save that
-// still holds local state (error). 'idle' / 'saved' are clean and let
+// flight (isBusy), local edits not yet saved (dirty), a failed save that
+// still holds local state (error), and an image still uploading (leaving
+// aborts it, and it isn't in the draft yet). 'idle' / 'saved' are clean and let
 // navigation through. 'conflict' also passes: the draft can never be saved
 // from this mount (the conflict dialog already said so), and blocking would
 // offer a "save and leave" that is guaranteed to fail.
@@ -35,10 +38,17 @@ import { LeaveConfirmDialog } from '@/pages/contents/components/builder/core/lif
 // `/env/:envId/:contentType/:contentId/builder/*`, and switching between
 // them keeps the draft mounted, so there is nothing to lose there.
 export const BuilderLeaveGuard = () => {
-  const { saveContent } = useBuilderMethods();
+  const { saveContent, commitSubView } = useBuilderMethods();
   const saveState = useSaveState();
+  const subViewDirty = useBuilderStore((s) => s.subViewDirty);
   const isBusy = useIsBusy();
-  const hasUnsavedWork = isBusy || saveState.status === 'dirty' || saveState.status === 'error';
+  const isUploading = useHasPendingUploads();
+  const hasUnsavedWork =
+    isBusy ||
+    isUploading ||
+    subViewDirty ||
+    saveState.status === 'dirty' ||
+    saveState.status === 'error';
 
   useEvent('beforeunload', (event: BeforeUnloadEvent) => {
     if (hasUnsavedWork) {
@@ -84,7 +94,17 @@ export const BuilderLeaveGuard = () => {
     <LeaveConfirmDialog
       open={blocker.state === 'blocked'}
       leaving={leaving}
+      uploading={isUploading}
       onSaveAndLeave={async () => {
+        // Commit any active sub-view draft (flow step, RC tab/block, checklist
+        // item, launcher target/tooltip, embed target) into `currentVersion`
+        // first so `saveContent()` persists it too. If sub-view validation
+        // fails, stay put so its error cues remain visible.
+        if (!commitSubView()) {
+          endLeave();
+          blockerRef.current.reset?.();
+          return;
+        }
         const attempt = leaveAttemptRef.current + 1;
         leaveAttemptRef.current = attempt;
         setLeaving(true);

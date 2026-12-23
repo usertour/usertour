@@ -1259,6 +1259,28 @@ export const ENDPOINTS: Endpoint[] = [
     }),
   },
 
+  // --- files (create: scope project; complete: scope file) ---
+  {
+    key: 'files.createFileUpload',
+    tier: 'W',
+    op: 'mutation',
+    doc: 'mutation($d:CreateFileUploadInput!){createFileUpload(data:$d){__typename}}',
+    vars: (s) => ({
+      d: { projectId: s.projectId, purpose: 'CONTENT_IMAGE', contentType: 'image/png', size: 1024 },
+    }),
+  },
+  {
+    // Consumes its fixture: completing an upload that never reached storage
+    // deletes the row.
+    key: 'files.completeFileUpload',
+    tier: 'W',
+    op: 'mutation',
+    doc: 'mutation($f:String!){completeFileUpload(fileId:$f){__typename}}',
+    vars: (s, role) => ({
+      f: pickByRole(role, { owner: s.fileForOwnerComplete, admin: s.fileForAdminComplete }),
+    }),
+  },
+
   // --- audit (scope: project) ---
   {
     key: 'audit.auditLogs',

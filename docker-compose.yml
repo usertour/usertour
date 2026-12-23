@@ -7,6 +7,11 @@ services:
       - "8011:80"
     env_file:
       - .env
+    environment:
+      # Uploaded files, when no S3 storage is configured in .env
+      - STORAGE_LOCAL_PATH=/app/storage
+    volumes:
+      - file_storage:/app/storage
     depends_on:
       postgres:
         condition: service_healthy
@@ -45,3 +50,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  file_storage:

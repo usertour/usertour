@@ -6,6 +6,7 @@ import {
   SpinnerIcon,
 } from '@usertour/icons';
 import { useTranslation } from 'react-i18next';
+import { useHasPendingUploads } from '@/hooks/use-pending-uploads';
 import { useSaveState } from '@/pages/contents/components/builder/core';
 import type { SaveState } from '@/pages/contents/components/builder/core/builder-store';
 
@@ -25,9 +26,24 @@ export interface SidebarFooterProps {
 // state muted means the footer only draws the eye when something is wrong —
 // the previous footer showed a green "Saved" for dirty/error/conflict alike,
 // i.e. claimed "saved" while a save was pending or had failed.
-const SaveStatusIndicator = (props: { saveState: SaveState; onRetry: () => void }) => {
-  const { saveState, onRetry } = props;
+const SaveStatusIndicator = (props: {
+  saveState: SaveState;
+  isUploading: boolean;
+  onRetry: () => void;
+}) => {
+  const { saveState, isUploading, onRetry } = props;
   const { t } = useTranslation();
+
+  // An image upload ends in an edit that still has to be saved, so it reads
+  // as "in progress" ahead of whatever the save FSM says right now.
+  if (isUploading) {
+    return (
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <SpinnerIcon className="size-3.5 animate-spin" />
+        {t('components.upload.uploading')}
+      </span>
+    );
+  }
 
   if (saveState.status === 'saving') {
     return (
@@ -90,15 +106,16 @@ export const SidebarFooter = (props: SidebarFooterProps) => {
   const { onSave } = props;
   const { t } = useTranslation();
   const saveState = useSaveState();
+  const isUploading = useHasPendingUploads();
 
   return (
     <div className="flex w-full items-center gap-3">
-      <SaveStatusIndicator saveState={saveState} onRetry={onSave} />
+      <SaveStatusIndicator saveState={saveState} isUploading={isUploading} onRetry={onSave} />
       <Button
         variant="ghost"
         className="ml-auto h-8 gap-1.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
         onClick={onSave}
-        disabled={saveState.status === 'saving'}
+        disabled={saveState.status === 'saving' || isUploading}
       >
         <RiLogoutBoxRLine className="size-4" />
         {t('contentBuilder.common.exit')}

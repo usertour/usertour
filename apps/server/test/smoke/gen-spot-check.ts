@@ -67,6 +67,8 @@ const A_SEED = {
   ssoProviderId: '__A_SSO_PROVIDER__',
   ssoProviderForOwnerDelete: '__A_SSO_PROVIDER_OWNER_DELETE__',
   ssoProviderForAdminDelete: '__A_SSO_PROVIDER_ADMIN_DELETE__',
+  fileForOwnerComplete: '__A_FILE_OWNER_COMPLETE__',
+  fileForAdminComplete: '__A_FILE_ADMIN_COMPLETE__',
 };
 const B_SEED = {
   projectId: '__B_PROJECT__',
@@ -117,6 +119,8 @@ const B_SEED = {
   ssoProviderId: '__B_SSO_PROVIDER__',
   ssoProviderForOwnerDelete: '__B_SSO_PROVIDER_OWNER_DELETE__',
   ssoProviderForAdminDelete: '__B_SSO_PROVIDER_ADMIN_DELETE__',
+  fileForOwnerComplete: '__B_FILE_OWNER_COMPLETE__',
+  fileForAdminComplete: '__B_FILE_ADMIN_COMPLETE__',
 };
 const SHELL_VARS: Record<string, string> = {
   __A_PROJECT__: 'SMOKE_PROJECT_ID',
@@ -167,6 +171,8 @@ const SHELL_VARS: Record<string, string> = {
   __A_SSO_PROVIDER__: 'SMOKE_SSO_PROVIDER_ID',
   __A_SSO_PROVIDER_OWNER_DELETE__: 'SMOKE_SSO_PROVIDER_FOR_OWNER_DELETE_ID',
   __A_SSO_PROVIDER_ADMIN_DELETE__: 'SMOKE_SSO_PROVIDER_FOR_ADMIN_DELETE_ID',
+  __A_FILE_OWNER_COMPLETE__: 'SMOKE_FILE_FOR_OWNER_COMPLETE_ID',
+  __A_FILE_ADMIN_COMPLETE__: 'SMOKE_FILE_FOR_ADMIN_COMPLETE_ID',
   __B_PROJECT__: 'SMOKE_B_PROJECT_ID',
   __B_ENV__: 'SMOKE_B_ENVIRONMENT_ID',
   __B_ENV_OWNER_DELETE__: 'SMOKE_B_ENVIRONMENT_FOR_OWNER_DELETE_ID',
@@ -215,6 +221,8 @@ const SHELL_VARS: Record<string, string> = {
   __B_SSO_PROVIDER__: 'SMOKE_B_SSO_PROVIDER_ID',
   __B_SSO_PROVIDER_OWNER_DELETE__: 'SMOKE_B_SSO_PROVIDER_FOR_OWNER_DELETE_ID',
   __B_SSO_PROVIDER_ADMIN_DELETE__: 'SMOKE_B_SSO_PROVIDER_FOR_ADMIN_DELETE_ID',
+  __B_FILE_OWNER_COMPLETE__: 'SMOKE_B_FILE_FOR_OWNER_COMPLETE_ID',
+  __B_FILE_ADMIN_COMPLETE__: 'SMOKE_B_FILE_FOR_ADMIN_COMPLETE_ID',
 };
 
 function bashBody(ep: Endpoint, seed: any, role?: Role): string {

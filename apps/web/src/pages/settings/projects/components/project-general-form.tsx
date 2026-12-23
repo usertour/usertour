@@ -19,10 +19,9 @@ import {
 } from '@usertour/ui';
 import { useUpdateProjectMutation } from '@usertour/data';
 import { getErrorMessage } from '@usertour/helpers';
+import { FilePurpose } from '@usertour/types';
 import { ImageUploadWidget } from '@/components/upload';
 import * as z from 'zod';
-
-const MAX_LOGO_BYTES = 1024 * 1024; // 1MB
 
 const projectNameSchema = z.object({
   name: z.string().min(2).max(30),
@@ -113,7 +112,8 @@ export const ProjectGeneralForm = () => {
           value={project?.logoUrl}
           onChange={handleLogoChange}
           description={t('settings.project.logo.description')}
-          maxSizeBytes={MAX_LOGO_BYTES}
+          purpose={FilePurpose.PROJECT_LOGO}
+          projectId={project?.id}
         />
       </div>
       {/* Name — saved explicitly via the Save button. */}

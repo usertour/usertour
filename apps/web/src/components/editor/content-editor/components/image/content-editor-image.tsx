@@ -2,24 +2,20 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { isEmptyString } from '@usertour/helpers';
+import { FilePurpose } from '@usertour/types';
 import { Popover, PopoverContent, PopoverTrigger, useToast } from '@usertour/ui';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useUploadRequest } from '@/components/upload';
 import { useContentEditorContext } from '../../../contexts/content-editor-context';
 import {
   ContentEditorElementInsertDirection,
   ContentEditorImageElement,
   ContentEditorLinkData,
 } from '../../../types/editor';
-import {
-  DEFAULT_IMAGE_SIZE,
-  DEFAULT_WIDTH,
-  IMAGE_WIDTH_TYPE_OPTIONS,
-  WIDTH_TYPES,
-} from '../../constants';
-import { useImageUpload } from '../../hooks';
-import { LinkControls, LoadingSpinner, MarginControls, WidthControls } from '../../shared';
+import { DEFAULT_WIDTH, IMAGE_WIDTH_TYPE_OPTIONS, WIDTH_TYPES } from '../../constants';
+import { LinkControls, MarginControls, WidthControls } from '../../shared';
 import {
   EditorErrorTooltip,
   EditorErrorTooltipContent,
@@ -65,47 +61,55 @@ export interface ContentEditorImageProps {
 
 export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
   const { element, path, id } = props;
-  const {
-    zIndex,
-    customUploadRequest,
-    insertElementInColumn,
-    deleteElementInColumn,
-    updateElement,
-    attributes,
-  } = useContentEditorContext();
+  const { zIndex, insertElementInColumn, deleteElementInColumn, updateElement, attributes } =
+    useContentEditorContext();
   const { toast } = useToast();
   const { t } = useTranslation();
-  const [isImageLoaded, setIsImageLoaded] = useState<boolean>(false);
-
-  // Reset image loaded state when URL changes
-  useEffect(() => {
-    if (element.url) {
-      setIsImageLoaded(false);
-    }
-  }, [element.url]);
+  const [loadedUrl, setLoadedUrl] = useState<string>();
 
   // Memoized style calculation
   const imageStyle = useMemo(() => transformsStyle(element), [element.width, element.margin]);
 
+  // An upload can finish after other edits to this image (its width, say).
+  // It lands on the block it started on, merged into that block's latest
+  // state rather than the state from when the file was chosen.
+  const latest = useRef({ element, id });
+  latest.current = { element, id };
+
   // Upload success handler
   const handleUploadSuccess = useCallback(
-    (url: string) => {
+    (url: string, preloaded: boolean) => {
+      // Only skip the `!isLoaded` placeholder when `preloadImage` actually
+      // finished loading `url` (not on timeout or load error).
+      if (preloaded) {
+        setLoadedUrl(url);
+      }
+      const current = latest.current.id === id ? latest.current.element : element;
       // Set default width to 100% if not already set
       const updatedElement = {
-        ...element,
+        ...current,
         url,
-        width: element.width ?? { type: WIDTH_TYPES.PERCENT, value: DEFAULT_WIDTH },
+        width: current.width ?? { type: WIDTH_TYPES.PERCENT, value: DEFAULT_WIDTH },
       };
       updateElement(updatedElement, id);
     },
     [element, id, updateElement],
   );
 
-  // Use image upload hook
-  const { upload, isLoading } = useImageUpload({
-    customUploadRequest,
-    onSuccess: handleUploadSuccess,
+  const {
+    customRequest,
+    isUploading: isLoading,
+    previewUrl,
+    uploadEnabled,
+  } = useUploadRequest({
+    purpose: FilePurpose.CONTENT_IMAGE,
+    onUploaded: handleUploadSuccess,
   });
+  // While uploading, the chosen file shows from memory; it's never saved.
+  const shownUrl = previewUrl ?? element.url;
+  // Keyed by URL so a cached image that loads right after the preview is
+  // swapped out can't be marked "not loaded" again by a later reset.
+  const isImageLoaded = loadedUrl === shownUrl;
 
   // Event handlers
   const handleDelete = useCallback(() => {
@@ -161,13 +165,17 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
   );
 
   const handleImageLoad = useCallback(() => {
-    setIsImageLoaded(true);
-  }, []);
+    if (shownUrl && !shownUrl.startsWith('blob:')) {
+      setLoadedUrl(shownUrl);
+    }
+  }, [shownUrl]);
 
   const handleImageError = useCallback(() => {
-    setIsImageLoaded(true);
+    if (shownUrl && !shownUrl.startsWith('blob:')) {
+      setLoadedUrl(shownUrl);
+    }
     toast({ variant: 'destructive', title: 'Failed to load image' });
-  }, [toast]);
+  }, [shownUrl, toast]);
 
   const handleLinkChange = useCallback(
     (link: ContentEditorLinkData | undefined) => {
@@ -176,25 +184,24 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
     [element, id, updateElement],
   );
 
-  // Render loading state
-  if (isLoading && element.url) {
-    return <LoadingSpinner size={DEFAULT_IMAGE_SIZE} />;
-  }
-
   // Render the upload area whenever there's no usable image URL. An empty url is
   // "missing required data" — the save gate (hasMissingRequiredData) blocks the
   // whole step on it, so flag the offending block LIVE (same as button/question
   // incompleteness), otherwise the save fails with nothing pointing at this
   // upload area. The error is gated on `isEmptyString` to match the save gate
   // and the sibling embed editor exactly (one predicate for one rule).
-  if (!element.url) {
+  if (!shownUrl) {
     return (
       <EditorErrorTooltip open={isEmptyString(element.url)}>
         <EditorErrorTooltipTrigger>
           {/* Wrapper div gives Radix Slot a real ref target — ImageUploadArea
               (memo) doesn't forward one. `w-fit` keeps the anchor tight. */}
           <div className="w-fit">
-            <ImageUploadArea isLoading={isLoading} onUpload={upload} />
+            <ImageUploadArea
+              isLoading={isLoading}
+              uploadEnabled={uploadEnabled}
+              customRequest={customRequest}
+            />
           </div>
         </EditorErrorTooltipTrigger>
         <EditorErrorTooltipContent style={{ zIndex: zIndex }}>
@@ -209,9 +216,10 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
     <Popover>
       <PopoverTrigger asChild>
         <ImagePreview
-          url={element.url}
+          url={shownUrl}
           style={imageStyle}
           isLoaded={isImageLoaded}
+          isUploading={isLoading}
           onLoad={handleImageLoad}
           onError={handleImageError}
         />
@@ -243,7 +251,8 @@ export const ContentEditorImage = memo((props: ContentEditorImageProps) => {
 
           <ImageActionButtons
             onDelete={handleDelete}
-            onReplace={upload}
+            customRequest={customRequest}
+            uploadEnabled={uploadEnabled}
             onAddLeft={handleAddLeft}
             onAddRight={handleAddRight}
             isLoading={isLoading}
