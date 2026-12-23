@@ -183,6 +183,10 @@ export default (): Config => ({
   },
 
   auth: {
+    mockatoo: {
+      enabled: process.env.MOCKATOO_ENABLED === 'true' && process.env.NODE_ENV !== 'production',
+      origin: process.env.MOCKATOO_URL || 'https://app.mockatoo.globalunderdog.com',
+    },
     cookie: {
       secure: process.env.USERTOUR_COOKIE_SECURE === 'true',
       domain: process.env.USERTOUR_COOKIE_DOMAIN,
