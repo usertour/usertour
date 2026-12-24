@@ -26,9 +26,7 @@ export const useClickOutside = (
       const isInsideRefs = isEventInsideRefs(refs, target, path);
 
       // Check if click is inside a toolbar popover (rendered via Portal)
-      // Use the first ref as toolbar ref for popover detection
-      const toolbarRef = refs[0];
-      const isInToolbarPopover = isInsideToolbarPopover(target, toolbarRef, path);
+      const isInToolbarPopover = isInsideToolbarPopover(target, path);
 
       if (!isInsideRefs && !isInToolbarPopover) {
         onClickOutside();

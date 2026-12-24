@@ -120,7 +120,7 @@ export const useFloatingToolbar = () => {
         toolbarNode && (path.includes(toolbarNode) || (target && toolbarNode.contains(target))),
       );
       // Check if click is inside a toolbar popover (rendered via Portal)
-      const isInToolbarPopover = isInsideToolbarPopover(target, refs.floating, path);
+      const isInToolbarPopover = isInsideToolbarPopover(target, path);
       // Only set isMouseDown if clicking outside the toolbar and toolbar popovers
       if (!isInsideToolbar && !isInToolbarPopover) {
         setIsMouseDown(true);

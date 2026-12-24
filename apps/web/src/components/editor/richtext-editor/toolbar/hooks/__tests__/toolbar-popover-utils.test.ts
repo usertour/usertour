@@ -31,9 +31,6 @@ function makeElement(
         ) {
           return cur;
         }
-        if (selector === '[data-state="open"]' && cur.getAttribute('data-state') === 'open') {
-          return cur;
-        }
         cur = cur.parent;
       }
       return null;
@@ -61,7 +58,7 @@ describe('toolbar-popover-utils', () => {
     svg.parent = null;
 
     expect(svg.closest(`[${TOOLBAR_POPOVER_DATA_ATTR}]`)).toBeNull();
-    expect(isInsideToolbarPopover(svg as unknown as Element, undefined, composedPath)).toBe(true);
+    expect(isInsideToolbarPopover(svg as unknown as Element, composedPath)).toBe(true);
   });
 
   it('recognizes a detached click target inside a watched ref via composedPath', () => {
@@ -85,9 +82,20 @@ describe('toolbar-popover-utils', () => {
     expect(isEventInsideRefs([toolbarRef], outside as unknown as Element, composedPath)).toBe(
       false,
     );
-    expect(isInsideToolbarPopover(outside as unknown as Element, toolbarRef, composedPath)).toBe(
-      false,
-    );
+    expect(isInsideToolbarPopover(outside as unknown as Element, composedPath)).toBe(false);
+  });
+
+  it('does not treat unrelated open Radix elements (data-state="open") as toolbar popovers', () => {
+    const accordion = makeElement({ 'data-state': 'open' });
+    const trigger = makeElement({}, accordion);
+    const icon = makeElement({}, trigger);
+
+    const composedPath = [icon, trigger, accordion] as unknown as EventTarget[];
+    expect(isInsideToolbarPopover(icon as unknown as Element, composedPath)).toBe(false);
+
+    // Also when the clicked icon inside the external accordion is unmounted on click
+    icon.parent = null;
+    expect(isInsideToolbarPopover(icon as unknown as Element, composedPath)).toBe(false);
   });
 
   it('falls back to target.closest when composedPath is unavailable', () => {
