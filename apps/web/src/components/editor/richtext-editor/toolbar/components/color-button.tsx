@@ -22,6 +22,7 @@ export const ColorButton = memo(({ config }: ColorButtonProps) => {
   const { zIndex } = usePopperEditorContext();
   const [colorPreview, setColorPreview] = useColorPreview();
   const [open, setOpen] = useState(false);
+  const [session, setSession] = useState(0);
   const [inherited, setInherited] = useState<string>();
   const theme = useContext(EditorThemeContext);
   const settings = useMemo(
@@ -37,13 +38,24 @@ export const ColorButton = memo(({ config }: ColorButtonProps) => {
   useEffect(() => () => setColorPreview(null), [setColorPreview]);
 
   const handleOpenChange = (next: boolean) => {
-    if (next && editor.selection) {
-      // A mark lives on the leaf. Its parent still inherits the block/link color.
-      const [node] = ReactEditor.toDOMPoint(editor, editor.selection.anchor);
-      const text = node.parentElement?.closest('[data-slate-node="text"]');
-      setInherited(text ? parseColorInput(getComputedStyle(text).color) : undefined);
+    if (next) {
+      setSession((count) => count + 1);
+      if (editor.selection) {
+        try {
+          // A mark lives on the leaf. Its parent still inherits the block/link color.
+          const [node] = ReactEditor.toDOMPoint(editor, editor.selection.anchor);
+          const text = node.parentElement?.closest('[data-slate-node="text"]');
+          setInherited(text ? parseColorInput(getComputedStyle(text).color) : undefined);
+        } catch {
+          setInherited(undefined);
+        }
+      } else {
+        setInherited(undefined);
+      }
+    } else {
+      setColorPreview(null);
+      setInherited(undefined);
     }
-    if (!next) setColorPreview(null);
     setOpen(next);
   };
 
@@ -56,6 +68,7 @@ export const ColorButton = memo(({ config }: ColorButtonProps) => {
       popoverZIndex={zIndex + EDITOR_RICH_ACTION_CONTENT}
       popoverContent={
         <ColorPickerPanel
+          key={session}
           {...picker}
           color={currentColor}
           autoColor={fallback}

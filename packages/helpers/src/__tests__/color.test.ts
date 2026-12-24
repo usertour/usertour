@@ -13,18 +13,35 @@ describe('parseColorInput', () => {
     [' #Bcf ', '#bbccff'],
     ['7C3AED', '#7c3aed'],
     ['#abcd', '#aabbccdd'],
+    ['#abcf', '#aabbcc'],
+    ['#7C3AEDFF', '#7c3aed'],
     ['#7C3AED80', '#7c3aed80'],
     ['#00000000', '#00000000'],
     ['rgb(124, 58, 237)', '#7c3aed'],
+    ['rgb(124, 58, 237, 0.5)', '#7c3aed80'],
     ['hsl(120, 100%, 50%)', '#00ff00'],
+    ['hsl(120, 100%, 50%, 0.5)', '#00ff0080'],
     ['rgba(0, 0, 255, 0.5)', '#0000ff80'],
+    ['rgba(12, 34, 56, 50%)', '#0c223880'],
+    ['rgba(12, 34, 56, 100%)', '#0c2238'],
+    ['hsla(120, 100%, 50%, 50%)', '#00ff0080'],
   ])('normalizes %s', (input, expected) => {
     expect(parseColorInput(input)).toBe(expected);
   });
 
-  it.each(['', ' ', 'Auto', '##fff', 'rgb(', '#12345', 'red', 'var(--brand)'])(
-    'rejects %s without converting to Auto',
-    (input) => expect(parseColorInput(input)).toBeUndefined(),
+  it.each([
+    '',
+    ' ',
+    'Auto',
+    '##fff',
+    'rgb(',
+    '#12345',
+    'red',
+    'var(--brand)',
+    'rgba(12, 34, 56, abc%)',
+    'rgba(12, 34, 56, 50% extra)',
+  ])('rejects %s without converting to Auto', (input) =>
+    expect(parseColorInput(input)).toBeUndefined(),
   );
 
   it('uses RGB channels when deriving states for colors with alpha', () => {

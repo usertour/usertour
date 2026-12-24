@@ -3,7 +3,7 @@
 import { IconArrowBackUp } from '@tabler/icons-react';
 import { StorageKeys } from '@usertour/constants';
 import { parseColorInput } from '@usertour/helpers';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../primitives/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../primitives/tabs';
 import { TooltipProvider } from '../../primitives/tooltip';
@@ -27,10 +27,21 @@ export function ColorPickerPanel({
   const storageKey = userId
     ? `${StorageKeys.COLOR_PICKER_RECENT}-${userId}`
     : StorageKeys.COLOR_PICKER_RECENT;
+  const normalizedColor = parseColorInput(color) ?? '#000000';
   const [recent, setRecent] = useState(() => getRecentColors(storageKey));
-  const [draft, setDraft] = useState(() => parseColorInput(color) ?? '#000000');
-  const [input, setInput] = useState(() => draft.toUpperCase());
+  const [draft, setDraft] = useState(normalizedColor);
+  const [input, setInput] = useState(() => normalizedColor.toUpperCase());
   const [invalid, setInvalid] = useState(false);
+
+  useEffect(() => {
+    setRecent(getRecentColors(storageKey));
+  }, [storageKey]);
+
+  useEffect(() => {
+    setDraft(normalizedColor);
+    setInput(normalizedColor.toUpperCase());
+    setInvalid(false);
+  }, [normalizedColor]);
   const resetColor = useMemo(
     () => showAutoButton && (typeof autoColor === 'function' ? autoColor() : autoColor),
     [autoColor, showAutoButton],

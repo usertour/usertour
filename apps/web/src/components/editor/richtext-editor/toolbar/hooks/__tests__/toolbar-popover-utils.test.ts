@@ -1,4 +1,5 @@
 import {
+  createClickOutsideTracker,
   isEventInsideRefs,
   isInsideToolbarPopover,
   TOOLBAR_POPOVER_DATA_ATTR,
@@ -103,5 +104,57 @@ describe('toolbar-popover-utils', () => {
     const child = makeElement({}, popover);
 
     expect(isInsideToolbarPopover(child as unknown as Element)).toBe(true);
+  });
+
+  it('ignores trailing click on document.body after dragging from a toolbar popover and releasing outside', () => {
+    const toolbar = makeElement();
+    const body = makeElement();
+    const popover = makeElement({ [TOOLBAR_POPOVER_DATA_ATTR]: '' }, body);
+    const colorArea = makeElement({}, popover);
+    const toolbarRef = { current: toolbar as unknown as HTMLElement };
+    const tracker = createClickOutsideTracker();
+
+    // Pointer starts inside ColorArea inside the portaled toolbar popover
+    tracker.onPointerDown([toolbarRef], {
+      target: colorArea as unknown as EventTarget,
+      composedPath: () => [colorArea, popover, body] as unknown as EventTarget[],
+    });
+
+    // Pointer is released outside the popover, so browser dispatches click on document.body
+    const trailingClick = {
+      target: body as unknown as EventTarget,
+      composedPath: () => [body] as unknown as EventTarget[],
+    };
+    expect(tracker.shouldTriggerClickOutside([toolbarRef], trailingClick, true)).toBe(false);
+
+    // A subsequent genuine outside click still triggers click-outside
+    tracker.onPointerDown([toolbarRef], {
+      target: body as unknown as EventTarget,
+      composedPath: () => [body] as unknown as EventTarget[],
+    });
+    expect(tracker.shouldTriggerClickOutside([toolbarRef], trailingClick, true)).toBe(true);
+  });
+
+  it('resets pointer-down state on keydown so keyboard clicks outside still dismiss the toolbar', () => {
+    const toolbar = makeElement();
+    const outsideButton = makeElement();
+    const popover = makeElement({ [TOOLBAR_POPOVER_DATA_ATTR]: '' });
+    const colorArea = makeElement({}, popover);
+    const toolbarRef = { current: toolbar as unknown as HTMLElement };
+    const tracker = createClickOutsideTracker();
+
+    // Drag started inside popover and ended off-window without dispatching a click
+    tracker.onPointerDown([toolbarRef], {
+      target: colorArea as unknown as EventTarget,
+      composedPath: () => [colorArea, popover] as unknown as EventTarget[],
+    });
+
+    // User then navigates with keyboard and activates an external button
+    tracker.onKeyDown();
+    const keyboardClick = {
+      target: outsideButton as unknown as EventTarget,
+      composedPath: () => [outsideButton] as unknown as EventTarget[],
+    };
+    expect(tracker.shouldTriggerClickOutside([toolbarRef], keyboardClick, true)).toBe(true);
   });
 });

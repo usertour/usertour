@@ -46,3 +46,49 @@ export const isEventInsideRefs = (
     return target ? node.contains(target as Node) : false;
   });
 };
+
+export type ToolbarPointerEvent = Pick<Event, 'target'> & {
+  composedPath?: () => EventTarget[];
+};
+
+/**
+ * Check if an event originated inside any of the given container refs or a
+ * portaled toolbar popover.
+ */
+export const isEventInsideToolbarContext = (
+  refs: readonly RefObject<HTMLElement | null>[],
+  event: ToolbarPointerEvent,
+): boolean => {
+  const target = event.target as Element | null;
+  const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+  return isEventInsideRefs(refs, target, path) || isInsideToolbarPopover(target, path);
+};
+
+/**
+ * Track whether a pointer press originated inside the toolbar context so that
+ * dragging from a portaled toolbar popover (e.g. ColorArea or ColorInput) and
+ * releasing outside does not treat the browser's trailing `click` on
+ * `document.body` as an outside click.
+ */
+export const createClickOutsideTracker = () => {
+  let pointerDownInside = false;
+
+  return {
+    onPointerDown(refs: readonly RefObject<HTMLElement | null>[], event: ToolbarPointerEvent) {
+      pointerDownInside = isEventInsideToolbarContext(refs, event);
+    },
+    onKeyDown() {
+      pointerDownInside = false;
+    },
+    shouldTriggerClickOutside(
+      refs: readonly RefObject<HTMLElement | null>[],
+      event: ToolbarPointerEvent,
+      enabled: boolean,
+    ): boolean {
+      const startedInside = pointerDownInside;
+      pointerDownInside = false;
+      if (!enabled || startedInside) return false;
+      return !isEventInsideToolbarContext(refs, event);
+    },
+  };
+};

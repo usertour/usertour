@@ -1,9 +1,9 @@
 import type { RefObject } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { useEvent } from 'react-use';
 import { window } from '@usertour/helpers';
 
-import { isEventInsideRefs, isInsideToolbarPopover } from './toolbar-popover-utils';
+import { createClickOutsideTracker } from './toolbar-popover-utils';
 
 /**
  * Hook to detect clicks outside of specified elements
@@ -14,27 +14,34 @@ export const useClickOutside = (
   onClickOutside: () => void,
   enabled = true,
 ) => {
+  const trackerRef = useRef<ReturnType<typeof createClickOutsideTracker> | null>(null);
+  if (!trackerRef.current) {
+    trackerRef.current = createClickOutsideTracker();
+  }
+
+  const handleMouseDown = useCallback(
+    (event: Event) => {
+      trackerRef.current?.onPointerDown(refs, event);
+    },
+    [refs],
+  );
+
+  const handleKeyDown = useCallback(() => {
+    trackerRef.current?.onKeyDown();
+  }, []);
+
   const handleClickOutside = useCallback(
     (event: Event) => {
-      if (!enabled) return;
-
-      const mouseEvent = event as MouseEvent;
-      const target = mouseEvent.target as Element | null;
-      const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
-
-      // Check if click is inside any of the provided refs
-      const isInsideRefs = isEventInsideRefs(refs, target, path);
-
-      // Check if click is inside a toolbar popover (rendered via Portal)
-      const isInToolbarPopover = isInsideToolbarPopover(target, path);
-
-      if (!isInsideRefs && !isInToolbarPopover) {
+      if (trackerRef.current?.shouldTriggerClickOutside(refs, event, enabled)) {
         onClickOutside();
       }
     },
     [refs, onClickOutside, enabled],
   );
 
-  // Use react-use's useEvent for consistent event handling across the project
+  // Capture mousedown so dragging inside a popover/editor and releasing outside
+  // does not misclassify the trailing click on document.body as an outside click.
+  useEvent('mousedown', handleMouseDown, window, { capture: true });
+  useEvent('keydown', handleKeyDown, window, { capture: true });
   useEvent('click', handleClickOutside, window, { capture: false });
 };

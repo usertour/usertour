@@ -5,12 +5,27 @@ export function parseColorInput(input: string): string | undefined {
   const value = input.trim().toLowerCase();
   const hex = value.replace(/^#/, '');
   if (/^[0-9a-f]{3,4}$/.test(hex)) {
-    return `#${Array.from(hex, (channel) => channel + channel).join('')}`;
+    const expanded = Array.from(hex, (channel) => channel + channel).join('');
+    return `#${expanded.length === 8 && expanded.endsWith('ff') ? expanded.slice(0, 6) : expanded}`;
   }
-  if (/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) return `#${hex}`;
+  if (/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) {
+    return `#${hex.length === 8 && hex.endsWith('ff') ? hex.slice(0, 6) : hex}`;
+  }
   if (!/^(?:rgb|hsl)a?\(/.test(value)) return;
+  let normalized = value;
+  const commaAlpha = /^(rgb|hsl)a?\(([^,]+),([^,]+),([^,]+),([^)]+)\)$/.exec(value);
+  if (commaAlpha) {
+    const [, fn, c1, c2, c3, rawAlpha] = commaAlpha;
+    const alpha = rawAlpha.trim();
+    let parsedAlpha = alpha;
+    if (alpha.endsWith('%')) {
+      if (!/^[+-]?(?:\d+\.?\d*|\.\d+)%$/.test(alpha)) return;
+      parsedAlpha = String(Number.parseFloat(alpha) / 100);
+    }
+    normalized = `${fn}a(${c1},${c2},${c3},${parsedAlpha})`;
+  }
   try {
-    return chroma(value).hex();
+    return chroma(normalized).hex();
   } catch {
     return;
   }

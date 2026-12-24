@@ -14,6 +14,15 @@ interface ColorSwatchProps {
 export function ColorSwatch({ color, name, selected, onSelect, removeLabel }: ColorSwatchProps) {
   const value = color.toUpperCase();
   const label = removeLabel ? `${removeLabel} ${value}` : name ? `${name} · ${value}` : value;
+  const alphaByte = color.length === 9 ? Number.parseInt(color.slice(7, 9), 16) : 255;
+  // Low-alpha swatches show mostly the popover surface underneath, so use the
+  // theme's foreground token instead of contrasting against opaque RGB.
+  const iconTone =
+    alphaByte < 128
+      ? 'text-foreground'
+      : needsDarkText(color.slice(0, 7))
+        ? 'text-black'
+        : 'text-white';
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -23,7 +32,7 @@ export function ColorSwatch({ color, name, selected, onSelect, removeLabel }: Co
           aria-pressed={removeLabel ? undefined : selected}
           className={cn(
             'flex aspect-square w-full items-center justify-center rounded-[5px] ring-1 ring-inset ring-foreground/10 outline-offset-1 hover:outline hover:outline-1 hover:outline-muted-foreground focus-visible:outline-ring',
-            needsDarkText(color.slice(0, 7)) ? 'text-black' : 'text-white',
+            iconTone,
           )}
           style={{ backgroundColor: color }}
           onClick={() => onSelect(color)}
