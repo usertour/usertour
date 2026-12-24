@@ -1,6 +1,9 @@
 import { getThemeColors } from '@/components/themes/theme-colors';
 import { convertSettings, generateStateColors } from '@usertour/helpers';
-import { updateThemeField } from '../components/theme-builder/use-theme-draft';
+import {
+  normalizeDraftSnapshot,
+  updateThemeField,
+} from '../components/theme-builder/use-theme-draft';
 import { cloneDeep } from '../components/theme-builder/draft-util';
 import { defaultsFixture, darkFixture } from './fixtures';
 
@@ -51,5 +54,55 @@ describe('Theme color picker', () => {
       explicit.brandColor.background,
     );
     expect(explicit.buttons.primary.backgroundColor.background).toBe('#ee5522');
+  });
+
+  it('treats reverting an uppercase baseline hex color to canonical lowercase as clean', () => {
+    // defaultSettings stores mainColor.background as '#FFFFFF' while the picker emits '#ffffff'.
+    const baseline = { base: defaultsFixture, variations: [] };
+    const edited = updateThemeField(defaultsFixture, 'mainColor.background', '#ff0000');
+    const reverted = updateThemeField(edited, 'mainColor.background', '#ffffff');
+    expect(normalizeDraftSnapshot({ base: edited, variations: [] })).not.toEqual(
+      normalizeDraftSnapshot(baseline),
+    );
+    expect(normalizeDraftSnapshot({ base: reverted, variations: [] })).toEqual(
+      normalizeDraftSnapshot(baseline),
+    );
+  });
+
+  it('treats resetting an Auto button color back to Auto as clean despite cascaded autoHover/autoActive keys', () => {
+    const path = 'buttons.primary.backgroundColor.background';
+    const baseline = { base: defaultsFixture, variations: [] };
+    const edited = updateThemeField(defaultsFixture, path, '#ee5522');
+    const revertedToAuto = updateThemeField(edited, path, 'Auto');
+    const explicitSameColor = updateThemeField(edited, path, defaultsFixture.brandColor.background);
+
+    expect(normalizeDraftSnapshot({ base: revertedToAuto, variations: [] })).toEqual(
+      normalizeDraftSnapshot(baseline),
+    );
+    // Changing Auto to an explicit hex with the same resolved color still changes intent.
+    expect(normalizeDraftSnapshot({ base: explicitSameColor, variations: [] })).not.toEqual(
+      normalizeDraftSnapshot(baseline),
+    );
+  });
+
+  it('normalizes variation settings without mutating variation conditions', () => {
+    const variation = {
+      id: 'var-1',
+      name: 'Dark',
+      conditions: [],
+      settings: cloneDeep(defaultsFixture),
+    };
+    const baseline = { base: defaultsFixture, variations: [variation] };
+    const revertedVariation = {
+      ...variation,
+      settings: updateThemeField(
+        updateThemeField(variation.settings, 'mainColor.background', '#112233'),
+        'mainColor.background',
+        '#ffffff',
+      ),
+    };
+    expect(
+      normalizeDraftSnapshot({ base: defaultsFixture, variations: [revertedVariation] }),
+    ).toEqual(normalizeDraftSnapshot(baseline));
   });
 });

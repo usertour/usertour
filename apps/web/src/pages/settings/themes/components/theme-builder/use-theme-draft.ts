@@ -3,6 +3,7 @@ import {
   cuid,
   generateStateColors,
   mergeThemeDefaultSettings,
+  parseColorInput,
 } from '@usertour/helpers';
 import type { RulesCondition, ThemeTypesSetting, ThemeVariation } from '@usertour/types';
 import isEqual from 'fast-deep-equal';
@@ -186,6 +187,38 @@ interface Snapshot {
   variations: ThemeVariation[];
 }
 
+const HEX_COLOR_RE = /^\s*#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\s*$/i;
+// Derived state-color caches written lazily by updateThemeField; never user-edited.
+const DERIVED_KEYS = new Set(['autoHover', 'autoActive']);
+
+const normalizeSettingsForDiff = (value: unknown): unknown => {
+  if (typeof value === 'string') {
+    return HEX_COLOR_RE.test(value)
+      ? (parseColorInput(value) ?? value.trim().toLowerCase())
+      : value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(normalizeSettingsForDiff);
+  }
+  if (value && typeof value === 'object') {
+    const normalized: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (DERIVED_KEYS.has(key)) continue;
+      normalized[key] = normalizeSettingsForDiff(entry);
+    }
+    return normalized;
+  }
+  return value;
+};
+
+export const normalizeDraftSnapshot = (snapshot: Snapshot) => ({
+  base: normalizeSettingsForDiff(snapshot.base),
+  variations: snapshot.variations.map((v) => ({
+    ...v,
+    settings: normalizeSettingsForDiff(v.settings),
+  })),
+});
+
 const cloneSnapshot = (s: Snapshot): Snapshot => ({
   base: cloneDeep(s.base),
   variations: cloneDeep(s.variations),
@@ -327,9 +360,13 @@ export function useThemeDraft({
   // data round-trips with a different stringification. JSON.stringify
   // would flag that as dirty even though the values are identical;
   // fast-deep-equal compares the values themselves and reports clean.
+  // Normalize hex casing and ignore derived autoHover/autoActive caches so
+  // reverting a color back to its original value returns the draft to clean.
+  const normalizedBaseline = useMemo(() => normalizeDraftSnapshot(baseline), [baseline]);
+
   const hasUnsavedChanges = useMemo(() => {
-    return !isEqual(base, baseline.base) || !isEqual(variations, baseline.variations);
-  }, [base, variations, baseline]);
+    return !isEqual(normalizeDraftSnapshot({ base, variations }), normalizedBaseline);
+  }, [base, variations, normalizedBaseline]);
 
   return {
     base,
