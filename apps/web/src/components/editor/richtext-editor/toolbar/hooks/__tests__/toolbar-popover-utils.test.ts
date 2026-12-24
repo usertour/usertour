@@ -1,0 +1,99 @@
+import {
+  isEventInsideRefs,
+  isInsideToolbarPopover,
+  TOOLBAR_POPOVER_DATA_ATTR,
+} from '../toolbar-popover-utils';
+
+type MockElement = {
+  attributes: Record<string, string>;
+  parent: MockElement | null;
+  hasAttribute: (name: string) => boolean;
+  getAttribute: (name: string) => string | null;
+  closest: (selector: string) => MockElement | null;
+  contains: (other: unknown) => boolean;
+};
+
+function makeElement(
+  attributes: Record<string, string> = {},
+  parent: MockElement | null = null,
+): MockElement {
+  const el: MockElement = {
+    attributes,
+    parent,
+    hasAttribute: (name) => name in el.attributes,
+    getAttribute: (name) => el.attributes[name] ?? null,
+    closest: (selector) => {
+      let cur: MockElement | null = el;
+      while (cur) {
+        if (
+          selector === `[${TOOLBAR_POPOVER_DATA_ATTR}]` &&
+          cur.hasAttribute(TOOLBAR_POPOVER_DATA_ATTR)
+        ) {
+          return cur;
+        }
+        if (selector === '[data-state="open"]' && cur.getAttribute('data-state') === 'open') {
+          return cur;
+        }
+        cur = cur.parent;
+      }
+      return null;
+    },
+    contains: (other) => {
+      let cur = other as MockElement | null;
+      while (cur) {
+        if (cur === el) return true;
+        cur = cur.parent;
+      }
+      return false;
+    },
+  };
+  return el;
+}
+
+describe('toolbar-popover-utils', () => {
+  it('recognizes a detached click target inside a toolbar popover via composedPath', () => {
+    const popover = makeElement({ [TOOLBAR_POPOVER_DATA_ATTR]: '' });
+    const button = makeElement({}, popover);
+    const svg = makeElement({}, button);
+
+    // Capture path at dispatch time, then detach svg (as React does when toggling icons on click)
+    const composedPath = [svg, button, popover] as unknown as EventTarget[];
+    svg.parent = null;
+
+    expect(svg.closest(`[${TOOLBAR_POPOVER_DATA_ATTR}]`)).toBeNull();
+    expect(isInsideToolbarPopover(svg as unknown as Element, undefined, composedPath)).toBe(true);
+  });
+
+  it('recognizes a detached click target inside a watched ref via composedPath', () => {
+    const toolbar = makeElement();
+    const icon = makeElement({}, toolbar);
+
+    const composedPath = [icon, toolbar] as unknown as EventTarget[];
+    icon.parent = null;
+
+    const toolbarRef = { current: toolbar as unknown as HTMLElement };
+    expect(toolbar.contains(icon)).toBe(false);
+    expect(isEventInsideRefs([toolbarRef], icon as unknown as Element, composedPath)).toBe(true);
+  });
+
+  it('returns false for clicks outside both refs and toolbar popovers', () => {
+    const toolbar = makeElement();
+    const outside = makeElement();
+    const composedPath = [outside] as unknown as EventTarget[];
+    const toolbarRef = { current: toolbar as unknown as HTMLElement };
+
+    expect(isEventInsideRefs([toolbarRef], outside as unknown as Element, composedPath)).toBe(
+      false,
+    );
+    expect(isInsideToolbarPopover(outside as unknown as Element, toolbarRef, composedPath)).toBe(
+      false,
+    );
+  });
+
+  it('falls back to target.closest when composedPath is unavailable', () => {
+    const popover = makeElement({ [TOOLBAR_POPOVER_DATA_ATTR]: '' });
+    const child = makeElement({}, popover);
+
+    expect(isInsideToolbarPopover(child as unknown as Element)).toBe(true);
+  });
+});
