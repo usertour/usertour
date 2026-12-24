@@ -1,7 +1,74 @@
 import chroma from 'chroma-js';
 
+const NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
+const HUE_RE = /^([+-]?(?:\d+\.?\d*|\.\d+))(deg|rad|grad|turn)?$/;
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
 const stripOpaqueAlpha = (hex: string): string =>
   hex.length === 9 && hex.endsWith('ff') ? hex.slice(0, 7) : hex;
+
+const parseNumber = (token: string): number | undefined =>
+  NUMBER_RE.test(token) ? Number(token) : undefined;
+
+const parseAlpha = (token: string): number | undefined => {
+  if (token.endsWith('%')) {
+    const pct = parseNumber(token.slice(0, -1));
+    return pct === undefined ? undefined : clamp(pct / 100, 0, 1);
+  }
+  const num = parseNumber(token);
+  return num === undefined ? undefined : clamp(num, 0, 1);
+};
+
+const parseRgbChannel = (token: string): number | undefined => {
+  if (token.endsWith('%')) {
+    const pct = parseNumber(token.slice(0, -1));
+    return pct === undefined ? undefined : clamp((pct / 100) * 255, 0, 255);
+  }
+  const num = parseNumber(token);
+  return num === undefined ? undefined : clamp(num, 0, 255);
+};
+
+const parseHue = (token: string): number | undefined => {
+  const match = HUE_RE.exec(token);
+  if (!match) return;
+  const amount = Number(match[1]);
+  const unit = match[2];
+  const degrees =
+    unit === 'turn'
+      ? amount * 360
+      : unit === 'grad'
+        ? amount * 0.9
+        : unit === 'rad'
+          ? amount * (180 / Math.PI)
+          : amount;
+  return ((degrees % 360) + 360) % 360;
+};
+
+const parsePercent = (token: string): number | undefined => {
+  if (!token.endsWith('%')) return;
+  const pct = parseNumber(token.slice(0, -1));
+  return pct === undefined ? undefined : clamp(pct, 0, 100) / 100;
+};
+
+const splitColorArgs = (body: string): [string, string, string, string?] | undefined => {
+  const trimmed = body.trim();
+  if (!trimmed) return;
+  if (trimmed.includes(',')) {
+    if (trimmed.includes('/')) return;
+    const parts = trimmed.split(',').map((part) => part.trim());
+    if ((parts.length !== 3 && parts.length !== 4) || parts.some((part) => !part)) return;
+    return [parts[0], parts[1], parts[2], parts[3]];
+  }
+  const slashParts = trimmed.split('/');
+  if (slashParts.length > 2) return;
+  const channels = slashParts[0].trim().split(/\s+/).filter(Boolean);
+  if (channels.length !== 3) return;
+  if (slashParts.length === 1) return [channels[0], channels[1], channels[2]];
+  const alpha = slashParts[1].trim();
+  if (!alpha || /\s/.test(alpha)) return;
+  return [channels[0], channels[1], channels[2], alpha];
+};
 
 /** Canonical picker value. Empty input and the theme's Auto sentinel are not colors. */
 export function parseColorInput(input: string): string | undefined {
@@ -13,24 +80,25 @@ export function parseColorInput(input: string): string | undefined {
   if (/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) {
     return stripOpaqueAlpha(`#${hex}`);
   }
-  if (!/^(?:rgb|hsl)a?\(/.test(value)) return;
-  let normalized = value;
-  const commaAlpha = /^(rgb|hsl)a?\(([^,]+),([^,]+),([^,]+),([^)]+)\)$/.exec(value);
-  if (commaAlpha) {
-    const [, fn, c1, c2, c3, rawAlpha] = commaAlpha;
-    const alpha = rawAlpha.trim();
-    let parsedAlpha = alpha;
-    if (alpha.endsWith('%')) {
-      if (!/^[+-]?(?:\d+\.?\d*|\.\d+)%$/.test(alpha)) return;
-      parsedAlpha = String(Number.parseFloat(alpha) / 100);
-    }
-    normalized = `${fn}a(${c1},${c2},${c3},${parsedAlpha})`;
+  const fnMatch = /^(rgb|hsl)a?\(([^)]+)\)$/.exec(value);
+  if (!fnMatch) return;
+  const args = splitColorArgs(fnMatch[2]);
+  if (!args) return;
+  const [c1, c2, c3, rawAlpha] = args;
+  const alpha = rawAlpha === undefined ? 1 : parseAlpha(rawAlpha);
+  if (alpha === undefined) return;
+  if (fnMatch[1] === 'rgb') {
+    const r = parseRgbChannel(c1);
+    const g = parseRgbChannel(c2);
+    const b = parseRgbChannel(c3);
+    if (r === undefined || g === undefined || b === undefined) return;
+    return stripOpaqueAlpha(chroma.rgb(r, g, b).alpha(alpha).hex());
   }
-  try {
-    return stripOpaqueAlpha(chroma(normalized).hex());
-  } catch {
-    return;
-  }
+  const h = parseHue(c1);
+  const s = parsePercent(c2);
+  const l = parsePercent(c3);
+  if (h === undefined || s === undefined || l === undefined) return;
+  return stripOpaqueAlpha(chroma.hsl(h, s, l).alpha(alpha).hex());
 }
 
 /**
