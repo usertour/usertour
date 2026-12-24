@@ -26,6 +26,10 @@ export const useClickOutside = (
     [refs],
   );
 
+  const handleMouseUp = useCallback(() => {
+    trackerRef.current?.onPointerUp();
+  }, []);
+
   const handleKeyDown = useCallback(() => {
     trackerRef.current?.onKeyDown();
   }, []);
@@ -42,6 +46,7 @@ export const useClickOutside = (
   // Capture mousedown so dragging inside a popover/editor and releasing outside
   // does not misclassify the trailing click on document.body as an outside click.
   useEvent('mousedown', handleMouseDown, window, { capture: true });
+  useEvent('mouseup', handleMouseUp, window, { capture: true });
   useEvent('keydown', handleKeyDown, window, { capture: true });
   useEvent('click', handleClickOutside, window, { capture: false });
 };

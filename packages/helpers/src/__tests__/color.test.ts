@@ -24,6 +24,8 @@ describe('parseColorInput', () => {
     ['rgba(0, 0, 255, 0.5)', '#0000ff80'],
     ['rgba(12, 34, 56, 50%)', '#0c223880'],
     ['rgba(12, 34, 56, 100%)', '#0c2238'],
+    ['rgba(124, 58, 237, 99.99%)', '#7c3aed'],
+    ['rgba(124, 58, 237, 0.999)', '#7c3aed'],
     ['hsla(120, 100%, 50%, 50%)', '#00ff0080'],
   ])('normalizes %s', (input, expected) => {
     expect(parseColorInput(input)).toBe(expected);

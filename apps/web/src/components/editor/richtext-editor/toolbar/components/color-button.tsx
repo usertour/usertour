@@ -4,7 +4,7 @@ import { EditorThemeContext, useColorPicker } from '@/components/themes/use-colo
 import { EDITOR_RICH_ACTION_CONTENT } from '@usertour/constants';
 import { convertSettings, parseColorInput } from '@usertour/helpers';
 import { ColorPickerPanel } from '@usertour/ui';
-import { memo, useContext, useEffect, useMemo, useState } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ReactEditor, useSlate } from 'slate-react';
 import { getTextProps, removeTextProps, setTextProps } from '../../../lib/text';
 import { useColorPreview } from '../../color-preview';
@@ -16,6 +16,18 @@ import { ToolbarPopoverItem } from './toolbar-popover-item';
 interface ColorButtonProps {
   config: ColorToolbarItemConfig;
 }
+
+const readInheritedColor = (editor: ReactEditor): string | undefined => {
+  if (!editor.selection) return undefined;
+  try {
+    // A mark lives on the leaf. Its parent still inherits the block/link color.
+    const [node] = ReactEditor.toDOMPoint(editor, editor.selection.anchor);
+    const text = node.parentElement?.closest('[data-slate-node="text"]');
+    return text ? parseColorInput(getComputedStyle(text).color) : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 export const ColorButton = memo(({ config }: ColorButtonProps) => {
   const editor = useSlate();
@@ -33,6 +45,15 @@ export const ColorButton = memo(({ config }: ColorButtonProps) => {
   const fallback = inherited ?? settings?.mainColor.color ?? '#000000';
   const currentColor = getTextProps(editor, 'color') || fallback;
   const Icon = config.icon;
+  const anchorKey = editor.selection
+    ? `${editor.selection.anchor.path.join(',')}:${editor.selection.anchor.offset}`
+    : '';
+
+  // Keep the trigger indicator synced with the selected block/link color even
+  // while the popover is closed or selection moves via keyboard.
+  useLayoutEffect(() => {
+    setInherited(readInheritedColor(editor));
+  }, [editor, anchorKey, editor.children, theme, open]);
 
   // The floating toolbar can disappear on deselection without a popover close event.
   useEffect(() => () => setColorPreview(null), [setColorPreview]);
@@ -40,21 +61,9 @@ export const ColorButton = memo(({ config }: ColorButtonProps) => {
   const handleOpenChange = (next: boolean) => {
     if (next) {
       setSession((count) => count + 1);
-      if (editor.selection) {
-        try {
-          // A mark lives on the leaf. Its parent still inherits the block/link color.
-          const [node] = ReactEditor.toDOMPoint(editor, editor.selection.anchor);
-          const text = node.parentElement?.closest('[data-slate-node="text"]');
-          setInherited(text ? parseColorInput(getComputedStyle(text).color) : undefined);
-        } catch {
-          setInherited(undefined);
-        }
-      } else {
-        setInherited(undefined);
-      }
+      setInherited(readInheritedColor(editor));
     } else {
       setColorPreview(null);
-      setInherited(undefined);
     }
     setOpen(next);
   };

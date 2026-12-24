@@ -1,15 +1,17 @@
 import chroma from 'chroma-js';
 
+const stripOpaqueAlpha = (hex: string): string =>
+  hex.length === 9 && hex.endsWith('ff') ? hex.slice(0, 7) : hex;
+
 /** Canonical picker value. Empty input and the theme's Auto sentinel are not colors. */
 export function parseColorInput(input: string): string | undefined {
   const value = input.trim().toLowerCase();
   const hex = value.replace(/^#/, '');
   if (/^[0-9a-f]{3,4}$/.test(hex)) {
-    const expanded = Array.from(hex, (channel) => channel + channel).join('');
-    return `#${expanded.length === 8 && expanded.endsWith('ff') ? expanded.slice(0, 6) : expanded}`;
+    return stripOpaqueAlpha(`#${Array.from(hex, (channel) => channel + channel).join('')}`);
   }
   if (/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) {
-    return `#${hex.length === 8 && hex.endsWith('ff') ? hex.slice(0, 6) : hex}`;
+    return stripOpaqueAlpha(`#${hex}`);
   }
   if (!/^(?:rgb|hsl)a?\(/.test(value)) return;
   let normalized = value;
@@ -25,7 +27,7 @@ export function parseColorInput(input: string): string | undefined {
     normalized = `${fn}a(${c1},${c2},${c3},${parsedAlpha})`;
   }
   try {
-    return chroma(normalized).hex();
+    return stripOpaqueAlpha(chroma(normalized).hex());
   } catch {
     return;
   }

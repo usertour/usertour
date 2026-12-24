@@ -135,7 +135,30 @@ describe('toolbar-popover-utils', () => {
     expect(tracker.shouldTriggerClickOutside([toolbarRef], trailingClick, true)).toBe(true);
   });
 
-  it('resets pointer-down state on keydown so keyboard clicks outside still dismiss the toolbar', () => {
+  it('keeps drag protection active if a key such as Shift is pressed mid-drag', () => {
+    const toolbar = makeElement();
+    const body = makeElement();
+    const popover = makeElement({ [TOOLBAR_POPOVER_DATA_ATTR]: '' }, body);
+    const colorArea = makeElement({}, popover);
+    const toolbarRef = { current: toolbar as unknown as HTMLElement };
+    const tracker = createClickOutsideTracker();
+
+    tracker.onPointerDown([toolbarRef], {
+      target: colorArea as unknown as EventTarget,
+      composedPath: () => [colorArea, popover, body] as unknown as EventTarget[],
+    });
+    // Pressing Shift while still holding the pointer button should not cancel drag tracking
+    tracker.onKeyDown();
+    tracker.onPointerUp();
+
+    const trailingClick = {
+      target: body as unknown as EventTarget,
+      composedPath: () => [body] as unknown as EventTarget[],
+    };
+    expect(tracker.shouldTriggerClickOutside([toolbarRef], trailingClick, true)).toBe(false);
+  });
+
+  it('resets pointer-down state on keydown after pointer release so keyboard clicks outside still dismiss the toolbar', () => {
     const toolbar = makeElement();
     const outsideButton = makeElement();
     const popover = makeElement({ [TOOLBAR_POPOVER_DATA_ATTR]: '' });
@@ -143,11 +166,12 @@ describe('toolbar-popover-utils', () => {
     const toolbarRef = { current: toolbar as unknown as HTMLElement };
     const tracker = createClickOutsideTracker();
 
-    // Drag started inside popover and ended off-window without dispatching a click
+    // Drag started inside popover and ended without dispatching a click
     tracker.onPointerDown([toolbarRef], {
       target: colorArea as unknown as EventTarget,
       composedPath: () => [colorArea, popover] as unknown as EventTarget[],
     });
+    tracker.onPointerUp();
 
     // User then navigates with keyboard and activates an external button
     tracker.onKeyDown();

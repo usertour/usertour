@@ -72,13 +72,20 @@ export const isEventInsideToolbarContext = (
  */
 export const createClickOutsideTracker = () => {
   let pointerDownInside = false;
+  let pointerPressed = false;
 
   return {
     onPointerDown(refs: readonly RefObject<HTMLElement | null>[], event: ToolbarPointerEvent) {
+      pointerPressed = true;
       pointerDownInside = isEventInsideToolbarContext(refs, event);
     },
+    onPointerUp() {
+      pointerPressed = false;
+    },
     onKeyDown() {
-      pointerDownInside = false;
+      if (!pointerPressed) {
+        pointerDownInside = false;
+      }
     },
     shouldTriggerClickOutside(
       refs: readonly RefObject<HTMLElement | null>[],
@@ -87,6 +94,7 @@ export const createClickOutsideTracker = () => {
     ): boolean {
       const startedInside = pointerDownInside;
       pointerDownInside = false;
+      pointerPressed = false;
       if (!enabled || startedInside) return false;
       return !isEventInsideToolbarContext(refs, event);
     },
