@@ -105,4 +105,39 @@ describe('Theme color picker', () => {
       normalizeDraftSnapshot({ base: defaultsFixture, variations: [revertedVariation] }),
     ).toEqual(normalizeDraftSnapshot(baseline));
   });
+
+  it('keeps dependent button hover/active colors in sync when brandColor.color changes', () => {
+    const path = 'buttons.primary.backgroundColor.background';
+    const withButtonBg = updateThemeField(defaultsFixture, path, '#ff0000');
+    const saved = updateThemeField(withButtonBg, 'brandColor.color', '#000000');
+    const edited = updateThemeField(saved, path, '#00ff00');
+    const reverted = updateThemeField(edited, path, '#ff0000');
+
+    expect(convertSettings(reverted).buttons.primary.backgroundColor).toEqual(
+      convertSettings(saved).buttons.primary.backgroundColor,
+    );
+    expect(normalizeDraftSnapshot({ base: reverted, variations: [] })).toEqual(
+      normalizeDraftSnapshot({ base: saved, variations: [] }),
+    );
+  });
+
+  it('flags a draft as dirty when recomputing stale persisted autoHover/autoActive changes rendered hover/active', () => {
+    const path = 'buttons.primary.backgroundColor.background';
+    const staleBaseline = cloneDeep(defaultsFixture);
+    staleBaseline.brandColor.color = '#000000';
+    staleBaseline.buttons.primary.backgroundColor.background = '#ff0000';
+    // Stale caches left over from an earlier brandColor.color === '#ffffff'
+    staleBaseline.buttons.primary.backgroundColor.autoHover = '#ff3030';
+    staleBaseline.buttons.primary.backgroundColor.autoActive = '#e20000';
+
+    const edited = updateThemeField(staleBaseline, path, '#00ff00');
+    const reverted = updateThemeField(edited, path, '#ff0000');
+
+    expect(convertSettings(reverted).buttons.primary.backgroundColor.hover).not.toBe(
+      convertSettings(staleBaseline).buttons.primary.backgroundColor.hover,
+    );
+    expect(normalizeDraftSnapshot({ base: reverted, variations: [] })).not.toEqual(
+      normalizeDraftSnapshot({ base: staleBaseline, variations: [] }),
+    );
+  });
 });
