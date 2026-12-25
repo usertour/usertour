@@ -1,5 +1,14 @@
 import type { ThemeTypesSetting } from '@usertour/types';
-import { createContext, useContext } from 'react';
+import { useColorPicker } from '@/components/themes/use-color-picker';
+import {
+  createContext,
+  type PropsWithChildren,
+  useContext,
+  useCallback,
+  useState,
+  useMemo,
+} from 'react';
+import { updateThemeField } from './use-theme-draft';
 
 interface BuilderContextValue {
   // Raw, editable settings: drives `visibleWhen` predicates and stores 'Auto'
@@ -19,11 +28,61 @@ interface BuilderContextValue {
   canUseCustomCss: boolean;
 }
 
-const BuilderContext = createContext<BuilderContextValue | null>(null);
+interface BuilderControls extends BuilderContextValue {
+  colorPicker: ReturnType<typeof useColorPicker>;
+  previewColor: (path: string, color: string | null) => void;
+}
 
-export const BuilderProvider = BuilderContext.Provider;
+const BuilderContext = createContext<BuilderControls | null>(null);
 
-export function useBuilderContext(): BuilderContextValue {
+// Only the preview pane subscribes to transient changes. Dragging a color
+// should neither re-render the entire inspector nor touch the saved draft.
+const ColorPreviewContext = createContext<ThemeTypesSetting | null>(null);
+
+export function BuilderProvider({
+  value,
+  children,
+}: PropsWithChildren<{ value: BuilderContextValue }>) {
+  const { activeSettings, finalSettings } = value;
+  const colorPicker = useColorPicker(finalSettings);
+  const [preview, setPreview] = useState<{
+    source: ThemeTypesSetting;
+    path: string;
+    color: string;
+  } | null>(null);
+  const previewColor = useCallback(
+    (path: string, color: string | null) => {
+      setPreview((prev) => {
+        if (color === null) return prev?.path === path ? null : prev;
+        return { source: activeSettings, path, color };
+      });
+    },
+    [activeSettings],
+  );
+  const previewSettings = useMemo(
+    () =>
+      preview?.source === activeSettings
+        ? updateThemeField(activeSettings, preview.path, preview.color)
+        : null,
+    [activeSettings, preview],
+  );
+  const controls = useMemo(
+    () => ({ ...value, colorPicker, previewColor }),
+    [value, colorPicker, previewColor],
+  );
+  return (
+    <BuilderContext.Provider value={controls}>
+      <ColorPreviewContext.Provider value={previewSettings}>
+        {children}
+      </ColorPreviewContext.Provider>
+    </BuilderContext.Provider>
+  );
+}
+
+export const usePreviewSettings = (settings: ThemeTypesSetting) =>
+  useContext(ColorPreviewContext) ?? settings;
+
+export function useBuilderContext(): BuilderControls {
   const ctx = useContext(BuilderContext);
   if (!ctx) {
     throw new Error('useBuilderContext must be used inside <BuilderProvider>');

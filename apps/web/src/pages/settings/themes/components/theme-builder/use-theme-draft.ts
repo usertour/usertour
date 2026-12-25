@@ -1,160 +1,35 @@
 import {
   convertSettings,
   cuid,
-  generateStateColors,
+  deriveThemeAutoColors,
   mergeThemeDefaultSettings,
+  parseColorInput,
 } from '@usertour/helpers';
 import type { RulesCondition, ThemeTypesSetting, ThemeVariation } from '@usertour/types';
 import isEqual from 'fast-deep-equal';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cloneDeep, getPath, setPath } from './draft-util';
 
-// Cascade rules — when a "trigger" path changes, derive auxiliary paths and
-// patch them in the same setField call. Mirrors v1's manual recomputation of
-// autoHover / autoActive across base colors and primary/secondary buttons so
-// users never have to maintain those fields by hand.
-const resolveAuto = (value: string, fallback: string | undefined): string | undefined =>
-  value === 'Auto' ? fallback : value;
+// Color fields that feed into derived `autoHover` / `autoActive` state caches.
+const AUTO_COLOR_TRIGGERS = new Set([
+  'brandColor.background',
+  'brandColor.color',
+  'mainColor.background',
+  'buttons.primary.textColor.color',
+  'buttons.primary.backgroundColor.background',
+  'buttons.primary.border.color.color',
+  'buttons.secondary.textColor.color',
+  'buttons.secondary.backgroundColor.background',
+  'buttons.secondary.border.color.color',
+]);
 
-const CASCADE_RULES: Array<{
-  trigger: string;
-  derive: (settings: ThemeTypesSetting) => Record<string, string>;
-}> = [
-  // Base colors -----------------------------------------------------------
-  {
-    trigger: 'brandColor.background',
-    derive: (s) => {
-      const brand = generateStateColors(s.brandColor.background, s.brandColor.color);
-      const main = generateStateColors(s.mainColor.background, s.brandColor.background);
-      return {
-        'brandColor.autoHover': brand.hover,
-        'brandColor.autoActive': brand.active,
-        'mainColor.autoHover': main.hover,
-        'mainColor.autoActive': main.active,
-      };
-    },
-  },
-  {
-    trigger: 'brandColor.color',
-    derive: (s) => {
-      const brand = generateStateColors(s.brandColor.background, s.brandColor.color);
-      return {
-        'brandColor.autoHover': brand.hover,
-        'brandColor.autoActive': brand.active,
-      };
-    },
-  },
-  {
-    trigger: 'mainColor.background',
-    derive: (s) => {
-      const main = generateStateColors(s.mainColor.background, s.brandColor.background);
-      return {
-        'mainColor.autoHover': main.hover,
-        'mainColor.autoActive': main.active,
-      };
-    },
-  },
-  // Primary button --------------------------------------------------------
-  // textColor: when value is 'Auto', resolve to brand.color; auto* mirror it.
-  {
-    trigger: 'buttons.primary.textColor.color',
-    derive: (s) => {
-      const resolved = resolveAuto(s.buttons.primary.textColor.color, s.brandColor.color);
-      if (!resolved) return {} as Record<string, string>;
-      return {
-        'buttons.primary.textColor.autoHover': resolved,
-        'buttons.primary.textColor.autoActive': resolved,
-      };
-    },
-  },
-  // backgroundColor: 'Auto' → brand.background; states from generateStateColors(bg, brand.color).
-  {
-    trigger: 'buttons.primary.backgroundColor.background',
-    derive: (s) => {
-      const resolved = resolveAuto(
-        s.buttons.primary.backgroundColor.background,
-        s.brandColor.background,
-      );
-      const accent = s.brandColor.color;
-      if (!resolved || !accent) return {} as Record<string, string>;
-      const states = generateStateColors(resolved, accent);
-      return {
-        'buttons.primary.backgroundColor.autoHover': states.hover,
-        'buttons.primary.backgroundColor.autoActive': states.active,
-      };
-    },
-  },
-  // border.color: 'Auto' → falls back to brand.background; primary uses generateStateColors.
-  {
-    trigger: 'buttons.primary.border.color.color',
-    derive: (s) => {
-      const resolved = resolveAuto(s.buttons.primary.border.color.color, s.brandColor.background);
-      const accent = s.brandColor.color;
-      if (!resolved || !accent) return {} as Record<string, string>;
-      const states = generateStateColors(resolved, accent);
-      return {
-        'buttons.primary.border.color.autoHover': states.hover,
-        'buttons.primary.border.color.autoActive': states.active,
-      };
-    },
-  },
-  // Secondary button ------------------------------------------------------
-  // textColor: 'Auto' → brand.background (inverted vs primary); auto* mirror resolved.
-  {
-    trigger: 'buttons.secondary.textColor.color',
-    derive: (s) => {
-      const resolved = resolveAuto(s.buttons.secondary.textColor.color, s.brandColor.background);
-      if (!resolved) return {} as Record<string, string>;
-      return {
-        'buttons.secondary.textColor.autoHover': resolved,
-        'buttons.secondary.textColor.autoActive': resolved,
-      };
-    },
-  },
-  // backgroundColor: 'Auto' → mainColor.background; accent for state generation = brand.background.
-  {
-    trigger: 'buttons.secondary.backgroundColor.background',
-    derive: (s) => {
-      const resolved = resolveAuto(
-        s.buttons.secondary.backgroundColor.background,
-        s.mainColor.background,
-      );
-      const accent = s.brandColor.background;
-      if (!resolved || !accent) return {} as Record<string, string>;
-      const states = generateStateColors(resolved, accent);
-      return {
-        'buttons.secondary.backgroundColor.autoHover': states.hover,
-        'buttons.secondary.backgroundColor.autoActive': states.active,
-      };
-    },
-  },
-  // border.color: secondary mirrors resolved value (no generateStateColors).
-  {
-    trigger: 'buttons.secondary.border.color.color',
-    derive: (s) => {
-      const resolved = resolveAuto(s.buttons.secondary.border.color.color, s.brandColor.background);
-      if (!resolved) return {} as Record<string, string>;
-      return {
-        'buttons.secondary.border.color.autoHover': resolved,
-        'buttons.secondary.border.color.autoActive': resolved,
-      };
-    },
-  },
-];
-
-const applyCascade = (settings: ThemeTypesSetting, changedPath: string): ThemeTypesSetting => {
-  const rule = CASCADE_RULES.find((r) => r.trigger === changedPath);
-  if (!rule) return settings;
-  let next = settings;
-  for (const [path, value] of Object.entries(rule.derive(next))) {
-    next = setPath(
-      next as unknown as Record<string, unknown>,
-      path,
-      value,
-    ) as unknown as ThemeTypesSetting;
-  }
-  return next;
-};
+// A preview and a committed edit must derive the exact same hover/active colors,
+// matching the server's `deriveThemeAutoColors` so base color edits keep all
+// dependent button state caches in sync.
+export function updateThemeField(settings: ThemeTypesSetting, path: string, value: unknown) {
+  const next = setPath(settings, path, value);
+  return AUTO_COLOR_TRIGGERS.has(path) ? deriveThemeAutoColors(next) : next;
+}
 
 export interface UseThemeDraftArgs {
   initialBase: ThemeTypesSetting;
@@ -188,6 +63,47 @@ interface Snapshot {
   base: ThemeTypesSetting;
   variations: ThemeVariation[];
 }
+
+const HEX_COLOR_RE = /^\s*#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\s*$/i;
+// Derived state-color caches written lazily by updateThemeField; never user-edited.
+const DERIVED_KEYS = new Set(['autoHover', 'autoActive']);
+
+const normalizeHexAndStripDerived = (value: unknown): unknown => {
+  if (typeof value === 'string') {
+    return HEX_COLOR_RE.test(value)
+      ? (parseColorInput(value) ?? value.trim().toLowerCase())
+      : value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(normalizeHexAndStripDerived);
+  }
+  if (value && typeof value === 'object') {
+    const normalized: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (DERIVED_KEYS.has(key)) continue;
+      normalized[key] = normalizeHexAndStripDerived(entry);
+    }
+    return normalized;
+  }
+  return value;
+};
+
+// Compare both stored intent (without derived autoHover/autoActive caches) and
+// the resolved output of `convertSettings`: reverting an Auto button field
+// stays clean even when autoHover/autoActive keys were lazily added, while any
+// actual rendered hover/active change on a legacy stale theme still reads dirty.
+const normalizeSettingsForDiff = (settings: ThemeTypesSetting) => ({
+  intent: normalizeHexAndStripDerived(settings),
+  resolved: normalizeHexAndStripDerived(convertSettings(settings)),
+});
+
+export const normalizeDraftSnapshot = (snapshot: Snapshot) => ({
+  base: normalizeSettingsForDiff(snapshot.base),
+  variations: snapshot.variations.map((v) => ({
+    ...v,
+    settings: normalizeSettingsForDiff(v.settings),
+  })),
+});
 
 const cloneSnapshot = (s: Snapshot): Snapshot => ({
   base: cloneDeep(s.base),
@@ -241,24 +157,12 @@ export function useThemeDraft({
   const setField = useCallback(
     (path: string, value: unknown) => {
       if (activeVariationId === null) {
-        setBase((prev) => {
-          const after = setPath(
-            prev as unknown as Record<string, unknown>,
-            path,
-            value,
-          ) as unknown as ThemeTypesSetting;
-          return applyCascade(after, path);
-        });
+        setBase((prev) => updateThemeField(prev, path, value));
       } else {
         setVariations((prev) =>
           prev.map((v) => {
             if (v.id !== activeVariationId) return v;
-            const after = setPath(
-              v.settings as unknown as Record<string, unknown>,
-              path,
-              value,
-            ) as unknown as ThemeTypesSetting;
-            return { ...v, settings: applyCascade(after, path) };
+            return { ...v, settings: updateThemeField(v.settings, path, value) };
           }),
         );
       }
@@ -342,9 +246,13 @@ export function useThemeDraft({
   // data round-trips with a different stringification. JSON.stringify
   // would flag that as dirty even though the values are identical;
   // fast-deep-equal compares the values themselves and reports clean.
+  // Normalize hex casing and ignore derived autoHover/autoActive caches so
+  // reverting a color back to its original value returns the draft to clean.
+  const normalizedBaseline = useMemo(() => normalizeDraftSnapshot(baseline), [baseline]);
+
   const hasUnsavedChanges = useMemo(() => {
-    return !isEqual(base, baseline.base) || !isEqual(variations, baseline.variations);
-  }, [base, variations, baseline]);
+    return !isEqual(normalizeDraftSnapshot({ base, variations }), normalizedBaseline);
+  }, [base, variations, normalizedBaseline]);
 
   return {
     base,

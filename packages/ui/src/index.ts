@@ -95,6 +95,7 @@ export type {
   ColorPickerProps,
   ColorPickerPanelProps,
   ColorPickerPanelLabels,
+  ColorSwatchData,
 } from './composites/color-picker';
 export {
   ScaledPreviewContainer,

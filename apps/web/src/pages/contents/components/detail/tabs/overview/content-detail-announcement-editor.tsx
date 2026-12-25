@@ -9,6 +9,7 @@ import { isVersionPublished } from '@/utils/content';
 import { useOembedInfo } from '@/pages/contents/components/builder/hooks/use-oembed-info';
 import { useContentListQuery, type Theme } from '@usertour/data';
 import { ContentEditor } from '@/components/editor';
+import { EditorThemeContext } from '@/components/themes/use-color-picker';
 import { ContentEditorSerialize } from '@usertour/widget';
 import { buildConfig, convertSettings, convertToCssVars } from '@usertour/helpers';
 import { cn } from '@usertour/tailwind';
@@ -565,7 +566,7 @@ const AnnouncementContentColumn = () => {
 
   if (!version) return null;
 
-  return (
+  const editorContent = (
     <div className="flex flex-col space-y-6 grow min-w-[560px]">
       {/* Content: Title + Intro */}
       <Card>
@@ -698,6 +699,11 @@ const AnnouncementContentColumn = () => {
         )}
       </Card>
     </div>
+  );
+  return (
+    <EditorThemeContext.Provider value={theme?.settings}>
+      {editorContent}
+    </EditorThemeContext.Provider>
   );
 };
 
