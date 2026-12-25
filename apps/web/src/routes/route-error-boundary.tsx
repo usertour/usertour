@@ -9,13 +9,14 @@ import { isStaleChunkError, reloadForStaleChunkOnce } from '@/utils/stale-chunk'
 // pull the fresh assets; anything else shows a calm reload prompt.
 export const RouteErrorBoundary = () => {
   const { t } = useTranslation('ui');
-  const isStale = isStaleChunkError(useRouteError());
+  const error = useRouteError();
+  const isStale = isStaleChunkError(error);
 
   useEffect(() => {
-    if (isStale) {
+    if (isStaleChunkError(error)) {
       reloadForStaleChunkOnce();
     }
-  }, [isStale]);
+  }, [error]);
 
   return (
     <div className="flex h-full min-h-[60vh] w-full flex-col items-center justify-center gap-4 px-4 text-center">
