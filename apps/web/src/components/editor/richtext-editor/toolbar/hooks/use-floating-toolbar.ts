@@ -112,11 +112,15 @@ export const useFloatingToolbar = () => {
     'mousedown',
     (event: Event) => {
       const mouseEvent = event as MouseEvent;
-      const target = mouseEvent.target as Element;
+      const target = mouseEvent.target as Element | null;
+      const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
       // Check if click is inside the toolbar
-      const isInsideToolbar = refs.floating.current?.contains(target as Node);
+      const toolbarNode = refs.floating.current;
+      const isInsideToolbar = Boolean(
+        toolbarNode && (path.includes(toolbarNode) || (target && toolbarNode.contains(target))),
+      );
       // Check if click is inside a toolbar popover (rendered via Portal)
-      const isInToolbarPopover = isInsideToolbarPopover(target, refs.floating);
+      const isInToolbarPopover = isInsideToolbarPopover(target, path);
       // Only set isMouseDown if clicking outside the toolbar and toolbar popovers
       if (!isInsideToolbar && !isInToolbarPopover) {
         setIsMouseDown(true);

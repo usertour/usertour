@@ -16,6 +16,8 @@ import { useListsLoading } from '@/pages/contents/components/builder/hooks/use-l
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Unavailable } from '@/components/unavailable';
+import { EditorThemeContext } from '@/components/themes/use-color-picker';
+import { useCurrentTheme } from './hooks/use-current-theme';
 
 export interface WebBuilderProps {
   contentId: string;
@@ -76,6 +78,7 @@ function WebBuilderContent() {
 // the Apollo-cached content instead.
 function BuilderElementPickerHost({ children }: { children: ReactNode }) {
   const currentContent = useBuilderStore((state) => state.currentContent);
+  const theme = useCurrentTheme({ fallbackToDefault: true });
   const setCurrentContent = useBuilderStore((state) => state.setCurrentContent);
   return (
     <ElementPickerHost
@@ -85,7 +88,7 @@ function BuilderElementPickerHost({ children }: { children: ReactNode }) {
         currentContent && setCurrentContent({ ...currentContent, buildUrl })
       }
     >
-      {children}
+      <EditorThemeContext.Provider value={theme?.settings}>{children}</EditorThemeContext.Provider>
     </ElementPickerHost>
   );
 }

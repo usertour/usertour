@@ -1,65 +1,43 @@
-import type React from 'react';
+import type { ReactElement } from 'react';
 
-export type TailwindColorData = {
-  name: string;
-  level: string;
+export interface ColorSwatchData {
   color: string;
-};
-
-/** All visible text strings rendered by ColorPickerPanel. Pass `t(...)` values from the consumer. */
-export interface ColorPickerPanelLabels {
-  /** Tooltip on the confirm/apply icon button. */
-  useThisColor: string;
-  /** Tooltip on the remove-color (use-default) icon button. */
-  removeColor: string;
-  /** Section heading above the Tailwind color grid. */
-  tailwindColors: string;
-  /** Section heading above the recently-used swatches. */
-  recentlyUsed: string;
-  /** Label on the "Done" link that exits recent-colors edit mode. */
-  done: string;
-  /** Tab label for the freeform hex color picker. */
-  colorPicker: string;
-  /** Tab label for the Tailwind palette grid. */
-  colorPalette: string;
+  name: string;
 }
 
-export type ColorPickerPanelProps = {
-  color?: string;
-  isAuto?: boolean;
-  showAutoButton?: boolean;
-  onChange: (isAuto: boolean, color?: string) => void;
-  // Identity used to scope the per-user "recent colors" storage. When
-  // omitted, recents live in a global bucket — callers in an authenticated
-  // context should pass the current user's id from useCurrentUserId() so
-  // each operator gets their own swatch history. Kept as a prop (rather
-  // than reading the user hook inside) so this component stays decoupled
-  // from @usertour/data (Apollo) and can live in @usertour/ui.
-  userId?: string | null;
-  /** Visible text labels. All strings must be supplied by the caller via t(). */
-  labels: ColorPickerPanelLabels;
-};
+export interface ColorPickerPanelLabels {
+  useThisColor: string;
+  removeColor: string;
+  tailwindColors: string;
+  themeColors: string;
+  recentlyUsed: string;
+  editRecent: string;
+  deleteRecent: string;
+  showMore: string;
+  showLess: string;
+  done: string;
+  colorPicker: string;
+  colorPalette: string;
+  colorValue: string;
+  invalidColor: string;
+}
 
-export type ColorPickerProps = {
-  defaultColor: string;
-  autoColor?: string;
-  isAutoColor?: boolean;
-  showAutoButton?: boolean;
-  onChange?: (color: string) => void;
-  className?: string;
-  disabled?: boolean;
-  // Forwarded to ColorPickerPanel for per-user recents storage. See
-  // ColorPickerPanelProps.userId.
-  userId?: string | null;
-  /** Forwarded to ColorPickerPanel. Supplied by the caller via t(). */
-  labels: ColorPickerPanelLabels;
-  /** Label for the auto-color state shown on the trigger. From t(). */
-  autoLabel: string;
-};
-
-export type ColorButtonProps = {
+export interface ColorPickerPanelProps {
+  /** The resolved value, including when this field inherits its color. */
   color: string;
-  tooltip: string;
-  onClick: () => void;
-  children?: React.ReactNode;
-};
+  onChange: (isAuto: boolean, color?: string) => void;
+  /** Only valid, uncommitted values. The popover owner clears its preview on close. */
+  onPreview?: (color: string) => void;
+  showAutoButton?: boolean;
+  /** Resolve lazily so closed fields do not have to compute their default. */
+  autoColor?: string | (() => string | undefined);
+  themeColors?: ColorSwatchData[];
+  /** Scope recent colors to the signed-in user without coupling UI to the data layer. */
+  userId?: string | null;
+  labels: ColorPickerPanelLabels;
+}
+
+export interface ColorPickerProps extends ColorPickerPanelProps {
+  children: ReactElement;
+  onClose?: () => void;
+}

@@ -1,91 +1,38 @@
 'use client';
 
-import { Button } from '../../primitives/button';
-import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from '../../primitives/popover';
-import { cn } from '@usertour/tailwind';
-import { isNearWhite, needsDarkText } from '@usertour/helpers';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '../../primitives/popover';
 import { ColorPickerPanel } from './color-picker-panel';
 import type { ColorPickerProps } from './types';
 
-export const ColorPicker = (props: ColorPickerProps) => {
-  const {
-    defaultColor,
-    onChange,
-    isAutoColor = false,
-    className = '',
-    autoColor = '',
-    showAutoButton = false,
-    disabled = false,
-    userId,
-    labels,
-    autoLabel,
-  } = props;
-  const [color, setColor] = useState<string>(isAutoColor ? autoColor : defaultColor);
-  const [isAuto, setIsAuto] = useState(isAutoColor);
+/** The trigger stays owned by the caller, so compact and joined fields share one popover. */
+export const ColorPicker = ({ children, onChange, onClose, ...panel }: ColorPickerProps) => {
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (isAuto && autoColor) {
-      setColor(autoColor);
-    }
-  }, [autoColor, isAuto]);
-
-  const handleColorChange = useCallback(
-    (isAutoValue: boolean, newColor = '') => {
-      setOpen(false);
-      setIsAuto(isAutoValue);
-      if (!isAutoValue && newColor) {
-        setColor(newColor);
-      }
-      onChange?.(isAutoValue ? 'Auto' : newColor);
-    },
-    [onChange],
-  );
-
-  const buttonClassName = useMemo(
-    () =>
-      cn(
-        'w-full border text-opacity-50 hover:text-opacity-100 disabled:opacity-100',
-        needsDarkText(color) ? 'text-black' : 'text-white',
-        isNearWhite(color) ? 'border-slate-300' : '',
-        className,
-      ),
-    [color, className],
-  );
-
-  const buttonStyle = useMemo(
-    () => ({
-      background: color,
-      borderColor: isNearWhite(color) ? undefined : color,
-    }),
-    [color],
-  );
+  const [session, setSession] = useState(0);
+  const handleOpenChange = (next: boolean) => {
+    if (next) setSession((count) => count + 1);
+    setOpen(next);
+    if (!next) onClose?.();
+  };
 
   return (
-    <Popover open={open} onOpenChange={disabled ? undefined : setOpen}>
-      <PopoverTrigger asChild>
-        <Button className={buttonClassName} style={buttonStyle} disabled={disabled}>
-          {isAuto ? autoLabel : color.toLowerCase()}
-        </Button>
-      </PopoverTrigger>
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent
         align="start"
-        sideOffset={5}
-        className="w-full border-none bg-transparent p-0 shadow-none drop-shadow-popover"
+        sideOffset={6}
+        collisionPadding={8}
+        className="w-auto rounded-xl p-0"
       >
         <ColorPickerPanel
-          color={color}
-          isAuto={isAuto}
-          onChange={handleColorChange}
-          showAutoButton={showAutoButton}
-          userId={userId}
-          labels={labels}
+          key={session}
+          {...panel}
+          onChange={(auto, color) => {
+            handleOpenChange(false);
+            onChange(auto, color);
+          }}
         />
-        <PopoverArrow className="fill-background" width={20} height={10} />
       </PopoverContent>
     </Popover>
   );
 };
-
-ColorPicker.displayName = 'ColorPicker';

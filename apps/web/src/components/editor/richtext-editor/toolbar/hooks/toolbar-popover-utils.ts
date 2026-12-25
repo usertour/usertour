@@ -7,30 +7,96 @@ import type { RefObject } from 'react';
 export const TOOLBAR_POPOVER_DATA_ATTR = 'data-toolbar-popover';
 
 /**
- * Check if a click target is inside a toolbar popover
- * Toolbar popovers are rendered via Portal, so they're not in the toolbar DOM tree
- * @param target - The click target element
- * @param toolbarRef - Reference to the toolbar element (optional, for additional checks)
- * @returns true if the click is inside a toolbar popover
+ * Check if an event target is inside a toolbar popover.
+ * Toolbar popovers are rendered via Portal, so they're not in the toolbar DOM tree.
+ * Checking `eventPath` (`event.composedPath()`) preserves detection even when a
+ * React click handler synchronously unmounts the clicked icon/node before the
+ * native event finishes bubbling to `window`.
  */
 export const isInsideToolbarPopover = (
-  target: Element,
-  toolbarRef?: RefObject<HTMLElement | null>,
+  target: Element | null,
+  eventPath?: readonly EventTarget[],
 ): boolean => {
-  // Check for toolbar-specific popover data attribute
-  const toolbarPopover = target.closest?.(`[${TOOLBAR_POPOVER_DATA_ATTR}]`);
-  if (toolbarPopover) {
-    return true;
+  if (eventPath && eventPath.length > 0) {
+    return eventPath.some((entry) => {
+      const element = entry as Partial<Element> | null;
+      return (
+        typeof element?.hasAttribute === 'function' &&
+        element.hasAttribute(TOOLBAR_POPOVER_DATA_ATTR)
+      );
+    });
   }
 
-  // Fallback: Check for open Radix UI components that are not inside the toolbar
-  // This is a safety net in case data-toolbar-popover attribute is missing
-  // Only consider it a toolbar popover if it's not inside the toolbar ref (meaning it's in a Portal)
-  const openPopover = target.closest?.('[data-state="open"]');
-  if (openPopover && !toolbarRef?.current?.contains(openPopover as Node)) {
-    // If it's an open component outside the toolbar, it's likely a Portal popover
-    return true;
-  }
+  return Boolean(target?.closest?.(`[${TOOLBAR_POPOVER_DATA_ATTR}]`));
+};
 
-  return false;
+/**
+ * Check if an event originated inside any of the given container refs, using
+ * `event.composedPath()` first so detached click targets remain recognized.
+ */
+export const isEventInsideRefs = (
+  refs: readonly RefObject<HTMLElement | null>[],
+  target: Element | null,
+  eventPath?: readonly EventTarget[],
+): boolean => {
+  return refs.some((ref) => {
+    const node = ref.current;
+    if (!node) return false;
+    if (eventPath?.includes(node)) return true;
+    return target ? node.contains(target as Node) : false;
+  });
+};
+
+export type ToolbarPointerEvent = Pick<Event, 'target'> & {
+  composedPath?: () => EventTarget[];
+};
+
+/**
+ * Check if an event originated inside any of the given container refs or a
+ * portaled toolbar popover.
+ */
+export const isEventInsideToolbarContext = (
+  refs: readonly RefObject<HTMLElement | null>[],
+  event: ToolbarPointerEvent,
+): boolean => {
+  const target = event.target as Element | null;
+  const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+  return isEventInsideRefs(refs, target, path) || isInsideToolbarPopover(target, path);
+};
+
+/**
+ * Track whether a pointer press originated inside the toolbar context so that
+ * dragging from a portaled toolbar popover (e.g. ColorArea or ColorInput) and
+ * releasing outside does not treat the browser's trailing `click` on
+ * `document.body` as an outside click.
+ */
+export const createClickOutsideTracker = () => {
+  let pointerDownInside = false;
+  let pointerPressed = false;
+
+  return {
+    onPointerDown(refs: readonly RefObject<HTMLElement | null>[], event: ToolbarPointerEvent) {
+      pointerPressed = true;
+      pointerDownInside = isEventInsideToolbarContext(refs, event);
+    },
+    onPointerUp() {
+      pointerPressed = false;
+    },
+    onKeyDown() {
+      if (!pointerPressed) {
+        pointerDownInside = false;
+      }
+    },
+    shouldTriggerClickOutside(
+      refs: readonly RefObject<HTMLElement | null>[],
+      event: ToolbarPointerEvent,
+      enabled: boolean,
+    ): boolean {
+      const startedInside = pointerDownInside;
+      pointerDownInside = false;
+      pointerPressed = false;
+      if (!enabled || startedInside) return false;
+      return !isEventInsideToolbarContext(refs, event);
+    },
+  };
 };

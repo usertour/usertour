@@ -19,6 +19,7 @@ import { ThemePreviewModal } from '../../preview/theme-preview-modal';
 import { ThemePreviewPopper } from '../../preview/theme-preview-popper';
 import { ThemePreviewResourceCenter } from '../../preview/theme-preview-resource-center';
 import type { Rect } from '../../preview/types';
+import { usePreviewSettings } from '../builder-context';
 import { WidgetSwitcher } from '../top-bar/widget-switcher';
 import { BannerPreview } from './banner-preview';
 import { EmbedPreview } from './embed-preview';
@@ -31,7 +32,8 @@ export interface PreviewPaneProps {
 }
 
 export const PreviewPane = (props: PreviewPaneProps) => {
-  const { settings, widgetType, onWidgetTypeChange } = props;
+  const { widgetType, onWidgetTypeChange } = props;
+  const settings = usePreviewSettings(props.settings);
   const containerRef = useRef<HTMLDivElement>(null);
   const containerRect = useRect(containerRef.current);
   const [debouncedRect, setDebouncedRect] = useState<Rect | undefined>();

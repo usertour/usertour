@@ -1,6 +1,73 @@
 import chroma from 'chroma-js';
 
-import { generateStateColors, hexToHSLAString, hexToHSLString, hexToRGBStr } from '../color';
+import {
+  generateStateColors,
+  hexToHSLAString,
+  hexToHSLString,
+  hexToRGBStr,
+  parseColorInput,
+} from '../color';
+
+describe('parseColorInput', () => {
+  it.each([
+    [' #Bcf ', '#bbccff'],
+    ['7C3AED', '#7c3aed'],
+    ['#abcd', '#aabbccdd'],
+    ['#abcf', '#aabbcc'],
+    ['#7C3AEDFF', '#7c3aed'],
+    ['#7C3AED80', '#7c3aed80'],
+    ['#00000000', '#00000000'],
+    ['rgb(124, 58, 237)', '#7c3aed'],
+    ['rgb(124, 58, 237, 0.5)', '#7c3aed80'],
+    ['rgba(10, 20, 30)', '#0a141e'],
+    ['rgb(255 0 0 / 50%)', '#ff000080'],
+    ['rgb(100%, 0%, 50%)', '#ff0080'],
+    ['hsl(120, 100%, 50%)', '#00ff00'],
+    ['hsl(120deg, 100%, 50%)', '#00ff00'],
+    ['hsla(120deg, 100%, 50%, 50%)', '#00ff0080'],
+    ['hsl(120, 100%, 50%, 0.5)', '#00ff0080'],
+    ['hsl(0.5turn 100% 50%)', '#00ffff'],
+    ['hsl(200grad 100% 50% / 50%)', '#00ffff80'],
+    ['hsl(3.141592653589793rad, 100%, 50%)', '#00ffff'],
+    ['hsl(660, 100%, 50%)', '#ff00ff'],
+    ['hsl(720, 100%, 50%)', '#ff0000'],
+    ['hsl(-120, 100%, 50%)', '#0000ff'],
+    ['hsl(-720, 100%, 50%)', '#ff0000'],
+    ['rgba(0, 0, 255, 0.5)', '#0000ff80'],
+    ['rgba(12, 34, 56, 50%)', '#0c223880'],
+    ['rgba(12, 34, 56, 100%)', '#0c2238'],
+    ['rgba(124, 58, 237, 99.99%)', '#7c3aed'],
+    ['rgba(124, 58, 237, 0.999)', '#7c3aed'],
+    ['hsla(120, 100%, 50%, 50%)', '#00ff0080'],
+  ])('normalizes %s', (input, expected) => {
+    expect(parseColorInput(input)).toBe(expected);
+  });
+
+  it.each([
+    '',
+    ' ',
+    'Auto',
+    '##fff',
+    'rgb(',
+    '#12345',
+    'red',
+    'var(--brand)',
+    'rgba(12, 34, 56, abc%)',
+    'rgba(12, 34, 56, 50% extra)',
+    'rgb(255, 0, 0 / 0.5)',
+    'rgb(255 0 0 0.5)',
+    'hsl(120, 100, 50)',
+    'hsl(120px, 100%, 50%)',
+  ])('rejects %s without converting to Auto', (input) =>
+    expect(parseColorInput(input)).toBeUndefined(),
+  );
+
+  it('uses RGB channels when deriving states for colors with alpha', () => {
+    expect(generateStateColors('#7c3aed80', '#ffffff')).toEqual(
+      generateStateColors('#7c3aed', '#ffffff'),
+    );
+  });
+});
 
 /**
  * Value-level pins for the color conversion primitives that back the
