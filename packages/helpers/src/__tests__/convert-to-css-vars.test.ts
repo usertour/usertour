@@ -425,6 +425,24 @@ describe('convertToCssVars value fidelity', () => {
     });
   });
 
+  it('preserves alpha in HSL-backed variables and composes separate opacity controls', () => {
+    const settings = structuredClone(resolvedSettings);
+    settings.mainColor.background = '#ff000080';
+    settings.font.linkColor = '#00000000';
+    settings.focusHighlight.color = '#00ff0080';
+    settings.focusHighlight.opacity = 50;
+    settings.launcherIcon.color.color = '#11223380';
+    settings.launcherIcon.opacity = 80;
+
+    const parsed = parseCssVars(convertToCssVars(settings));
+
+    expect(parsed['--usertour-background']).toBe('0 100% 50% / 0.5');
+    expect(parsed['--usertour-link-color']).toBe('0 0% 0% / 0');
+    expect(parsed['--usertour-focus-color']).toBe('120 100% 50% / 0.25');
+    expect(parsed['--usertour-widget-launcher-icon-color']).toBe('#11223380');
+    expect(parsed['--usertour-widget-launcher-icon-opacity']).toBe('0.8');
+  });
+
   it("documents the footgun: unresolved 'Auto' reaching convertToCssVars becomes black", () => {
     // convertToCssVars assumes convertSettings has already resolved every
     // 'Auto'; fed raw, hexToHSLString falls back to 0 0% 0%. This is why the

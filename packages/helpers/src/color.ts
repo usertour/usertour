@@ -101,23 +101,29 @@ export function parseColorInput(input: string): string | undefined {
   return stripOpaqueAlpha(chroma.hsl(h, s, l).alpha(alpha).hex());
 }
 
+// Two decimals, not integers: integer rounding drifted the rendered color
+// by up to 1/255 from the authored hex (#0B5FFF came back #0A60FF), which
+// fails any design-token audit comparing hex values. Two decimals carry
+// enough precision for the browser to reconstruct the exact 8-bit channel.
+const roundToTwoDecimals = (n: number): number => Math.round(n * 100) / 100;
+const roundAlpha = (n: number): number => Math.round(n * 10000) / 10000;
+
+const formatHsl = (color: ReturnType<typeof chroma>): string => {
+  const [h, s, l] = color.hsl();
+  return `${roundToTwoDecimals(h || 0)} ${roundToTwoDecimals(s * 100)}% ${roundToTwoDecimals(l * 100)}%`;
+};
+
 /**
  * Convert hex color to HSL string format for Tailwind CSS
- * @param hexColor - Hex color string (e.g., "#FFFFFF")
- * @returns HSL string format (e.g., "0 0% 100%")
+ * @param hexColor - Hex color string (e.g., "#FFFFFF" or "#FFFFFF80")
+ * @returns HSL string format (e.g., "0 0% 100%" or "0 0% 100% / 0.5")
  */
 export function hexToHSLString(hexColor: string): string {
   try {
     const color = chroma(hexColor);
-    const [h, s, l] = color.hsl();
-
-    // Two decimals, not integers: integer rounding drifted the rendered color
-    // by up to 1/255 from the authored hex (#0B5FFF came back #0A60FF), which
-    // fails any design-token audit comparing hex values. Two decimals carry
-    // enough precision for the browser to reconstruct the exact 8-bit channel.
-    const fmt = (n: number): number => Math.round(n * 100) / 100;
-
-    return `${fmt(h || 0)} ${fmt(s * 100)}% ${fmt(l * 100)}%`;
+    const alpha = color.alpha();
+    const suffix = alpha < 1 ? ` / ${roundAlpha(alpha)}` : '';
+    return `${formatHsl(color)}${suffix}`;
   } catch (error) {
     console.warn(`Failed to convert ${hexColor} to HSL string:`, error);
     return '0 0% 0%'; // Fallback to black
@@ -125,14 +131,20 @@ export function hexToHSLString(hexColor: string): string {
 }
 
 /**
- * Convert hex color to HSL string format with opacity for Tailwind CSS
- * @param hexColor - Hex color string (e.g., "#FFFFFF")
+ * Convert hex color to HSL string format with opacity for Tailwind CSS.
+ * When the hex color already carries alpha, the alpha channels are multiplied.
+ * @param hexColor - Hex color string (e.g., "#FFFFFF" or "#FFFFFF80")
  * @param opacity - Opacity value (0-1)
  * @returns HSL string format with opacity (e.g., "0 0% 100% / 0.5")
  */
 export function hexToHSLAString(hexColor: string, opacity: number): string {
-  const hsl = hexToHSLString(hexColor);
-  return `${hsl} / ${opacity}`;
+  try {
+    const color = chroma(hexColor);
+    return `${formatHsl(color)} / ${roundAlpha(color.alpha() * opacity)}`;
+  } catch (error) {
+    console.warn(`Failed to convert ${hexColor} to HSL string:`, error);
+    return `0 0% 0% / ${roundAlpha(opacity)}`; // Fallback to black
+  }
 }
 
 /**
