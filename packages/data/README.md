@@ -18,7 +18,7 @@ The architectural _why_ (boundary, rejected alternatives, triggers to revisit) l
 Anything that depends on the consuming app. Hard rules:
 
 - ❌ `react-router-dom` (or any router) — routing belongs to the consumer
-- ❌ App-specific environment values (`apiUrl`, `posthogKey`, etc.)
+- ❌ App-specific environment values (`apiUrl`, `userTourToken`, etc.)
 - ❌ App-specific URL string contracts (`/auth/2fa`, `?next=`, `/api/auth/${provider}`)
 - ❌ UI components, styling decisions, or business chrome
 

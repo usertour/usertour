@@ -1,7 +1,5 @@
 import { Observable } from '@apollo/client';
 import { onError } from '@apollo/client/link/error';
-import type { GraphQLFormattedError } from 'graphql';
-import posthog from 'posthog-js';
 import { NOTIFIES_OWN_FAILURES } from '@usertour/data';
 import { apiUrl } from '@/utils/env';
 import { reloadForStaleChunkOnce } from '@/utils/stale-chunk';
@@ -26,36 +24,8 @@ const refreshToken = async (): Promise<boolean> => {
   }
 };
 
-// Every error the server raises on purpose carries a code from its catalogue
-// (E0003 … E1046): validation, permission, not found, conflict, a limit. Those
-// are outcomes a page or a mutation site presents to the user; the link stays
-// out of it. E0000 is the server's "something it did not expect", and an
-// error with no code never came through the catalogue at all — those are the
-// ones to report.
-const UNKNOWN_SERVER_ERROR = 'E0000';
-const isExpectedCode = (code: unknown): boolean =>
-  typeof code === 'string' && /^E\d{4}$/.test(code) && code !== UNKNOWN_SERVER_ERROR;
-
-const report = (error: GraphQLFormattedError, operationName: string): void => {
-  if (!posthog.__loaded) {
-    return;
-  }
-  const code = error.extensions?.code;
-  const captured = new Error(error.message);
-  captured.name = typeof code === 'string' ? code : 'GraphQLError';
-  posthog.captureException(captured, {
-    operationName,
-    graphqlPath: error.path?.join('.'),
-    graphqlCode: code,
-  });
-};
-
-/**
- * Error link: session handling, classification and reporting (ADR 0021 §4).
- * It never shows a query error itself — the query layer surfaces those with
- * context — and it hands network failures to the notifier through
- * reportNetworkFailure.
- */
+// Handle session recovery and stale builds here. The query layer or the
+// calling mutation presents GraphQL errors with the relevant UI context.
 export const errorLink = onError(({ graphQLErrors, networkError, operation, forward }) => {
   if (graphQLErrors) {
     const error = graphQLErrors[0];
@@ -123,11 +93,6 @@ export const errorLink = onError(({ graphQLErrors, networkError, operation, forw
       reloadForStaleChunkOnce();
     }
 
-    for (const graphQLError of graphQLErrors) {
-      if (!isExpectedCode(graphQLError.extensions?.code)) {
-        report(graphQLError, operation.operationName);
-      }
-    }
     return;
   }
 

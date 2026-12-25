@@ -3,7 +3,6 @@ import { useEnvironmentSelection } from '@/hooks/use-environment-selection';
 import { userTourToken } from '@/utils/env';
 import { cn } from '@usertour/tailwind';
 import type { CurrentUser } from '@usertour/data';
-import { usePostHog } from 'posthog-js/react';
 import { useEffect, useRef } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
@@ -72,32 +71,21 @@ export const AdminLayoutNewContent = (props: AdminLayoutNewContentProps) => {
 
 AdminLayoutNewContent.displayName = 'AdminLayoutNewContent';
 
-// `projectId` is the active project: the `me` query never carried one, so the
-// group call below had been dead code behind a hand-written optional field.
-const useUserTracking = (userInfo: CurrentUser | null | undefined, projectId?: string) => {
-  const posthog = usePostHog();
-  const usertourInitialized = useRef(false);
+const useUsertour = (userInfo: CurrentUser | null | undefined) => {
+  const initialized = useRef(false);
 
   useEffect(() => {
-    if (!userInfo?.id) {
+    if (!userTourToken || !userInfo?.id || initialized.current) {
       return;
     }
-    if (userTourToken && !usertourInitialized.current) {
-      usertour.init(userTourToken);
-      usertour.identify(`${userInfo.id}`, {
-        name: userInfo?.name,
-        email: userInfo?.email,
-        signed_up_at: userInfo.createdAt,
-      });
-      usertourInitialized.current = true;
-    }
-    posthog?.identify(userInfo.id, {
+    usertour.init(userTourToken);
+    usertour.identify(`${userInfo.id}`, {
+      name: userInfo.name,
       email: userInfo.email,
+      signed_up_at: userInfo.createdAt,
     });
-    if (projectId) {
-      posthog?.group('company', projectId);
-    }
-  }, [userInfo, projectId, posthog]);
+    initialized.current = true;
+  }, [userInfo]);
 };
 
 // Outlet for the admin shell. Environment / subscription / event /
@@ -108,7 +96,7 @@ const useUserTracking = (userInfo: CurrentUser | null | undefined, projectId?: s
 export const AdminProvidersOutlet = () => {
   const { project, userInfo } = useAppContext();
   const projectId = project?.id;
-  useUserTracking(userInfo, projectId);
+  useUsertour(userInfo);
 
   // The project list is unknown — the server could not report it. Stay put
   // and offer a retry; redirecting would read an outage as "no projects".

@@ -40,6 +40,8 @@ Visit http://localhost:8011 to start using Usertour.
 
 View details in [Self-hosting](https://docs.usertour.io/open-source/self-hosting/).
 
+**Upgrade note for PostHog users.** The management dashboard no longer sends analytics or error reports to PostHog. You can remove the [old dashboard settings](docs/adr/0025-remove-dashboard-posthog.md#consequences). Projects that forward events to PostHog through Integrations need no changes.
+
 ### One Click Deployment
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/usertour-1?referralCode=npdaK5&utm_medium=integration&utm_source=template&utm_campaign=generic)

@@ -1,6 +1,5 @@
 import { Button } from '@usertour/ui';
-import posthog from 'posthog-js';
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { isStaleChunkError, reloadForStaleChunkOnce } from '@/utils/stale-chunk';
@@ -41,8 +40,8 @@ interface BoundaryState {
 
 // Catches a render crash inside one region of the shell — a settings page, a
 // builder panel — so the sidebar and the other regions stay up (ADR 0021 §6).
-// A stale chunk after a deploy reloads once; anything else is reported and
-// offered a reset, which re-mounts the children.
+// A stale chunk after a deploy reloads once. For other failures, retrying
+// re-mounts the children.
 class Boundary extends Component<BoundaryProps, BoundaryState> {
   state: BoundaryState = { failed: false };
 
@@ -58,13 +57,9 @@ class Boundary extends Component<BoundaryProps, BoundaryState> {
     }
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo): void {
+  componentDidCatch(error: Error): void {
     if (isStaleChunkError(error)) {
       reloadForStaleChunkOnce();
-      return;
-    }
-    if (posthog.__loaded) {
-      posthog.captureException(error, { componentStack: info.componentStack });
     }
   }
 

@@ -34,7 +34,6 @@ import {
 import { cn } from '@usertour/tailwind';
 import { useActiveUserProjectMutation } from '@usertour/data';
 import isHotkey from 'is-hotkey';
-import { usePostHog } from 'posthog-js/react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useEvent } from 'react-use';
@@ -53,7 +52,6 @@ const APPEARANCE_OPTIONS = [
 export const AdminUserNav = () => {
   const { userInfo: user, signOutAndRedirect, globalConfig } = useAppContext();
   const { project, projects } = useAppContext();
-  const posthog = usePostHog();
   const { invoke } = useActiveUserProjectMutation();
   const { toast } = useToast();
   const { t } = useTranslation();
@@ -62,7 +60,6 @@ export const AdminUserNav = () => {
   const navigate = useNavigate();
 
   const logoutHandler = () => {
-    posthog?.capture('clicked_log_in');
     signOutAndRedirect();
   };
 
