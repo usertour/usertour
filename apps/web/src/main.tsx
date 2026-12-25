@@ -13,14 +13,10 @@ import { HelmetProvider } from 'react-helmet-async';
 import { reloadForStaleChunkOnce } from './utils/stale-chunk';
 import './i18n/config';
 
-// Vite fires this when a dynamic import's module preload fails — typically a
-// chunk rotated out by a fresh deploy. Start the reload here (guarded against
-// loops), and let Vite go on to throw the original error: the import then
-// rejects with "Failed to fetch dynamically imported module", which the error
-// boundaries recognise as a stale chunk. Calling preventDefault instead would
-// make the import resolve with `undefined`, so the lazy loader's
-// `module.Component` throws a TypeError that reads like a real crash and gets
-// reported, while the reload is still on its way.
+// A deployment can replace a chunk while the page is open. Try a guarded
+// reload and let Vite propagate the original error so the error boundaries
+// can recognise a stale chunk. Calling preventDefault() would resolve the
+// import with `undefined` and mask the failure with a TypeError in the lazy loader.
 window.addEventListener('vite:preloadError', () => {
   reloadForStaleChunkOnce();
 });
