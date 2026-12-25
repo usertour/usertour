@@ -90,6 +90,10 @@ describe('color conversions', () => {
       ['#800080', '300 100% 25.1%'],
       ['#808080', '0 0% 50.2%'],
       ['#f00', '0 100% 50%'],
+      ['#ff0000ff', '0 100% 50%'],
+      ['#ff000080', '0 100% 50% / 0.5'],
+      ['#ff0000cc', '0 100% 50% / 0.8'],
+      ['#00000000', '0 0% 0% / 0'],
     ])('converts %s to "%s"', (hex, expected) => {
       expect(hexToHSLString(hex)).toBe(expected);
     });
@@ -136,6 +140,8 @@ describe('color conversions', () => {
     it('appends the opacity fraction after a slash', () => {
       expect(hexToHSLAString('#00ff00', 0.5)).toBe('120 100% 50% / 0.5');
       expect(hexToHSLAString('#ffffff', 0.45)).toBe('0 0% 100% / 0.45');
+      expect(hexToHSLAString('#00ff00', 1)).toBe('120 100% 50% / 1');
+      expect(hexToHSLAString('#00ff0080', 0.5)).toBe('120 100% 50% / 0.25');
     });
   });
 
