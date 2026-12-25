@@ -20,6 +20,7 @@ import { Link, useParams } from 'react-router-dom';
 import { SpinnerIcon } from '@usertour/icons';
 import { cn } from '@usertour/tailwind';
 import { useAcceptInviteMutation, useSignupMutation } from '@usertour/data';
+import { useAppContext } from '@/contexts/app-context';
 import { useAuthAfterLogin } from './use-auth-after-login';
 
 interface SignUpFormProps {
@@ -41,6 +42,8 @@ export const SignUpForm = ({ inviteCode, buttonText, className, fixedEmail }: Si
   const handleAuthResult = useAuthAfterLogin();
   const { toast } = useToast();
   const { registrationCode } = useParams();
+  const { globalConfig } = useAppContext();
+  const requireCheckbox = globalConfig?.isSelfHostedMode !== false;
 
   const isInvite = !!inviteCode;
 
@@ -77,7 +80,7 @@ export const SignUpForm = ({ inviteCode, buttonText, className, fixedEmail }: Si
 
   const onSubmit = async (formData: SignUpFormValues) => {
     const code = inviteCode ?? registrationCode;
-    if (!formData.isAccept || !code) {
+    if (!code || (requireCheckbox && !formData.isAccept)) {
       showError(t('auth.errors.acceptTerms'));
       return;
     }
@@ -167,30 +170,32 @@ export const SignUpForm = ({ inviteCode, buttonText, className, fixedEmail }: Si
             )}
           />
         </div>
-        <div className="flex flex-row items-start space-x-3">
-          <FormField
-            control={form.control}
-            name="isAccept"
-            render={({ field }) => (
-              <FormItem>
-                <FormControl>
-                  <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <span className="text-sm text-muted-foreground">
-            {t('auth.signUp.acceptTermsPrefix')}{' '}
-            <Link to="/terms" className="underline underline-offset-4 hover:text-primary">
-              {t('auth.signUp.termsOfService')}
-            </Link>{' '}
-            {t('auth.signUp.and')}{' '}
-            <Link to="/privacy" className="underline underline-offset-4 hover:text-primary">
-              {t('auth.signUp.privacyPolicy')}
-            </Link>
-          </span>
-        </div>
+        {requireCheckbox && (
+          <div className="flex flex-row items-start space-x-3">
+            <FormField
+              control={form.control}
+              name="isAccept"
+              render={({ field }) => (
+                <FormItem>
+                  <FormControl>
+                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <span className="text-sm text-muted-foreground">
+              {t('auth.signUp.acceptTermsPrefix')}{' '}
+              <Link to="/terms" className="underline underline-offset-4 hover:text-primary">
+                {t('auth.signUp.termsOfService')}
+              </Link>{' '}
+              {t('auth.signUp.and')}{' '}
+              <Link to="/privacy" className="underline underline-offset-4 hover:text-primary">
+                {t('auth.signUp.privacyPolicy')}
+              </Link>
+            </span>
+          </div>
+        )}
         <Button className={cn('w-full', className)} type="submit" disabled={isSubmitting}>
           {isSubmitting && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}
           {submitLabel}

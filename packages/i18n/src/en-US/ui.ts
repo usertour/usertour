@@ -1991,6 +1991,8 @@ const translations = {
     },
   },
   auth: {
+    legalNotice:
+      'By continuing, you agree to Usertour’s <terms>Terms of Service</terms> and acknowledge our <privacy>Privacy Policy</privacy>.',
     errors: {
       invalidEmail: 'Please enter a valid email.',
       passwordRequired: 'Please input your password.',

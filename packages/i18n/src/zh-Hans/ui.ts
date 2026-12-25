@@ -1883,6 +1883,8 @@ const translations = {
     },
   },
   auth: {
+    legalNotice:
+      '继续操作即表示你同意 Usertour 的<terms>服务条款</terms>，并已知悉<privacy>隐私政策</privacy>。',
     errors: {
       invalidEmail: '请输入有效的邮箱地址。',
       passwordRequired: '请输入密码。',

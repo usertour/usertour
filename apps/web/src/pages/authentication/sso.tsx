@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { SpinnerIcon } from '@usertour/icons';
 import { useGetProjectSsoLoginQuery } from '@usertour/data';
 import { AuthCard } from './components/auth-card';
+import { LegalNotice } from './components/legal-notice';
 import { SsoProviderButtons } from './components/sso-provider-buttons';
 
 // Per-project SSO entry page. Resolves the project's branding + active providers
@@ -46,7 +47,10 @@ const SsoLogin = () => {
           {t('auth.sso.unavailable')}
         </p>
       ) : (
-        <SsoProviderButtons providers={providers} />
+        <>
+          <SsoProviderButtons providers={providers} />
+          <LegalNotice />
+        </>
       )}
     </AuthCard>
   );

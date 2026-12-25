@@ -8,6 +8,7 @@ import {
 } from '@usertour/data';
 import { NotFound } from '@/routes/not-found';
 import { AuthCard } from './components/auth-card';
+import { LegalNotice } from './components/legal-notice';
 import { SsoProviderButtons } from './components/sso-provider-buttons';
 import { SignInForm } from './components/sign-in-form';
 import { SignUpForm } from './components/registration-form';
@@ -126,6 +127,7 @@ export const Invite = () => {
           buttonText={t('auth.invite.joinButton')}
         />
       )}
+      <LegalNotice />
     </AuthCard>
   );
 };
