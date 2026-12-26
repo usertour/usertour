@@ -31,7 +31,7 @@ import { findSettingsSection, SETTINGS_SECTIONS } from '@/pages/settings/registr
 import config from './config';
 
 const isKnownSettingsSection = (key: string | undefined): boolean =>
-  Boolean(findSettingsSection(key));
+  key !== undefined && findSettingsSection(key)?.key === key;
 
 function baseState(overrides: Partial<DashboardRouteState> = {}): DashboardRouteState {
   return {
@@ -109,6 +109,21 @@ describe('route sanitization against real route config', () => {
       secret: 'unknown-secret-section',
     },
     {
+      pathname: '/project/proj_secret_42/settings/constructor',
+      template: '/project/:projectId/settings/:settingType',
+      secret: 'constructor',
+    },
+    {
+      pathname: '/project/proj_secret_42/settings/toString',
+      template: '/project/:projectId/settings/:settingType',
+      secret: 'toString',
+    },
+    {
+      pathname: '/project/proj_secret_42/settings/__proto__',
+      template: '/project/:projectId/settings/:settingType',
+      secret: '__proto__',
+    },
+    {
       pathname: '/project/proj_secret_42/settings/theme/theme_secret_7',
       template: '/project/:projectId/settings/theme/:themeId',
       secret: 'theme_secret_7',
@@ -139,6 +154,12 @@ describe('route sanitization against real route config', () => {
         dedupKey: `/project/p1/settings/${section.key}`,
       });
     }
+  });
+
+  it('ignores Object.prototype keys in findSettingsSection', () => {
+    expect(findSettingsSection('constructor')).toBeUndefined();
+    expect(findSettingsSection('toString')).toBeUndefined();
+    expect(findSettingsSection('__proto__')).toBeUndefined();
   });
 
   it('skips index and wildcard catch-all routes', () => {
@@ -349,6 +370,62 @@ describe('route guard and pageview tracking behavior', () => {
       userId: undefined,
       projectId: undefined,
     });
+  });
+
+  it('restores identity when returning to a deduplicated page after an identity change', () => {
+    const track = createDashboardPageTracker();
+    // User A visits Flows
+    expect(
+      track(
+        config,
+        baseState({ pathname: '/env/e1/flows', userId: 'user-a', projectId: 'proj-a' }),
+        isKnownSettingsSection,
+      ),
+    ).toEqual({
+      path: '/env/:envId/flows',
+      userId: 'user-a',
+      projectId: 'proj-a',
+    });
+
+    // Switches to User B while project list is unavailable -> skips pageview, syncs identity to B
+    expect(
+      track(
+        config,
+        baseState({
+          pathname: '/env/e1/flows',
+          userId: 'user-b',
+          projectId: undefined,
+          projectsKnown: false,
+        }),
+        isKnownSettingsSection,
+      ),
+    ).toEqual({
+      path: undefined,
+      userId: 'user-b',
+      projectId: undefined,
+    });
+
+    // Returns to User A on the same Flows page -> skips duplicate pageview, restores identity to A
+    expect(
+      track(
+        config,
+        baseState({ pathname: '/env/e1/flows', userId: 'user-a', projectId: 'proj-a' }),
+        isKnownSettingsSection,
+      ),
+    ).toEqual({
+      path: undefined,
+      userId: 'user-a',
+      projectId: 'proj-a',
+    });
+
+    // Repeated call with same page and identity is a no-op
+    expect(
+      track(
+        config,
+        baseState({ pathname: '/env/e1/flows', userId: 'user-a', projectId: 'proj-a' }),
+        isKnownSettingsSection,
+      ),
+    ).toBeUndefined();
   });
 
   it('evaluates AuthGuard redirect destinations consistently', () => {

@@ -182,16 +182,16 @@ export function createDashboardPageTracker() {
         state.userId ?? null,
         state.projectId ?? null,
       ]);
-      if (lastPageKey === pageKey) {
-        return undefined;
+      if (lastPageKey !== pageKey) {
+        lastPageKey = pageKey;
+        lastIdentityKey = identityKey;
+        return { path: page.template, userId: state.userId, projectId: state.projectId };
       }
-      lastPageKey = pageKey;
-      lastIdentityKey = identityKey;
-      return { path: page.template, userId: state.userId, projectId: state.projectId };
     }
 
-    // Even when skipping a pageview (loading, redirect, index, 404), keep
-    // identity and project group in sync so sign-outs or account switches reset.
+    // Even when skipping a pageview (loading, redirect, index, 404, or a
+    // deduplicated page after an identity change), keep identity and project
+    // group in sync so sign-outs or account switches always take effect.
     if (lastIdentityKey === identityKey) {
       return undefined;
     }

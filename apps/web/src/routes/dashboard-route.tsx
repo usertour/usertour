@@ -7,7 +7,7 @@ import config from './config';
 import { createDashboardPageTracker } from './page-tracking';
 
 const isKnownSettingsSection = (key: string | undefined): boolean =>
-  Boolean(findSettingsSection(key));
+  key !== undefined && findSettingsSection(key)?.key === key;
 
 export function DashboardRoute() {
   const { pathname } = useLocation();
@@ -15,10 +15,13 @@ export function DashboardRoute() {
   const userId = userInfo?.id;
   const projectId = project?.id;
   const projectsKnown = projects !== undefined;
-  const nextTrackCall = useRef(createDashboardPageTracker());
+  const nextTrackCall = useRef<ReturnType<typeof createDashboardPageTracker>>();
+  if (!nextTrackCall.current) {
+    nextTrackCall.current = createDashboardPageTracker();
+  }
 
   useEffect(() => {
-    const call = nextTrackCall.current(
+    const call = nextTrackCall.current?.(
       config,
       {
         pathname,
