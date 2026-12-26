@@ -157,6 +157,28 @@ describe('real posthog-js telemetry contract', () => {
     restoreBrowserShims();
   });
 
+  it.each([
+    { host: '', endpoint: `${ORIGIN}/e/` },
+    { host: '  ', endpoint: `${ORIGIN}/e/` },
+    { host: undefined, endpoint: 'https://us.i.posthog.com/e/' },
+    { host: '/ingest', endpoint: `${ORIGIN}/ingest/e/` },
+    { host: 'https://collector.example', endpoint: 'https://collector.example/e/' },
+  ])('sends events to $endpoint when the host is $host', async ({ host, endpoint }) => {
+    const { createClient } = await import('./client');
+    const posthog = (await import('posthog-js/dist/module.no-external')).default;
+    const client = createClient('phc_host_test', host, { analytics: true, diagnostics: true });
+    // Send synchronously to the fetch stub without batching or async gzip.
+    posthog.set_config({ request_batching: false });
+    posthog.compression = undefined;
+    client.page('/auth/signin');
+
+    const destinations = jest.mocked(fetch).mock.calls.map(([input]) => {
+      const { origin, pathname } = new URL(String(input), ORIGIN);
+      return origin + pathname;
+    });
+    expect(destinations).toEqual([endpoint]);
+  });
+
   it('preserves an explicit opt-out across logout and account switches', async () => {
     const { createClient } = await import('./client');
     const posthog = (await import('posthog-js/dist/module.no-external')).default;
