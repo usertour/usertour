@@ -15,6 +15,7 @@ const originalDescriptors = {
   window: Object.getOwnPropertyDescriptor(globalThis, 'window'),
   self: Object.getOwnPropertyDescriptor(globalThis, 'self'),
   location: Object.getOwnPropertyDescriptor(globalThis, 'location'),
+  localStorage: Object.getOwnPropertyDescriptor(globalThis, 'localStorage'),
   document: Object.getOwnPropertyDescriptor(globalThis, 'document'),
   navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'),
   screen: Object.getOwnPropertyDescriptor(globalThis, 'screen'),
@@ -41,6 +42,15 @@ function installBrowserShims() {
   Object.defineProperty(globalThis, 'window', { value: globalThis, configurable: true });
   Object.defineProperty(globalThis, 'self', { value: globalThis, configurable: true });
   Object.defineProperty(globalThis, 'location', { value: loc, configurable: true });
+  const storage = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+    configurable: true,
+  });
   Object.defineProperty(globalThis, 'document', {
     value: {
       location: loc,
@@ -145,6 +155,31 @@ describe('real posthog-js telemetry contract', () => {
     jest.clearAllTimers();
     jest.useRealTimers();
     restoreBrowserShims();
+  });
+
+  it('preserves an explicit opt-out across logout and account switches', async () => {
+    const { createClient } = await import('./client');
+    const posthog = (await import('posthog-js/dist/module.no-external')).default;
+    const client = createClient('phc_opt_out_test', 'https://collector.example', {
+      analytics: true,
+      diagnostics: true,
+    });
+    posthog.opt_out_capturing();
+    expect(posthog.get_explicit_consent_status()).toBe('denied');
+    const captured: CaptureResult[] = [];
+    const unsubscribe = posthog.on('eventCaptured', (event) => captured.push(event));
+
+    client.page('/auth/password-reset/:code', 'member-1', 'project-1');
+    client.reset();
+    expect(posthog.get_explicit_consent_status()).toBe('denied');
+    client.page('/auth/signin');
+    client.page('/env/:envId/flows', 'member-2', 'project-2');
+    client.page('/env/:envId/users', 'member-3', 'project-3');
+    client.report(new Error('test'));
+    unsubscribe();
+
+    expect(posthog.get_explicit_consent_status()).toBe('denied');
+    expect(captured).toEqual([]);
   });
 
   it('produces valid PostHog exception and pageview payloads with zero PII leakage', async () => {

@@ -174,28 +174,14 @@ export function createDashboardPageTracker() {
     isKnownSettingsSection: (key: string | undefined) => boolean,
   ): PageTrackCall | undefined {
     const page = resolveDashboardPage(routes, state, isKnownSettingsSection);
-    const identityKey = JSON.stringify([state.userId ?? null, state.projectId ?? null]);
+    const { userId, projectId } = state;
+    const identityKey = JSON.stringify([userId, projectId]);
+    // Sync identity on its own when the page is unchanged or still guarded.
+    const path = page && page.dedupKey !== lastPageKey ? page.template : undefined;
+    if (!path && identityKey === lastIdentityKey) return undefined;
 
-    if (page) {
-      const pageKey = JSON.stringify([
-        page.dedupKey,
-        state.userId ?? null,
-        state.projectId ?? null,
-      ]);
-      if (lastPageKey !== pageKey) {
-        lastPageKey = pageKey;
-        lastIdentityKey = identityKey;
-        return { path: page.template, userId: state.userId, projectId: state.projectId };
-      }
-    }
-
-    // Even when skipping a pageview (loading, redirect, index, 404, or a
-    // deduplicated page after an identity change), keep identity and project
-    // group in sync so sign-outs or account switches always take effect.
-    if (lastIdentityKey === identityKey) {
-      return undefined;
-    }
+    if (page) lastPageKey = page.dedupKey;
     lastIdentityKey = identityKey;
-    return { path: undefined, userId: state.userId, projectId: state.projectId };
+    return { path, userId, projectId };
   };
 }

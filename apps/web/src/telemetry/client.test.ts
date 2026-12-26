@@ -9,6 +9,8 @@ jest.mock('posthog-js/dist/module.no-external', () => ({
     identify: jest.fn(),
     getGroups: jest.fn(() => ({})),
     group: jest.fn(),
+    get_explicit_consent_status: jest.fn(() => 'pending'),
+    opt_out_capturing: jest.fn(),
     reset: jest.fn(),
     resetGroups: jest.fn(),
     capture: jest.fn(),
@@ -55,6 +57,7 @@ it('clears the previous member and project when the account changes or signs out
   expect(posthog.identify).toHaveBeenLastCalledWith('second');
   client.reset();
   expect(posthog.reset).toHaveBeenCalledTimes(2);
+  expect(posthog.opt_out_capturing).not.toHaveBeenCalled();
 });
 
 it('does not attach identity or page history to diagnostics-only sessions', () => {

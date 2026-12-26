@@ -34,7 +34,15 @@ export function createClient(key: string, host: string | undefined, policy: Tele
   });
 
   function reset() {
-    if (userId) posthog.reset(true);
+    if (userId) {
+      // PostHog resets stored consent even when identity persistence is in memory.
+      const optedOut = posthog.get_explicit_consent_status() === 'denied';
+      try {
+        posthog.reset(true);
+      } finally {
+        if (optedOut) posthog.opt_out_capturing();
+      }
+    }
     userId = undefined;
     route = undefined;
   }

@@ -13,7 +13,7 @@ Cloud and self-hosted dashboards use the same configuration. A project key enabl
 
 The policy in `apps/web/src/telemetry/index.ts` controls the two purposes independently. The client keeps state in memory. The dashboard disables replay, heatmaps, automatic interaction capture and remote configuration. The outbound filter permits only the following events and rebuilds their properties from an allowlist.
 
-- Page views use route templates and known section names. Member and active project IDs support usage reports. Clear identity on sign-out or account change.
+- Page views use route templates and known section names. Changes to the member or active project update attribution without recording another page view on the same page. Clear identity on sign-out or account change while preserving any explicit PostHog opt-out.
 - Exceptions retain the error type, browser and OS, and locations in the dashboard's own scripts. For unexpected GraphQL failures, retain the operation name, allowlisted failure code and a derived grouping fingerprint. Keep the error classification and recovery behavior in [0021](0021-typed-documents-and-one-query-layer.md).
 
 The marketing site, the dashboard's own Usertour SDK and the [customer-configured PostHog integration](0011-integrations.md) have separate data flows.

@@ -326,6 +326,43 @@ describe('route guard and pageview tracking behavior', () => {
     ]);
   });
 
+  it('clears identity without a second pageview when password reset signs the member out', () => {
+    const track = createDashboardPageTracker();
+    const state = baseState({ pathname: '/auth/password-reset/RESET_TOKEN_SECRET' });
+    const guest = { ...state, userId: undefined, projectId: undefined };
+    expect(track(config, state, isKnownSettingsSection)?.path).toBe('/auth/password-reset/:code');
+    expect(track(config, guest, isKnownSettingsSection)).toEqual({
+      path: undefined,
+      userId: undefined,
+      projectId: undefined,
+    });
+    expect(track(config, guest, isKnownSettingsSection)).toBeUndefined();
+    expect(
+      track(config, { ...guest, pathname: '/auth/signin' }, isKnownSettingsSection)?.path,
+    ).toBe('/auth/signin');
+  });
+
+  it('syncs member and project changes without counting another visit to the same page', () => {
+    const track = createDashboardPageTracker();
+    const state = baseState();
+    const newMember = { ...state, userId: 'user-2' };
+    const newProject = { ...newMember, projectId: 'project-2' };
+    expect(track(config, state, isKnownSettingsSection)?.path).toBe('/env/:envId/flows');
+    expect(track(config, newMember, isKnownSettingsSection)).toEqual({
+      path: undefined,
+      userId: 'user-2',
+      projectId: 'project-1',
+    });
+    expect(track(config, newProject, isKnownSettingsSection)).toEqual({
+      path: undefined,
+      userId: 'user-2',
+      projectId: 'project-2',
+    });
+    expect(
+      track(config, { ...newProject, pathname: '/env/env-2/flows' }, isKnownSettingsSection),
+    ).toEqual({ path: '/env/:envId/flows', userId: 'user-2', projectId: 'project-2' });
+  });
+
   it('still syncs identity clear when a signed-in user loses session on a guarded route', () => {
     const track = createDashboardPageTracker();
     expect(track(config, baseState({ pathname: '/env/e1/flows' }), isKnownSettingsSection)).toEqual(
