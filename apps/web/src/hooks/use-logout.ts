@@ -3,12 +3,14 @@ import { UID_COOKIE } from '@usertour/constants';
 import { useLogoutMutation } from '@usertour/data';
 import { removeAuthToken } from '@usertour/helpers';
 import { useCallback } from 'react';
+import { resetDashboardIdentity } from '@/telemetry';
 import { broadcastAuthSwitch } from '@/utils/auth-channel';
 
 // Clears the UID cookie that `useCurrentUserId` reads — without this
 // the cookie persists past sign-out and `useGetUserInfoQuery` keeps
 // firing with the old uid.
 const clearAuthCookies = () => {
+  resetDashboardIdentity();
   document.cookie = `${UID_COOKIE}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
 };
 

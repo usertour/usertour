@@ -1,6 +1,6 @@
 import { Button } from '@usertour/ui';
-import posthog from 'posthog-js';
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { reportDashboardError } from '@/telemetry';
+import { Component, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { isStaleChunkError, reloadForStaleChunkOnce } from '@/utils/stale-chunk';
@@ -58,14 +58,12 @@ class Boundary extends Component<BoundaryProps, BoundaryState> {
     }
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo): void {
+  componentDidCatch(error: Error): void {
     if (isStaleChunkError(error)) {
       reloadForStaleChunkOnce();
       return;
     }
-    if (posthog.__loaded) {
-      posthog.captureException(error, { componentStack: info.componentStack });
-    }
+    reportDashboardError(error);
   }
 
   reset = (): void => {
