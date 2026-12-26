@@ -1,7 +1,7 @@
 import { Observable } from '@apollo/client';
 import { onError } from '@apollo/client/link/error';
 import type { GraphQLFormattedError } from 'graphql';
-import posthog from 'posthog-js';
+import { reportDashboardError } from '@/telemetry';
 import { NOTIFIES_OWN_FAILURES } from '@usertour/data';
 import { apiUrl } from '@/utils/env';
 import { reloadForStaleChunkOnce } from '@/utils/stale-chunk';
@@ -37,16 +37,12 @@ const isExpectedCode = (code: unknown): boolean =>
   typeof code === 'string' && /^E\d{4}$/.test(code) && code !== UNKNOWN_SERVER_ERROR;
 
 const report = (error: GraphQLFormattedError, operationName: string): void => {
-  if (!posthog.__loaded) {
-    return;
-  }
   const code = error.extensions?.code;
-  const captured = new Error(error.message);
-  captured.name = typeof code === 'string' ? code : 'GraphQLError';
-  posthog.captureException(captured, {
+  const captured = new Error('Unexpected GraphQL error');
+  captured.name = 'GraphQLError';
+  reportDashboardError(captured, {
     operationName,
-    graphqlPath: error.path?.join('.'),
-    graphqlCode: code,
+    graphqlCode: typeof code === 'string' ? code : undefined,
   });
 };
 

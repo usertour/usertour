@@ -354,4 +354,4 @@ const SECTION_INDEX: Record<string, SettingsSection> = Object.fromEntries(
 );
 
 export const findSettingsSection = (key: string | undefined): SettingsSection | undefined =>
-  key ? SECTION_INDEX[key] : undefined;
+  key && Object.prototype.hasOwnProperty.call(SECTION_INDEX, key) ? SECTION_INDEX[key] : undefined;
