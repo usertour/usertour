@@ -9,7 +9,8 @@ export function createClient(key: string, host: string | undefined, policy: Tele
   let route: string | undefined;
 
   posthog.init(key, {
-    ...(host && { api_host: host }),
+    // An empty host routes to the dashboard origin. Only undefined uses the SDK default.
+    api_host: host,
     persistence: 'memory',
     cross_subdomain_cookie: false,
     person_profiles: 'identified_only',
