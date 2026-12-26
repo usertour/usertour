@@ -2,7 +2,8 @@ import type { CaptureResult } from 'posthog-js';
 import { filterEvent } from './privacy';
 
 const policy = { analytics: true, diagnostics: true };
-const origin = 'https://app.example.test';
+const host = 'app.example.test';
+const origin = `https://${host}`;
 const secret = 'private@example.test';
 
 function event(name: string, properties = {}): CaptureResult {
@@ -27,7 +28,7 @@ function event(name: string, properties = {}): CaptureResult {
 describe('dashboard telemetry output', () => {
   beforeAll(() => {
     Object.defineProperty(globalThis, 'window', {
-      value: { location: { origin } },
+      value: { location: { origin, host } },
       configurable: true,
     });
   });
@@ -35,11 +36,12 @@ describe('dashboard telemetry output', () => {
     Reflect.deleteProperty(globalThis, 'window');
   });
 
-  it('keeps only the route template and active project on page views', () => {
+  it('keeps only the route template, host and active project on page views', () => {
     const path = '/auth/invite/:inviteCode';
     const result = filterEvent(event('$pageview'), policy, path);
     expect(result?.properties).toMatchObject({
       $current_url: origin + path,
+      $host: host,
       $pathname: path,
       $groups: { company: 'project' },
       distinct_id: 'member',
@@ -70,48 +72,148 @@ describe('dashboard telemetry output', () => {
     (name) => expect(filterEvent(event(name), policy, '/auth/signin')).toBeNull(),
   );
 
-  it('strips free text, source lines and foreign URLs from exceptions', () => {
+  it('preserves PostHog raw stacktrace contract while stripping free text, source lines and foreign URLs', () => {
     const result = filterEvent(
       event('$exception', {
         $exception_list: [
           {
             type: 'TypeError',
             value: secret,
+            mechanism: { type: 'generic', handled: true, synthetic: false },
             stacktrace: {
+              type: 'raw',
               frames: [
                 {
                   filename: `${origin}/assets/index-23.js?token=${secret}#x`,
+                  function: 'renderStep',
                   lineno: 8,
                   colno: 3,
+                  in_app: true,
                   context_line: secret,
                 },
-                { filename: `https://external.test/assets/${secret}` },
-                { filename: `${origin}/auth/registration/${secret}` },
+                {
+                  filename: `${origin}/assets/chunk-9.js`,
+                  function: `eval at ${secret} (https://evil.test)`,
+                  lineno: 12,
+                },
+                { filename: `https://external.test/assets/${secret}`, function: 'externalFn' },
+                { filename: `${origin}/auth/registration/${secret}`, function: 'routeFn' },
               ],
             },
           },
         ],
         $exception_steps: [secret],
         componentStack: secret,
-        operationName: 'GetUser',
-        graphqlCode: 'E0000',
       }),
       policy,
     );
-    expect(result?.properties).toMatchObject({
-      $exception_list: [
-        {
-          type: 'TypeError',
-          stacktrace: {
-            frames: [{ filename: `${origin}/assets/index-23.js`, lineno: 8, colno: 3 }],
-          },
+    expect(result?.properties.$exception_list).toEqual([
+      {
+        type: 'TypeError',
+        value: 'TypeError',
+        mechanism: { handled: true },
+        stacktrace: {
+          type: 'raw',
+          frames: [
+            {
+              platform: 'web:javascript',
+              filename: `${origin}/assets/index-23.js`,
+              function: 'renderStep',
+              in_app: true,
+              lineno: 8,
+              colno: 3,
+            },
+            {
+              platform: 'web:javascript',
+              filename: `${origin}/assets/chunk-9.js`,
+              function: '?',
+              in_app: true,
+              lineno: 12,
+            },
+          ],
         },
-      ],
-      operationName: 'GetUser',
-      graphqlCode: 'E0000',
-    });
+      },
+    ]);
+    expect(result?.properties.$exception_fingerprint).toBeUndefined();
     expect(JSON.stringify(result)).not.toContain(secret);
   });
+
+  it('omits stacktrace when all frames are filtered out', () => {
+    const result = filterEvent(
+      event('$exception', {
+        $exception_list: [
+          {
+            type: 'ReferenceError',
+            value: secret,
+            stacktrace: {
+              type: 'raw',
+              frames: [{ filename: 'https://external.test/vendor.js', function: 'vendor' }],
+            },
+          },
+        ],
+      }),
+      policy,
+    );
+    expect(result?.properties.$exception_list).toEqual([
+      { type: 'ReferenceError', value: 'ReferenceError' },
+    ]);
+    expect(JSON.stringify(result)).not.toContain(secret);
+  });
+
+  it.each([
+    {
+      operationName: 'GetUser',
+      rawCode: 'E0000',
+      expectedCode: 'E0000',
+      expectedFingerprint: 'graphql:GetUser:E0000',
+    },
+    {
+      operationName: 'UpdateProject',
+      rawCode: 'E0000',
+      expectedCode: 'E0000',
+      expectedFingerprint: 'graphql:UpdateProject:E0000',
+    },
+    {
+      operationName: 'CheckConfig',
+      rawCode: 'GRAPHQL_VALIDATION_FAILED',
+      expectedCode: 'GRAPHQL_VALIDATION_FAILED',
+      expectedFingerprint: 'graphql:CheckConfig:GRAPHQL_VALIDATION_FAILED',
+    },
+    {
+      operationName: 'FindProject',
+      rawCode: 'Internal Server Error',
+      expectedCode: 'INTERNAL_SERVER_ERROR',
+      expectedFingerprint: 'graphql:FindProject:INTERNAL_SERVER_ERROR',
+    },
+    {
+      operationName: 'FindProject',
+      rawCode: 'BAD_USER_INPUT',
+      expectedCode: undefined,
+      expectedFingerprint: 'graphql:FindProject:unknown',
+    },
+    {
+      operationName: 'FindProject',
+      rawCode: secret,
+      expectedCode: undefined,
+      expectedFingerprint: 'graphql:FindProject:unknown',
+    },
+  ])(
+    'allowlists GraphQL codes and builds string fingerprint ($operationName / $rawCode)',
+    ({ operationName, rawCode, expectedCode, expectedFingerprint }) => {
+      const result = filterEvent(
+        event('$exception', {
+          $exception_list: [{ type: 'GraphQLError', value: secret }],
+          operationName,
+          graphqlCode: rawCode,
+        }),
+        policy,
+      );
+      expect(result?.properties.operationName).toBe(operationName);
+      expect(result?.properties.graphqlCode).toBe(expectedCode);
+      expect(result?.properties.$exception_fingerprint).toBe(expectedFingerprint);
+      expect(JSON.stringify(result)).not.toContain(secret);
+    },
+  );
 
   it.each([
     'ResizeObserver loop limit exceeded',

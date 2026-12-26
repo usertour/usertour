@@ -19,6 +19,7 @@ export function createClient(key: string, host: string | undefined, policy: Tele
     disable_external_dependency_loading: true,
     capture_pageview: false,
     capture_pageleave: false,
+    disable_scroll_properties: true,
     autocapture: false,
     capture_dead_clicks: false,
     capture_performance: false,

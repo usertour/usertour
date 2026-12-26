@@ -7,13 +7,28 @@ type Client = ReturnType<typeof createClient>;
 const policy: TelemetryPolicy = { analytics: true, diagnostics: true };
 let client: Promise<Client | undefined> | undefined;
 
+function isPrivacyOptOut(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const dntSignals = [
+    navigator.doNotTrack,
+    (navigator as Navigator & { msDoNotTrack?: string }).msDoNotTrack,
+    typeof window !== 'undefined'
+      ? (window as Window & { doNotTrack?: string }).doNotTrack
+      : undefined,
+  ];
+  if (dntSignals.some((value) => value === '1' || value === 'yes')) {
+    return true;
+  }
+  return Boolean(
+    'globalPrivacyControl' in navigator &&
+      (navigator as Navigator & { globalPrivacyControl?: unknown }).globalPrivacyControl,
+  );
+}
+
 export function initDashboardTelemetry() {
   const key = posthogKey?.trim();
   if (!key || client || (!policy.analytics && !policy.diagnostics)) return;
-  if (
-    navigator.doNotTrack === '1' ||
-    ('globalPrivacyControl' in navigator && navigator.globalPrivacyControl)
-  ) {
+  if (isPrivacyOptOut()) {
     return;
   }
 

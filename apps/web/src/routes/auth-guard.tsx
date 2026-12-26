@@ -1,8 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAppContext } from '@/contexts/app-context';
 import { FullPageSpinner } from './full-page-spinner';
-
-type GuardMode = 'guest' | 'user' | 'setup';
+import { evaluateAuthGuard, type GuardMode } from './page-tracking';
 
 interface AuthGuardProps {
   mode: GuardMode;
@@ -19,39 +18,22 @@ export const AuthGuard = ({ mode }: AuthGuardProps) => {
   const { userInfo, globalConfig, globalConfigLoading } = useAppContext();
   const location = useLocation();
 
-  if (globalConfigLoading) {
+  const decision = evaluateAuthGuard({
+    mode,
+    pathname: location.pathname,
+    search: location.search,
+    isLoggedIn: !!userInfo,
+    twoFactorEnabled: userInfo?.twoFactorEnabled,
+    globalConfig,
+    globalConfigLoading,
+  });
+
+  if (decision.status === 'loading') {
     return <FullPageSpinner />;
   }
 
-  const needsSetup = globalConfig?.needsSystemAdminSetup === true;
-  const isLoggedIn = !!userInfo;
-  const requires2faEnrollment =
-    !!globalConfig?.require2FA && isLoggedIn && !userInfo?.twoFactorEnabled;
-
-  if (needsSetup && mode !== 'setup' && !isLoggedIn) {
-    return <Navigate to="/auth/setup-admin" replace />;
-  }
-
-  if (!needsSetup && mode === 'setup') {
-    return isLoggedIn ? <Navigate to="/" replace /> : <Navigate to="/auth/signin" replace />;
-  }
-
-  if (mode === 'setup' && isLoggedIn) {
-    return <Navigate to="/" replace />;
-  }
-
-  if (mode === 'user') {
-    if (!isLoggedIn) {
-      const next = location.pathname + location.search;
-      return <Navigate to={`/auth/signin?next=${encodeURIComponent(next)}`} replace />;
-    }
-    if (requires2faEnrollment && location.pathname !== '/auth/2fa/setup') {
-      return <Navigate to="/auth/2fa/setup" replace />;
-    }
-  }
-
-  if (mode === 'guest' && isLoggedIn) {
-    return <Navigate to="/" replace />;
+  if (decision.status === 'redirect') {
+    return <Navigate to={decision.to} replace />;
   }
 
   return <Outlet />;

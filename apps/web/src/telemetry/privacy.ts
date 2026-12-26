@@ -6,14 +6,46 @@ export interface TelemetryPolicy {
   diagnostics: boolean;
 }
 
+export interface CleanStackFrame {
+  platform: 'web:javascript';
+  filename: string;
+  function: string;
+  in_app: true;
+  lineno?: number;
+  colno?: number;
+}
+
+export interface CleanException {
+  type: string;
+  value: string;
+  mechanism?: { handled: boolean };
+  stacktrace?: {
+    type: 'raw';
+    frames: CleanStackFrame[];
+  };
+}
+
+const UNKNOWN_FUNCTION = '?';
+
 const benignNotices = [
   'ResizeObserver loop limit exceeded',
   'ResizeObserver loop completed with undelivered notifications',
 ];
 
+// Only allow simple JS identifiers (including dotted/minified names). Anything
+// else — eval descriptions, URLs, whitespace, or missing values — falls back to
+// PostHog's standard unknown-function placeholder so Cymbal's required `function`
+// string field is always satisfied without leaking dynamic strings.
+function cleanFunctionName(name: unknown): string {
+  if (typeof name === 'string' && /^[\w$.]{1,80}$/.test(name)) {
+    return name;
+  }
+  return UNKNOWN_FUNCTION;
+}
+
 // Error messages, source context and arbitrary frame URLs can all contain customer
 // data. Keep the location in our own bundles so issues still group by call site.
-function cleanFrame(frame: Record<string, unknown>) {
+function cleanFrame(frame: Record<string, unknown>): CleanStackFrame[] {
   if (typeof frame?.filename !== 'string') return [];
   let url: URL;
   try {
@@ -29,10 +61,12 @@ function cleanFrame(frame: Record<string, unknown>) {
   }
   return [
     {
-      filename: url.origin + url.pathname,
-      lineno: typeof frame.lineno === 'number' ? frame.lineno : undefined,
-      colno: typeof frame.colno === 'number' ? frame.colno : undefined,
       platform: 'web:javascript',
+      filename: url.origin + url.pathname,
+      function: cleanFunctionName(frame.function),
+      in_app: true,
+      ...(typeof frame.lineno === 'number' ? { lineno: frame.lineno } : {}),
+      ...(typeof frame.colno === 'number' ? { colno: frame.colno } : {}),
     },
   ];
 }
@@ -48,10 +82,26 @@ const errorTypes = new Set([
   'GraphQLError',
 ]);
 
-function cleanException(properties: CaptureResult['properties']) {
+// Codes the GraphQL server emits for unexpected failures (GqlConfigService.toResponse):
+// E0000 (UnknownError), GRAPHQL_VALIDATION_FAILED (stale build), and HTTP 500's
+// status text ('Internal Server Error'). Catalogue business errors (E0001..E9999)
+// are filtered before reaching telemetry.
+const UNEXPECTED_GRAPHQL_CODES = new Map<string, string>([
+  ['E0000', 'E0000'],
+  ['GRAPHQL_VALIDATION_FAILED', 'GRAPHQL_VALIDATION_FAILED'],
+  ['Internal Server Error', 'INTERNAL_SERVER_ERROR'],
+  ['INTERNAL_SERVER_ERROR', 'INTERNAL_SERVER_ERROR'],
+]);
+
+function cleanGraphqlCode(code: unknown): string | undefined {
+  if (typeof code !== 'string') return undefined;
+  return UNEXPECTED_GRAPHQL_CODES.get(code);
+}
+
+function cleanException(properties: CaptureResult['properties']): CleanException[] | null {
   const exceptions = properties.$exception_list;
   if (!Array.isArray(exceptions) || !exceptions.length) return null;
-  const list = [];
+  const list: CleanException[] = [];
   for (const error of exceptions) {
     if (
       isStaleChunkError(error?.value) ||
@@ -63,8 +113,18 @@ function cleanException(properties: CaptureResult['properties']) {
     }
     const type = errorTypes.has(error?.type) ? error.type : 'Error';
     const frames = error?.stacktrace?.frames;
-    const stacktrace = Array.isArray(frames) ? { frames: frames.flatMap(cleanFrame) } : undefined;
-    list.push({ type, value: type, stacktrace });
+    const cleanedFrames = Array.isArray(frames) ? frames.flatMap(cleanFrame) : [];
+    const stacktrace = cleanedFrames.length
+      ? { type: 'raw' as const, frames: cleanedFrames }
+      : undefined;
+    const handled = error?.mechanism?.handled;
+    const mechanism = typeof handled === 'boolean' ? { handled } : undefined;
+    list.push({
+      type,
+      value: type,
+      ...(mechanism ? { mechanism } : {}),
+      ...(stacktrace ? { stacktrace } : {}),
+    });
   }
   return list;
 }
@@ -94,11 +154,19 @@ export function filterEvent(
     properties.$exception_list = list;
     properties.$exception_types = list.map(({ type }) => type);
     properties.$exception_values = list.map(({ value }) => value);
-    if (typeof p.operationName === 'string' && /^\w{1,100}$/.test(p.operationName)) {
-      properties.operationName = p.operationName;
+    const operationName =
+      typeof p.operationName === 'string' && /^\w{1,100}$/.test(p.operationName)
+        ? p.operationName
+        : undefined;
+    const graphqlCode = cleanGraphqlCode(p.graphqlCode);
+    if (operationName) {
+      properties.operationName = operationName;
     }
-    if (typeof p.graphqlCode === 'string' && /^E\d{4}$/.test(p.graphqlCode)) {
-      properties.graphqlCode = p.graphqlCode;
+    if (graphqlCode) {
+      properties.graphqlCode = graphqlCode;
+    }
+    if (list[0]?.type === 'GraphQLError') {
+      properties.$exception_fingerprint = `graphql:${operationName ?? 'unknown'}:${graphqlCode ?? 'unknown'}`;
     }
     properties.$browser = p.$browser;
     properties.$browser_version = p.$browser_version;
@@ -117,6 +185,7 @@ export function filterEvent(
       case '$pageview':
         if (!route) return null;
         properties.$pathname = route;
+        properties.$host = window.location.host;
         properties.$current_url = window.location.origin + route;
         properties.$session_id = p.$session_id;
         if (p.$groups?.company) properties.$groups = { company: p.$groups.company };
