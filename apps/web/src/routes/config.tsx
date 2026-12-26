@@ -19,6 +19,7 @@ const config: RouteObject[] = [
   // Setup admin — only when the instance still needs initialisation.
   {
     element: <AuthGuard mode="setup" />,
+    handle: { guard: 'setup' },
     children: [
       {
         element: <AuthLayout />,
@@ -88,6 +89,7 @@ const config: RouteObject[] = [
   // user never leaves the page they came in on.
   {
     element: <AuthGuard mode="guest" />,
+    handle: { guard: 'guest' },
     children: [
       {
         element: <AuthLayout />,
@@ -112,12 +114,14 @@ const config: RouteObject[] = [
   // outlet would just redirect right back here.
   {
     element: <AuthGuard mode="user" />,
+    handle: { guard: 'user' },
     children: [
       {
         element: <AuthLayout />,
         children: [
           {
             path: '/select-project',
+            handle: { requiresNoActiveProject: true },
             lazy: lazyComponent(() => import('@/pages/select-project'), 'SelectProject'),
           },
           {
@@ -156,6 +160,7 @@ const config: RouteObject[] = [
       },
       {
         element: <AdminProvidersOutlet />,
+        handle: { requiresProject: true },
         children: [
           { index: true, element: <LandingRedirect /> },
 
