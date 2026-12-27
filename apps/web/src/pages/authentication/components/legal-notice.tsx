@@ -4,7 +4,7 @@ import { Trans } from 'react-i18next';
 const linkProps = {
   target: '_blank',
   rel: 'noopener noreferrer',
-  className: 'underline underline-offset-4 hover:text-primary',
+  className: 'whitespace-nowrap underline underline-offset-4 hover:text-primary',
 };
 
 export const LegalNotice = () => {
@@ -21,7 +21,7 @@ export const LegalNotice = () => {
         : 'auth.legalNotice.privacyOnly';
 
   return (
-    <p className="text-center text-sm text-muted-foreground">
+    <p className="mx-auto max-w-[19.5rem] text-balance text-center text-[13px] leading-5 text-muted-foreground">
       <Trans
         i18nKey={noticeKey}
         components={{
