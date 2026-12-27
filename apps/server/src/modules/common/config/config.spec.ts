@@ -35,22 +35,33 @@ describe('authentication page links', () => {
     });
   });
 
-  it.each(['/terms', 'https://', 'javascript:alert(1)', 'https://user:pass@example.org/terms'])(
-    'omits an invalid URL without affecting the other link or logging its value (%s)',
-    (value) => {
-      process.env.TERMS_OF_SERVICE_URL = value;
-      process.env.PRIVACY_POLICY_URL = 'https://example.org/privacy';
-      expect(config().app).toMatchObject({
-        termsOfServiceUrl: '',
-        privacyPolicyUrl: 'https://example.org/privacy',
-      });
-      expect(Logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('TERMS_OF_SERVICE_URL'),
-        'Config',
-      );
-      expect(Logger.warn).not.toHaveBeenCalledWith(expect.stringContaining(value), 'Config');
-    },
-  );
+  it('normalizes the protocol, hostname and default port', () => {
+    process.env.TERMS_OF_SERVICE_URL = 'HTTPS://EXAMPLE.ORG:443';
+    expect(config().app.termsOfServiceUrl).toBe('https://example.org/');
+  });
+
+  it.each([
+    '/terms',
+    'https://',
+    'https:example.org/terms',
+    'https:/example.org/terms',
+    'javascript:alert(1)',
+    'https://user@example.org/terms',
+    'https://:password@example.org/terms',
+    'https://user:pass@example.org/terms',
+  ])('omits an invalid URL without affecting the other link or logging its value (%s)', (value) => {
+    process.env.TERMS_OF_SERVICE_URL = value;
+    process.env.PRIVACY_POLICY_URL = 'https://example.org/privacy';
+    expect(config().app).toMatchObject({
+      termsOfServiceUrl: '',
+      privacyPolicyUrl: 'https://example.org/privacy',
+    });
+    expect(Logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('TERMS_OF_SERVICE_URL'),
+      'Config',
+    );
+    expect(Logger.warn).not.toHaveBeenCalledWith(expect.stringContaining(value), 'Config');
+  });
 });
 
 describe('parseProjectDeletionGraceDays', () => {

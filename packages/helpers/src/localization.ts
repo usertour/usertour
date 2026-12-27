@@ -1539,22 +1539,6 @@ export const collectOutdatedVersionDataPaths = (
 // rows whose path no longer matches simply don't apply.
 // ---------------------------------------------------------------------------
 
-/**
- * True iff the value parses as an absolute http(s) URL. The bar every
- * user-supplied media URL must clear before it is stored: the SDK and the
- * builder render these verbatim into src on customers' pages, so a bare word
- * or a relative path becomes a silently broken image/iframe the author only
- * discovers in the browser.
- */
-export const isHttpUrl = (value: string): boolean => {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
-
 export interface LocalizationTranslationUnit {
   path: string;
   sourceText: string;
