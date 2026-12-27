@@ -147,8 +147,8 @@ export function filterEvent(
     $process_person_profile: p.$process_person_profile,
   };
 
-  // Only signed-in pageviews need country attribution. IP retention is a separate project setting.
-  if (event !== '$pageview' || !memberId || p.distinct_id !== memberId) {
+  // GeoIP requires a matching signed-in member. IP retention is a separate project setting.
+  if (!memberId || p.distinct_id !== memberId) {
     properties.$geoip_disable = true;
   }
 

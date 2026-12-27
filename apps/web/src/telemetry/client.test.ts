@@ -60,6 +60,18 @@ it('clears the previous member and project when the account changes or signs out
   expect(posthog.opt_out_capturing).not.toHaveBeenCalled();
 });
 
+it('clears a failed identification so the same member can be identified again', () => {
+  const client = createClient('key', undefined, policy);
+  jest.mocked(posthog.identify).mockImplementationOnce(() => {
+    throw new Error('identify failed');
+  });
+  expect(() => client.page('/select-project', 'member')).toThrow('identify failed');
+  expect(posthog.reset).toHaveBeenCalledWith(true);
+  expect(posthog.capture).not.toHaveBeenCalled();
+  client.page('/select-project', 'member');
+  expect(posthog.identify).toHaveBeenCalledTimes(2);
+});
+
 it('does not attach identity or page history to diagnostics-only sessions', () => {
   const client = createClient('key', undefined, { ...policy, analytics: false });
   client.page('/project/:projectId/settings/account', 'member', 'project');
