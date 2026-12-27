@@ -15,3 +15,9 @@
 - For GraphQL changes, use `pnpm --filter @usertour/server prisma:generate` and `pnpm gql:generate` as in CI. Review the resulting changes in `packages/data/src/generated` instead of hand-editing generated files.
 - Check migrations for compatibility with existing data. Keep destructive database operations out of routine validation.
 - Follow [the ADR conventions](docs/adr/README.md). Supersede accepted decisions in a new record.
+
+## Configuration and deployment modes
+
+- Share code paths across Cloud and self-hosted deployments. Prefer explicit configuration or capability checks for behavior that can vary within either deployment mode.
+- Reuse existing settings, feature flags, service availability checks, and permissions before adding a new option.
+- Reserve `isSelfHostedMode` and `IS_SELF_HOSTED_MODE` for behavior tied to the deployment model, such as billing, licensing, or initial administrator setup. When introducing a check, explain why configuration or a capability would be insufficient. See [ADR 0027](docs/adr/0027-deployment-independent-configuration.md).
