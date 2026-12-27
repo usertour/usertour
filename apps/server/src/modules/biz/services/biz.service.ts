@@ -53,6 +53,7 @@ import {
   capitalizeFirstLetter,
   coerceAttributeValue,
   getAttributeType,
+  hasOwn,
   humanize,
   inferWriteDataType,
   isBucketingDataType,
@@ -272,14 +273,14 @@ export class BizService {
     const previous: Record<string, any> = {};
     for (const key of Object.keys(mergedData)) {
       // Own keys only: `constructor` on a plain object is Object.prototype's.
-      const had = Object.prototype.hasOwnProperty.call(currentData, key);
+      const had = hasOwn(currentData, key);
       const before = had ? currentData[key] : undefined;
       if (!isEqual(before, mergedData[key])) {
         previous[key] = had ? before : null;
       }
     }
     for (const key of Object.keys(currentData)) {
-      if (!Object.prototype.hasOwnProperty.call(mergedData, key)) {
+      if (!hasOwn(mergedData, key)) {
         previous[key] = currentData[key];
       }
     }
@@ -1548,7 +1549,7 @@ export class BizService {
     for (const [codeName, write] of writes) {
       // Own keys only: a codeName such as `constructor` or `toString` would
       // otherwise read Object.prototype's member as the stored value.
-      const own = Object.prototype.hasOwnProperty.call(next, codeName) ? next[codeName] : undefined;
+      const own = hasOwn(next, codeName) ? next[codeName] : undefined;
       const stored = isNull(own) ? undefined : own;
       const value = applyAttributeWrite(stored, write);
       if (value === ATTRIBUTE_DELETE) {
