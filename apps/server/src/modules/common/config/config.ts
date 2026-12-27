@@ -1,11 +1,33 @@
 import { resolve } from 'node:path';
 
 import { Logger } from '@nestjs/common';
+import { isHttpUrl } from '@usertour/helpers';
+import { z } from 'zod';
 
 import type { Config } from '../types/config.type';
 
 const DEFAULT_PROJECT_DELETION_GRACE_DAYS = 7;
 const MAX_PROJECT_DELETION_GRACE_DAYS = 365;
+
+// Public links require an explicit scheme separator and must never expose credentials.
+const publicLinkSchema = z
+  .string()
+  .regex(/^https?:\/\//i)
+  .refine(isHttpUrl)
+  .transform((value) => new URL(value))
+  .refine((url) => !url.username && !url.password);
+
+const readLegalUrl = (name: 'TERMS_OF_SERVICE_URL' | 'PRIVACY_POLICY_URL'): string => {
+  const value = process.env[name]?.trim();
+  if (!value) return '';
+
+  const result = publicLinkSchema.safeParse(value);
+  if (result.success) return result.data.href;
+
+  // Never log a rejected value.
+  Logger.warn(`Ignoring ${name}. Expected an absolute HTTP(S) URL without credentials.`, 'Config');
+  return '';
+};
 
 /**
  * PROJECT_DELETION_GRACE_DAYS as whole days in 1–365. Anything else falls
@@ -148,6 +170,8 @@ export default (): Config => ({
   },
   app: {
     homepageUrl: process.env.APP_HOMEPAGE_URL || '',
+    termsOfServiceUrl: readLegalUrl('TERMS_OF_SERVICE_URL'),
+    privacyPolicyUrl: readLegalUrl('PRIVACY_POLICY_URL'),
     apiUrl: process.env.API_URL || '',
     // Full public MCP endpoint (e.g. https://api.usertour.io/mcp). Defaults to
     // `${API_URL}/mcp` when unset — and note this CONFIG value may end up ''

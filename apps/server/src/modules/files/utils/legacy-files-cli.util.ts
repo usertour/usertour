@@ -1,3 +1,5 @@
+import { isHttpUrl } from '@usertour/helpers';
+
 import { parseStorageConfig } from '@/modules/common/config/config';
 import type { Config } from '@/modules/common/types/config.type';
 import { storageConfigProblems } from '@/modules/storage/utils/storage-config-problems.util';
@@ -31,15 +33,6 @@ export const LEGACY_BACKFILL_USAGE = [
   '  --domain <url>    Additional historical public base URL to match (repeatable)',
   '  -h, --help        Show this help message',
 ].join('\n');
-
-const isHttpUrl = (value: string): boolean => {
-  try {
-    const { protocol } = new URL(value);
-    return protocol === 'http:' || protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
 
 /**
  * Parses argv (without node/script path) for the manual legacy-file backfill

@@ -1,5 +1,24 @@
 import { RulesCondition } from '@usertour/types';
 import { evaluateUrlCondition, isMatchUrlPattern } from '../conditions/url';
+import { isHttpUrl } from '../is-url';
+
+describe('isHttpUrl', () => {
+  it.each(['https://example.com/a.png', 'http://localhost:3000/a.png', 'HTTPS://intranet'])(
+    'accepts an HTTP(S) URL (%s)',
+    (value) => expect(isHttpUrl(value)).toBe(true),
+  );
+
+  it.each([
+    'exam',
+    '/uploads/a.png',
+    '//example.org',
+    'https://',
+    'javascript:alert(1)',
+    'ftp://example.org',
+  ])('rejects a malformed, relative or non-HTTP(S) URL (%s)', (value) =>
+    expect(isHttpUrl(value)).toBe(false),
+  );
+});
 
 describe('URL Condition Evaluation', () => {
   describe('evaluateUrlCondition', () => {

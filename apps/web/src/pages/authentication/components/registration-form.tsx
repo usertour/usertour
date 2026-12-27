@@ -9,14 +9,13 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  Checkbox,
   Input,
 } from '@usertour/ui';
 import { getErrorMessage } from '@usertour/helpers';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { SpinnerIcon } from '@usertour/icons';
 import { cn } from '@usertour/tailwind';
 import { useAcceptInviteMutation, useSignupMutation } from '@usertour/data';
@@ -60,7 +59,6 @@ export const SignUpForm = ({ inviteCode, buttonText, className, fixedEmail }: Si
               .min(1, { message: t('auth.errors.projectNameRequired') })
               .max(80),
         password: z.string().min(8).max(160),
-        isAccept: z.boolean(),
       }),
     [isInvite, t],
   );
@@ -69,16 +67,14 @@ export const SignUpForm = ({ inviteCode, buttonText, className, fixedEmail }: Si
 
   const form = useForm<SignUpFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { userName: '', companyName: '', password: '', isAccept: false },
+    defaultValues: { userName: '', companyName: '', password: '' },
     mode: 'onChange',
   });
 
-  const showError = (title: string) => toast({ variant: 'destructive', title });
-
   const onSubmit = async (formData: SignUpFormValues) => {
     const code = inviteCode ?? registrationCode;
-    if (!formData.isAccept || !code) {
-      showError(t('auth.errors.acceptTerms'));
+    if (!code) {
+      toast({ variant: 'destructive', title: t('auth.errors.invalidLink') });
       return;
     }
     try {
@@ -98,7 +94,7 @@ export const SignUpForm = ({ inviteCode, buttonText, className, fixedEmail }: Si
       // invited members join an existing project and go straight in.
       handleAuthResult(result, isInvite ? undefined : { landingPath: '/onboarding/connect-ai' });
     } catch (error) {
-      showError(getErrorMessage(error));
+      toast({ variant: 'destructive', title: getErrorMessage(error) });
     }
   };
 
@@ -108,89 +104,63 @@ export const SignUpForm = ({ inviteCode, buttonText, className, fixedEmail }: Si
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">
-        <div className="grid gap-4">
-          {fixedEmail && (
+        {fixedEmail && (
+          <FormItem>
+            <FormLabel>{t('auth.signUp.emailLabel')}</FormLabel>
+            <FormControl>
+              <Input value={fixedEmail} type="email" readOnly disabled />
+            </FormControl>
+          </FormItem>
+        )}
+        <FormField
+          control={form.control}
+          name="userName"
+          render={({ field }) => (
             <FormItem>
-              <FormLabel>{t('auth.signUp.emailLabel')}</FormLabel>
+              <FormLabel>{t('auth.signUp.nameLabel')}</FormLabel>
               <FormControl>
-                <Input value={fixedEmail} type="email" readOnly disabled />
+                <Input placeholder={t('auth.signUp.namePlaceholder')} {...field} />
               </FormControl>
+              <FormMessage />
             </FormItem>
           )}
+        />
+        {!isInvite && (
           <FormField
             control={form.control}
-            name="userName"
+            name="companyName"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{t('auth.signUp.nameLabel')}</FormLabel>
-                <FormControl>
-                  <Input placeholder={t('auth.signUp.namePlaceholder')} {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          {!isInvite && (
-            <FormField
-              control={form.control}
-              name="companyName"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('auth.signUp.projectNameLabel')}</FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder={t('auth.signUp.projectNamePlaceholder')}
-                      {...field}
-                      value={field.value ?? ''}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          )}
-          <FormField
-            control={form.control}
-            name="password"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>{t('auth.signUp.passwordLabel')}</FormLabel>
+                <FormLabel>{t('auth.signUp.projectNameLabel')}</FormLabel>
                 <FormControl>
                   <Input
-                    placeholder={t('auth.signUp.passwordPlaceholder')}
-                    type="password"
+                    placeholder={t('auth.signUp.projectNamePlaceholder')}
                     {...field}
+                    value={field.value ?? ''}
                   />
                 </FormControl>
                 <FormMessage />
               </FormItem>
             )}
           />
-        </div>
-        <div className="flex flex-row items-start space-x-3">
-          <FormField
-            control={form.control}
-            name="isAccept"
-            render={({ field }) => (
-              <FormItem>
-                <FormControl>
-                  <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <span className="text-sm text-muted-foreground">
-            {t('auth.signUp.acceptTermsPrefix')}{' '}
-            <Link to="/terms" className="underline underline-offset-4 hover:text-primary">
-              {t('auth.signUp.termsOfService')}
-            </Link>{' '}
-            {t('auth.signUp.and')}{' '}
-            <Link to="/privacy" className="underline underline-offset-4 hover:text-primary">
-              {t('auth.signUp.privacyPolicy')}
-            </Link>
-          </span>
-        </div>
+        )}
+        <FormField
+          control={form.control}
+          name="password"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('auth.signUp.passwordLabel')}</FormLabel>
+              <FormControl>
+                <Input
+                  placeholder={t('auth.signUp.passwordPlaceholder')}
+                  type="password"
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
         <Button className={cn('w-full', className)} type="submit" disabled={isSubmitting}>
           {isSubmitting && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}
           {submitLabel}

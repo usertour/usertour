@@ -5,8 +5,7 @@ export class GlobalConfigDTO {
   @Field(() => Boolean)
   isSelfHostedMode: boolean;
 
-  // The three URLs are always strings: the config falls back to '' when the
-  // environment does not set them, and the resolver derives the rest.
+  // URLs are strings. Optional legal links default to '' and are never inferred.
   @Field(() => String)
   apiUrl: string;
 
@@ -16,6 +15,12 @@ export class GlobalConfigDTO {
 
   @Field(() => String)
   ssoCallbackUrl: string;
+
+  @Field(() => String)
+  termsOfServiceUrl: string;
+
+  @Field(() => String)
+  privacyPolicyUrl: string;
 
   @Field(() => Boolean)
   allowUserRegistration: boolean;

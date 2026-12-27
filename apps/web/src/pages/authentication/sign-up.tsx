@@ -20,6 +20,7 @@ import { Link } from 'react-router-dom';
 import { useCreateMagicLinkMutation } from '@usertour/data';
 import { useAppContext } from '@/contexts/app-context';
 import { AuthCard } from './components/auth-card';
+import { LegalNotice } from './components/legal-notice';
 import {
   SignUpSuccess,
   SignUpSuccessProps,
@@ -78,10 +79,13 @@ export const SignUp = () => {
           title={t('auth.magicLink.title')}
           footer={
             <>
-              <Button className="w-full" type="submit" disabled={isSubmitting}>
-                {isSubmitting && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}
-                {t('auth.magicLink.submitButton')}
-              </Button>
+              <div className="grid w-full gap-4">
+                <Button className="w-full" type="submit" disabled={isSubmitting}>
+                  {isSubmitting && <SpinnerIcon className="mr-2 h-4 w-4 animate-spin" />}
+                  {t('auth.magicLink.submitButton')}
+                </Button>
+                <LegalNotice />
+              </div>
               <div className="pt-4 text-center text-sm text-muted-foreground">
                 {t('auth.magicLink.alreadyHaveAccount')}{' '}
                 <Link to="/auth/signin" className="underline underline-offset-4 hover:text-primary">
