@@ -48,6 +48,7 @@ import {
   isAfter,
 } from 'date-fns';
 import {
+  hasOwn,
   isUndefined,
   isConditionsActived,
   filterConditionsByType,
@@ -1236,7 +1237,7 @@ export const getAttributeValue = (data: any, codeName: string): any => {
   }
   // Own keys only: a row without `constructor` or `toString` holds no value
   // for an attribute of that name, not the inherited function.
-  if (!Object.prototype.hasOwnProperty.call(data, codeName)) {
+  if (!hasOwn(data, codeName)) {
     return null;
   }
   return data[codeName] ?? null;

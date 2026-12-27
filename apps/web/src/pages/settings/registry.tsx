@@ -1,3 +1,4 @@
+import { hasOwn } from '@usertour/helpers';
 import { lazy, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react';
 import {
   RiAccountCircle2Line,
@@ -354,4 +355,4 @@ const SECTION_INDEX: Record<string, SettingsSection> = Object.fromEntries(
 );
 
 export const findSettingsSection = (key: string | undefined): SettingsSection | undefined =>
-  key && Object.prototype.hasOwnProperty.call(SECTION_INDEX, key) ? SECTION_INDEX[key] : undefined;
+  key && hasOwn(SECTION_INDEX, key) ? SECTION_INDEX[key] : undefined;

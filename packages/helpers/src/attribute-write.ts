@@ -5,7 +5,7 @@ import {
 } from '@usertour/types';
 import isEqual from 'fast-deep-equal';
 import { getAttributeType } from './attribute';
-import { isArray, isBoolean, isNull, isNumber, isObject, isString } from './type-utils';
+import { hasOwn, isArray, isBoolean, isNull, isNumber, isObject, isString } from './type-utils';
 
 /**
  * Pure attribute-write semantics shared by every write entry point (ADR 0017):
@@ -109,7 +109,7 @@ export const parseAttributeWrite = (value: unknown): AttributeWriteParse => {
   let dataType: BizAttributeTypes | undefined;
   if (hasDataType) {
     const name = value[DATA_TYPE_KEY];
-    if (!isString(name) || !Object.prototype.hasOwnProperty.call(WRITE_DATA_TYPES, name)) {
+    if (!isString(name) || !hasOwn(WRITE_DATA_TYPES, name)) {
       return {
         ok: false,
         reason: `data_type must be one of ${Object.keys(WRITE_DATA_TYPES).join(', ')}`,
@@ -424,9 +424,7 @@ export const attributeDataEqual = (
   if (leftKeys.length !== Object.keys(right).length) {
     return false;
   }
-  return leftKeys.every(
-    (key) => Object.prototype.hasOwnProperty.call(right, key) && isEqual(left[key], right[key]),
-  );
+  return leftKeys.every((key) => hasOwn(right, key) && isEqual(left[key], right[key]));
 };
 
 /** Whether the payload needs sending: any operation, or any literal that differs from the cache. */

@@ -17,7 +17,7 @@ import {
   type RichTextNode,
 } from '@usertour/types';
 import { deepmerge } from 'deepmerge-ts';
-import { isUndefined } from './type-utils';
+import { hasOwn, isUndefined } from './type-utils';
 
 export const isPublishedInAllEnvironments = (
   content: Content | null,
@@ -257,7 +257,7 @@ const extractUserAttributeValue = (
   }
   // Own keys only: a user without a value for an attribute named
   // `constructor` has none, not the inherited function.
-  const attrValue = Object.prototype.hasOwnProperty.call(userAttributes, element.attrCode)
+  const attrValue = hasOwn(userAttributes, element.attrCode)
     ? userAttributes[element.attrCode]
     : undefined;
   const fallback =

@@ -3,7 +3,7 @@ import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Job } from 'bullmq';
 import { PrismaService } from 'nestjs-prisma';
-import { bucketValue, isBucketingDataType } from '@usertour/helpers';
+import { bucketValue, hasOwn, isBucketingDataType } from '@usertour/helpers';
 import { AttributeBizType } from '../constants/attribute-biz-type.constant';
 import {
   AttributeBackfillJobData,
@@ -56,7 +56,7 @@ export class AttributeBackfillProcessor extends WorkerHost {
         }
         for (const row of rows) {
           const stored = (row.data as Record<string, unknown> | null) ?? {};
-          if (Object.prototype.hasOwnProperty.call(stored, attribute.codeName)) {
+          if (hasOwn(stored, attribute.codeName)) {
             continue;
           }
           const value = bucketValue(attribute, row.externalId);

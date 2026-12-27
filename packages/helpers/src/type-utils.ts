@@ -4,6 +4,8 @@ const ObjProto = Object.prototype;
 const objToString = ObjProto.toString;
 const objHasOwn = ObjProto.hasOwnProperty;
 
+export const hasOwn = (value: object, key: PropertyKey): boolean => objHasOwn.call(value, key);
+
 export const isArray =
   nativeIsArray || ((obj: any): obj is any[] => objToString.call(obj) === '[object Array]');
 export const isUint8Array = (x: unknown): x is Uint8Array =>
@@ -23,7 +25,7 @@ export const isObject = (x: unknown): x is Record<string, any> => {
 export const isEmptyObject = (x: unknown): x is Record<string, any> => {
   if (isObject(x)) {
     for (const key in x) {
-      if (objHasOwn.call(x, key)) {
+      if (hasOwn(x, key)) {
         return false;
       }
     }

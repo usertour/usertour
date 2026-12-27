@@ -1,3 +1,4 @@
+import { hasOwn } from '@usertour/helpers';
 import { EventAttributes } from '@usertour/types';
 import type { AnalyticsIntegrationProvider, IntegrationConfig } from '@usertour/types';
 import {
@@ -167,7 +168,7 @@ export const INTEGRATION_ADAPTERS: Record<AnalyticsIntegrationProvider, Provider
 
 /** The adapter for a stored provider value, or null for an unknown one. */
 export const resolveAdapter = (provider: string): ProviderAdapter | null =>
-  Object.prototype.hasOwnProperty.call(INTEGRATION_ADAPTERS, provider)
+  hasOwn(INTEGRATION_ADAPTERS, provider)
     ? INTEGRATION_ADAPTERS[provider as AnalyticsIntegrationProvider]
     : null;
 
