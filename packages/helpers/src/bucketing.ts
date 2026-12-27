@@ -4,6 +4,7 @@ import {
   RANDOM_NUMBER_RANGE_MIN,
 } from '@usertour/constants';
 import { BizAttributeTypes } from '@usertour/types';
+import { hasOwn } from './type-utils';
 
 /**
  * Random bucketing attributes (ADR 0020): a value the system derives for each
@@ -114,7 +115,7 @@ export const missingBucketValues = (
 ): Record<string, string | number> => {
   const values: Record<string, string | number> = {};
   for (const attribute of attributes) {
-    if (Object.prototype.hasOwnProperty.call(stored, attribute.codeName)) {
+    if (hasOwn(stored, attribute.codeName)) {
       continue;
     }
     const value = bucketValue(attribute, externalId);

@@ -1,5 +1,5 @@
 import { parseAttributeWrite } from './attribute-write';
-import { isObject } from './type-utils';
+import { hasOwn, isObject } from './type-utils';
 
 /**
  * Pure rules of the SDK's connection recovery (ADR 0018): what a socket
@@ -327,7 +327,7 @@ const omitKeys = (
   if (!source || !written) {
     return source;
   }
-  return pickKeys(source, (key) => !Object.prototype.hasOwnProperty.call(written, key));
+  return pickKeys(source, (key) => !hasOwn(written, key));
 };
 
 const pickKeys = (
@@ -359,12 +359,14 @@ const stampAll = (
 
 /** Only the stamps of keys the write still carries. */
 const keepStampsOf = (stamps: FailedKeyStamps, write: ReplayableWrite): FailedKeyStamps => ({
-  attributes: pickKeys(stamps.attributes, (key) =>
-    Object.prototype.hasOwnProperty.call(write.attributes ?? {}, key),
-  ) as Record<string, number>,
-  membership: pickKeys(stamps.membership, (key) =>
-    Object.prototype.hasOwnProperty.call(write.membership ?? {}, key),
-  ) as Record<string, number>,
+  attributes: pickKeys(stamps.attributes, (key) => hasOwn(write.attributes ?? {}, key)) as Record<
+    string,
+    number
+  >,
+  membership: pickKeys(stamps.membership, (key) => hasOwn(write.membership ?? {}, key)) as Record<
+    string,
+    number
+  >,
 });
 
 const isEmptyRecord = (record: Record<string, unknown> | undefined): boolean => {

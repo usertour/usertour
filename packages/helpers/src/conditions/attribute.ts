@@ -7,7 +7,7 @@ import {
 } from '@usertour/types';
 import { subDays, startOfDay, endOfDay } from 'date-fns';
 import { effectiveDataType } from '../bucketing';
-import { isArray } from '../type-utils';
+import { hasOwn, isArray } from '../type-utils';
 
 /**
  * Evaluate a single attribute condition
@@ -84,7 +84,7 @@ export function evaluateAttributeCondition(
 function getAttributeValue(codeName: string, attributes: UserTourTypes.Attributes): any {
   // Own keys only: an attribute named `constructor` or `toString` that is
   // absent must read as absent, not as the inherited function.
-  if (!attributes || !Object.prototype.hasOwnProperty.call(attributes, codeName)) {
+  if (!attributes || !hasOwn(attributes, codeName)) {
     return undefined;
   }
   return attributes[codeName];

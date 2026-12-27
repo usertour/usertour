@@ -1,3 +1,4 @@
+import { hasOwn } from '@usertour/helpers';
 import {
   CompilableCondition,
   EventWhereCondition,
@@ -117,7 +118,7 @@ const SCOPE: Record<string, string> = {
  * Returns undefined for any non-own key.
  */
 const own = <T>(map: Record<string, T>, key: unknown): T | undefined =>
-  typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+  typeof key === 'string' && hasOwn(map, key) ? map[key] : undefined;
 
 const mapStringOp = (logic: unknown): StringOp => own(STRING_OP, logic) || 'is';
 const mapAttrOp = (logic: unknown): string =>

@@ -95,6 +95,9 @@ cp apps/sdk/.env.example apps/sdk/.env
 4. Start developing:
 
 ```bash
+# Start all three apps, or run one of the individual commands below
+pnpm dev
+
 # Start the server
 pnpm dev:server
 
@@ -105,6 +108,10 @@ pnpm dev:web
 pnpm dev:sdk
 
 ```
+
+When running `pnpm dev` or `pnpm dev:server`, saving `apps/server/.env` restarts
+only the server via Nodemon. Nest continues to watch TypeScript changes.
+Refresh the dashboard to pick up updated server settings.
 
 You can visit [http://localhost:5174](http://localhost:5174/) to start developing Usertour.
 

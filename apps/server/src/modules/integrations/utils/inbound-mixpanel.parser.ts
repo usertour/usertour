@@ -1,3 +1,4 @@
+import { hasOwn } from '@usertour/helpers';
 import { CohortSyncAction, CohortSyncBatch, CohortSyncRound } from '../types/cohort-sync.type';
 
 /**
@@ -65,7 +66,7 @@ export const parseMixpanelWebhook = (
   const root = (body ?? {}) as Record<string, unknown>;
   // Own-property lookup only: a crafted action like "constructor" reaches
   // Object.prototype through plain indexing and would slip past the guard.
-  const action = Object.prototype.hasOwnProperty.call(ACTION_MAP, root.action as string)
+  const action = hasOwn(ACTION_MAP, root.action as string)
     ? ACTION_MAP[root.action as string]
     : undefined;
   if (!action) {
