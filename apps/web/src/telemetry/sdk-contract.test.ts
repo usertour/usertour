@@ -204,6 +204,34 @@ describe('real posthog-js telemetry contract', () => {
     expect(captured).toEqual([]);
   });
 
+  it('allows GeoIP only on signed-in pageviews and stops after logout', async () => {
+    const { createClient } = await import('./client');
+    const posthog = (await import('posthog-js/dist/module.no-external')).default;
+    const client = createClient('phc_geoip_test', 'https://collector.example', {
+      analytics: true,
+      diagnostics: true,
+    });
+    const captured: CaptureResult[] = [];
+    const unsubscribe = posthog.on('eventCaptured', (event) => captured.push(event));
+
+    client.page('/auth/signin');
+    client.page('/select-project', 'member-1');
+    client.page('/env/:envId/flows', 'member-1', 'project-1');
+    client.report(new Error('test'));
+    client.reset();
+    client.page('/auth/signin');
+    unsubscribe();
+
+    const eligible = captured.filter((event) => !event.properties.$geoip_disable);
+    expect(eligible.map((event) => [event.event, event.properties.$pathname])).toEqual([
+      ['$pageview', '/select-project'],
+      ['$pageview', '/env/:envId/flows'],
+    ]);
+    for (const event of captured) {
+      expect(event.properties).not.toHaveProperty('$ip');
+    }
+  });
+
   it('produces valid PostHog exception and pageview payloads with zero PII leakage', async () => {
     const captured: CaptureResult[] = [];
     const { createClient } = await import('./client');

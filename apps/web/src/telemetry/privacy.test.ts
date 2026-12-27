@@ -51,6 +51,17 @@ describe('dashboard telemetry output', () => {
     expect(filterEvent(event('$pageview'), policy)).toBeNull();
   });
 
+  it('requires a matching member for GeoIP and strips client-supplied IP and location', () => {
+    const page = event('$pageview', { $ip: '192.0.2.1', $geoip_country_code: 'US' });
+    const path = '/select-project';
+    const result = filterEvent(page, policy, path, 'member');
+    expect(result?.properties).not.toHaveProperty('$geoip_disable');
+    expect(result?.properties).not.toHaveProperty('$ip');
+    expect(result?.properties).not.toHaveProperty('$geoip_country_code');
+    expect(filterEvent(page, policy, path, 'other')?.properties.$geoip_disable).toBe(true);
+    expect(filterEvent(page, policy, path)?.properties.$geoip_disable).toBe(true);
+  });
+
   it('keeps the IDs needed for identity changes without copying profile attributes', () => {
     const result = filterEvent(event('$identify', { $anon_distinct_id: 'anonymous' }), policy);
     expect(result?.properties.$anon_distinct_id).toBe('anonymous');

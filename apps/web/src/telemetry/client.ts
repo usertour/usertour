@@ -31,7 +31,7 @@ export function createClient(key: string, host: string | undefined, policy: Tele
     disable_product_tours: true,
     disable_web_experiments: true,
     capture_exceptions: policy.diagnostics,
-    before_send: (event) => filterEvent(event, policy, route),
+    before_send: (event) => filterEvent(event, policy, route, userId),
   });
 
   function reset() {
