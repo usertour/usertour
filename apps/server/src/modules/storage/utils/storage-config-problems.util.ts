@@ -1,13 +1,6 @@
-import type { Config } from '@/modules/common/types/config.type';
+import { isHttpUrl } from '@usertour/helpers';
 
-const isHttpUrl = (value: string) => {
-  try {
-    const { protocol } = new URL(value);
-    return protocol === 'http:' || protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
+import type { Config } from '@/modules/common/types/config.type';
 
 /**
  * What is wrong with the storage settings, as messages naming the variables

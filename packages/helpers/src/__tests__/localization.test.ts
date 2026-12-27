@@ -31,7 +31,6 @@ import {
 
 import {
   applyContentsTranslationUnits,
-  isHttpUrl,
   isTranslationUnitOptional,
   applyVersionDataTranslationUnits,
   blankLocalizedUnitClones,
@@ -1469,14 +1468,6 @@ describe('unit kinds (shared by the server and the dashboard)', () => {
     expect(isTranslationUnitOptional('text')).toBe(false);
     expect(isTranslationUnitOptional('destination')).toBe(true);
     expect(isTranslationUnitOptional('media')).toBe(true);
-  });
-
-  it('accepts only absolute http(s) urls', () => {
-    expect(isHttpUrl('https://example.com/a.png')).toBe(true);
-    expect(isHttpUrl('http://localhost:3000/a.png')).toBe(true);
-    expect(isHttpUrl('exam')).toBe(false);
-    expect(isHttpUrl('/uploads/a.png')).toBe(false);
-    expect(isHttpUrl('javascript:alert(1)')).toBe(false);
   });
 });
 

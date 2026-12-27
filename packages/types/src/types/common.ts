@@ -57,6 +57,8 @@ export type GlobalConfig = {
   mcpServerUrl: string;
   apiUrl: string;
   ssoCallbackUrl: string;
+  termsOfServiceUrl: string;
+  privacyPolicyUrl: string;
   allowUserRegistration: boolean;
   allowProjectLevelSubscriptionManagement: boolean;
   needsSystemAdminSetup: boolean;

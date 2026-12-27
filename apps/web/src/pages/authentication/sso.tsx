@@ -2,7 +2,9 @@ import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { SpinnerIcon } from '@usertour/icons';
 import { useGetProjectSsoLoginQuery } from '@usertour/data';
+import { useAppContext } from '@/contexts/app-context';
 import { AuthCard } from './components/auth-card';
+import { LegalNotice } from './components/legal-notice';
 import { SsoProviderButtons } from './components/sso-provider-buttons';
 
 // Per-project SSO entry page. Resolves the project's branding + active providers
@@ -13,6 +15,8 @@ const SsoLogin = () => {
   const { t } = useTranslation('ui');
   const { projectId } = useParams<{ projectId: string }>();
   const [searchParams] = useSearchParams();
+  // This route runs outside AuthGuard. Resolve the notice before offering SSO.
+  const { globalConfigLoading } = useAppContext();
   const { name, logoUrl, providers, loading } = useGetProjectSsoLoginQuery(projectId);
 
   // Set by the server when a callback fails (e.g. the IdP authenticated the user
@@ -37,7 +41,7 @@ const SsoLogin = () => {
             : t('auth.sso.error.failed')}
         </div>
       )}
-      {loading ? (
+      {loading || globalConfigLoading ? (
         <div className="flex justify-center py-6">
           <SpinnerIcon className="w-5 h-5 animate-spin" />
         </div>
@@ -46,7 +50,10 @@ const SsoLogin = () => {
           {t('auth.sso.unavailable')}
         </p>
       ) : (
-        <SsoProviderButtons providers={providers} />
+        <>
+          <SsoProviderButtons providers={providers} />
+          <LegalNotice />
+        </>
       )}
     </AuthCard>
   );

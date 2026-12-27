@@ -66,6 +66,8 @@ describe('GraphQL utilities (e2e)', () => {
       globalConfig {
         isSelfHostedMode
         apiUrl
+        termsOfServiceUrl
+        privacyPolicyUrl
         allowUserRegistration
         allowProjectLevelSubscriptionManagement
         needsSystemAdminSetup
@@ -86,6 +88,8 @@ describe('GraphQL utilities (e2e)', () => {
       expect(config).toEqual(
         expect.objectContaining({
           isSelfHostedMode: expect.any(Boolean),
+          termsOfServiceUrl: expect.any(String),
+          privacyPolicyUrl: expect.any(String),
           allowUserRegistration: expect.any(Boolean),
           allowProjectLevelSubscriptionManagement: expect.any(Boolean),
           needsSystemAdminSetup: expect.any(Boolean),
@@ -105,6 +109,24 @@ describe('GraphQL utilities (e2e)', () => {
       // apiUrl is always a string: configured API_URL, derived from the
       // request (resolveOrigin), or '' without a request.
       expect(typeof config.apiUrl).toBe('string');
+    });
+
+    it('returns independently configured legal links to signed-out visitors', async () => {
+      const config = app.get(ConfigService);
+      const terms = config.get('app.termsOfServiceUrl');
+      const privacy = config.get('app.privacyPolicyUrl');
+      try {
+        config.set('app.termsOfServiceUrl', '');
+        config.set('app.privacyPolicyUrl', 'https://example.org/privacy');
+        const res = await graphql(app, { query: GLOBAL_CONFIG });
+        expect(gqlData(res).globalConfig).toMatchObject({
+          termsOfServiceUrl: '',
+          privacyPolicyUrl: 'https://example.org/privacy',
+        });
+      } finally {
+        config.set('app.termsOfServiceUrl', terms);
+        config.set('app.privacyPolicyUrl', privacy);
+      }
     });
 
     it('is reachable with a token too (Public does not require auth)', async () => {

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useAppContext } from '@/contexts/app-context';
 import { AuthCard } from './components/auth-card';
+import { LegalNotice } from './components/legal-notice';
 import { SignInForm } from './components/sign-in-form';
 import { SignUpPrompt } from './components/sign-up-link';
 import { ResetPasswordForm } from './components/reset-password-form';
@@ -48,6 +49,7 @@ const SignIn = () => {
         </div>
       )}
       <SignInForm globalConfig={globalConfig} onForgotPassword={() => setView('forgot')} />
+      <LegalNotice />
     </AuthCard>
   );
 };

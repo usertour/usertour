@@ -12,6 +12,8 @@ query globalConfig {
     apiUrl
     mcpServerUrl
     ssoCallbackUrl
+    termsOfServiceUrl
+    privacyPolicyUrl
     allowUserRegistration
     allowProjectLevelSubscriptionManagement
     needsSystemAdminSetup

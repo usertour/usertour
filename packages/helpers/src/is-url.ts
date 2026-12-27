@@ -40,3 +40,13 @@ export function isUrl(string: string): boolean {
 
   return false;
 }
+
+/** Check the parsed protocol. Callers that publish URLs can impose stricter rules. */
+export const isHttpUrl = (value: string): boolean => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
