@@ -887,9 +887,11 @@ export type GlobalConfig = {
   machineTranslationEnabled: Scalars['Boolean']['output'];
   mcpServerUrl: Scalars['String']['output'];
   needsSystemAdminSetup: Scalars['Boolean']['output'];
+  privacyPolicyUrl: Scalars['String']['output'];
   projectDeletionEnabled: Scalars['Boolean']['output'];
   require2FA: Scalars['Boolean']['output'];
   ssoCallbackUrl: Scalars['String']['output'];
+  termsOfServiceUrl: Scalars['String']['output'];
 };
 
 export type IdentityTokenDiagnosisModel = {

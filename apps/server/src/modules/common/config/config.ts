@@ -7,6 +7,19 @@ import type { Config } from '../types/config.type';
 const DEFAULT_PROJECT_DELETION_GRACE_DAYS = 7;
 const MAX_PROJECT_DELETION_GRACE_DAYS = 365;
 
+// These URLs are public before authentication. Never log a rejected value.
+const legalUrl = (name: 'TERMS_OF_SERVICE_URL' | 'PRIVACY_POLICY_URL'): string => {
+  const value = process.env[name]?.trim();
+  if (!value) return '';
+
+  if (/^https?:\/\//i.test(value) && URL.canParse(value)) {
+    const url = new URL(value);
+    if (!url.username && !url.password) return url.href;
+  }
+  Logger.warn(`Ignoring ${name}. Expected an absolute HTTP(S) URL without credentials.`, 'Config');
+  return '';
+};
+
 /**
  * PROJECT_DELETION_GRACE_DAYS as whole days in 1–365. Anything else falls
  * back to the default with a warning rather than failing the boot: at least
@@ -148,6 +161,8 @@ export default (): Config => ({
   },
   app: {
     homepageUrl: process.env.APP_HOMEPAGE_URL || '',
+    termsOfServiceUrl: legalUrl('TERMS_OF_SERVICE_URL'),
+    privacyPolicyUrl: legalUrl('PRIVACY_POLICY_URL'),
     apiUrl: process.env.API_URL || '',
     // Full public MCP endpoint (e.g. https://api.usertour.io/mcp). Defaults to
     // `${API_URL}/mcp` when unset — and note this CONFIG value may end up ''

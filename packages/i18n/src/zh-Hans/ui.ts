@@ -1883,8 +1883,11 @@ const translations = {
     },
   },
   auth: {
-    legalNotice:
-      '继续操作即表示你同意 Usertour 的<terms>服务条款</terms>，并已知悉<privacy>隐私政策</privacy>。',
+    legalNotice: {
+      both: '继续操作即表示你同意<terms>服务条款</terms>，并已知悉<privacy>隐私政策</privacy>。',
+      termsOnly: '继续操作即表示你同意<terms>服务条款</terms>。',
+      privacyOnly: '请查阅<privacy>隐私政策</privacy>，了解你的数据如何被使用。',
+    },
     errors: {
       invalidEmail: '请输入有效的邮箱地址。',
       passwordRequired: '请输入密码。',
@@ -1895,7 +1898,7 @@ const translations = {
       nameRequired: '请输入姓名。',
       fullNameRequired: '请输入您的姓名。',
       projectNameRequired: '请输入项目名称。',
-      acceptTerms: '请阅读并接受服务条款与隐私政策。',
+      invalidLink: '注册或邀请链接无效。',
       resetCodeMissing: '重置链接已失效。',
       genericFailure: '操作失败,请稍后重试。',
     },
@@ -1954,10 +1957,6 @@ const translations = {
       projectNamePlaceholder: '请输入项目名称',
       passwordLabel: '密码',
       passwordPlaceholder: '设置一个安全的密码',
-      acceptTermsPrefix: '我已阅读并同意 Usertour 的',
-      termsOfService: '服务条款',
-      and: '与',
-      privacyPolicy: '隐私政策',
       submitButton: '开始使用',
     },
     invite: {

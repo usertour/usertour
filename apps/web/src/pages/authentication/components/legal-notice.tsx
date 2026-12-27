@@ -1,4 +1,4 @@
-import { useAppContext } from '@/contexts/app-context';
+import { useLegalConfig } from '@/hooks/use-legal-config';
 import { Trans } from 'react-i18next';
 
 const linkProps = {
@@ -8,18 +8,25 @@ const linkProps = {
 };
 
 export const LegalNotice = () => {
-  const { globalConfig } = useAppContext();
-  if (globalConfig?.isSelfHostedMode !== false) {
+  const { termsOfServiceUrl, privacyPolicyUrl } = useLegalConfig();
+  if (!termsOfServiceUrl && !privacyPolicyUrl) {
     return null;
   }
+
+  const noticeKey =
+    termsOfServiceUrl && privacyPolicyUrl
+      ? 'auth.legalNotice.both'
+      : termsOfServiceUrl
+        ? 'auth.legalNotice.termsOnly'
+        : 'auth.legalNotice.privacyOnly';
 
   return (
     <p className="text-center text-sm text-muted-foreground">
       <Trans
-        i18nKey="auth.legalNotice"
+        i18nKey={noticeKey}
         components={{
-          terms: <a href="https://www.usertour.io/terms" {...linkProps} />,
-          privacy: <a href="https://www.usertour.io/privacy" {...linkProps} />,
+          terms: <a href={termsOfServiceUrl} {...linkProps} />,
+          privacy: <a href={privacyPolicyUrl} {...linkProps} />,
         }}
       />
     </p>

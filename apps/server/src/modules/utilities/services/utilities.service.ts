@@ -125,6 +125,8 @@ export class UtilitiesService {
       apiUrl,
       mcpServerUrl,
       ssoCallbackUrl: this.configService.get('app.ssoCallbackUrl'),
+      termsOfServiceUrl: this.configService.get('app.termsOfServiceUrl'),
+      privacyPolicyUrl: this.configService.get('app.privacyPolicyUrl'),
       allowUserRegistration,
       allowProjectLevelSubscriptionManagement,
       needsSystemAdminSetup,

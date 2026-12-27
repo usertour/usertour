@@ -10,6 +10,49 @@ import { config as loadDotEnv } from 'dotenv';
 import type { Config } from '../types/config.type';
 import config, { parseProjectDeletionGraceDays, parseStorageConfig } from './config';
 
+describe('authentication page links', () => {
+  beforeEach(() => {
+    jest.replaceProperty(process, 'env', {});
+    jest.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('leaves missing or blank links empty', () => {
+    process.env.PRIVACY_POLICY_URL = '  ';
+    expect(config().app).toMatchObject({ termsOfServiceUrl: '', privacyPolicyUrl: '' });
+    expect(Logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('accepts absolute HTTP(S) links and preserves their query and fragment', () => {
+    process.env.TERMS_OF_SERVICE_URL = ' https://example.org/terms?v=2#scope ';
+    process.env.PRIVACY_POLICY_URL = 'http://intranet:8080/privacy';
+    expect(config().app).toMatchObject({
+      termsOfServiceUrl: 'https://example.org/terms?v=2#scope',
+      privacyPolicyUrl: 'http://intranet:8080/privacy',
+    });
+  });
+
+  it.each(['/terms', 'https://', 'javascript:alert(1)', 'https://user:pass@example.org/terms'])(
+    'omits an invalid URL without affecting the other link or logging its value (%s)',
+    (value) => {
+      process.env.TERMS_OF_SERVICE_URL = value;
+      process.env.PRIVACY_POLICY_URL = 'https://example.org/privacy';
+      expect(config().app).toMatchObject({
+        termsOfServiceUrl: '',
+        privacyPolicyUrl: 'https://example.org/privacy',
+      });
+      expect(Logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('TERMS_OF_SERVICE_URL'),
+        'Config',
+      );
+      expect(Logger.warn).not.toHaveBeenCalledWith(expect.stringContaining(value), 'Config');
+    },
+  );
+});
+
 describe('parseProjectDeletionGraceDays', () => {
   let warn: jest.SpyInstance;
 

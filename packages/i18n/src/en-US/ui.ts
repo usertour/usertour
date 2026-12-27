@@ -1991,8 +1991,12 @@ const translations = {
     },
   },
   auth: {
-    legalNotice:
-      'By continuing, you agree to Usertour’s <terms>Terms of Service</terms> and acknowledge our <privacy>Privacy Policy</privacy>.',
+    legalNotice: {
+      both: 'By continuing, you agree to the <terms>Terms of Service</terms> and acknowledge the <privacy>Privacy Policy</privacy>.',
+      termsOnly: 'By continuing, you agree to the <terms>Terms of Service</terms>.',
+      privacyOnly:
+        'See the <privacy>Privacy Policy</privacy> for details on how your data is used.',
+    },
     errors: {
       invalidEmail: 'Please enter a valid email.',
       passwordRequired: 'Please input your password.',
@@ -2003,7 +2007,7 @@ const translations = {
       nameRequired: 'Please enter your name.',
       fullNameRequired: 'Please input your full name.',
       projectNameRequired: 'Please input your project name.',
-      acceptTerms: 'You must accept our terms of service and privacy policy.',
+      invalidLink: 'This registration or invitation link is invalid.',
       resetCodeMissing: 'Reset code is missing.',
       genericFailure: 'Uh oh! Something went wrong.',
     },
@@ -2063,10 +2067,6 @@ const translations = {
       projectNamePlaceholder: 'Enter your project name',
       passwordLabel: 'Password',
       passwordPlaceholder: 'Pick a strong password',
-      acceptTermsPrefix: "I accept Usertour's",
-      termsOfService: 'Terms of Service',
-      and: 'and',
-      privacyPolicy: 'Privacy Policy',
       submitButton: "Let's get started",
     },
     invite: {

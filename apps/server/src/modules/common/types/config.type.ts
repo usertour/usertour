@@ -44,6 +44,8 @@ export interface Config {
   };
   app: {
     homepageUrl: string;
+    termsOfServiceUrl: string;
+    privacyPolicyUrl: string;
     apiUrl: string;
     mcpServerUrl: string;
     docUrl: string;
