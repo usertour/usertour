@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import {
-  useGetInviteQuery,
-  useGetProjectSsoProvidersQuery,
-  useGlobalConfigQuery,
-} from '@usertour/data';
+import { useGetInviteQuery, useGetProjectSsoProvidersQuery } from '@usertour/data';
+import { useAppContext } from '@/contexts/app-context';
 import { NotFound } from '@/routes/not-found';
 import { AuthCard } from './components/auth-card';
 import { LegalNotice } from './components/legal-notice';
@@ -20,7 +17,7 @@ type View = 'main' | 'forgot' | 'forgotSuccess';
 export const Invite = () => {
   const { t } = useTranslation('ui');
   const { inviteCode } = useParams();
-  const { data: globalConfig, loading: globalConfigLoading } = useGlobalConfigQuery();
+  const { globalConfig, globalConfigLoading } = useAppContext();
   const { data: invite, loading } = useGetInviteQuery(inviteCode ?? '');
   // Active SSO providers of the inviting project. Signing in through one
   // consumes the pending invite server-side (AuthService.ssoValidate), so an
