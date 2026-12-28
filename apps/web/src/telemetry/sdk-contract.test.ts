@@ -204,6 +204,51 @@ describe('real posthog-js telemetry contract', () => {
     expect(captured).toEqual([]);
   });
 
+  it('allows GeoIP only for the active member across sign-in, account changes and logout', async () => {
+    const { createClient } = await import('./client');
+    const posthog = (await import('posthog-js/dist/module.no-external')).default;
+    const client = createClient('phc_geoip_test', 'https://collector.example', {
+      analytics: true,
+      diagnostics: true,
+    });
+    const captured: CaptureResult[] = [];
+    const unsubscribe = posthog.on('eventCaptured', (event) => captured.push(event));
+
+    client.page('/auth/signin');
+    client.report(new Error('before sign-in'));
+    client.page('/select-project', 'member-1');
+    client.page('/env/:envId/flows', 'member-1', 'project-1');
+    client.report(new Error('signed in'));
+    client.page(undefined, 'member-2', 'project-2');
+    client.report(new Error('switched accounts'));
+    client.reset();
+    client.page('/auth/signin');
+    client.report(new Error('after logout'));
+    unsubscribe();
+
+    const eligible = captured.filter(({ properties }) => !properties.$geoip_disable);
+    expect(eligible.map(({ event, properties }) => [event, properties.distinct_id])).toEqual([
+      ['$identify', 'member-1'],
+      ['$pageview', 'member-1'],
+      ['$groupidentify', 'member-1'],
+      ['$pageview', 'member-1'],
+      ['$exception', 'member-1'],
+      ['$identify', 'member-2'],
+      ['$groupidentify', 'member-2'],
+      ['$exception', 'member-2'],
+    ]);
+    const disabled = captured.filter(({ properties }) => properties.$geoip_disable === true);
+    expect(disabled.map(({ event }) => event)).toEqual([
+      '$pageview',
+      '$exception',
+      '$pageview',
+      '$exception',
+    ]);
+    for (const event of captured) {
+      expect(event.properties).not.toHaveProperty('$ip');
+    }
+  });
+
   it('produces valid PostHog exception and pageview payloads with zero PII leakage', async () => {
     const captured: CaptureResult[] = [];
     const { createClient } = await import('./client');

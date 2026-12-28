@@ -135,6 +135,7 @@ export function filterEvent(
   data: CaptureResult | null,
   policy: TelemetryPolicy,
   route?: string,
+  memberId?: string,
 ): CaptureResult | null {
   if (!data) return null;
   const { event, uuid, timestamp, properties: p } = data;
@@ -144,8 +145,12 @@ export function filterEvent(
     $lib: p.$lib,
     $lib_version: p.$lib_version,
     $process_person_profile: p.$process_person_profile,
-    $geoip_disable: true,
   };
+
+  // GeoIP requires a matching signed-in member. IP retention is a separate project setting.
+  if (!memberId || p.distinct_id !== memberId) {
+    properties.$geoip_disable = true;
+  }
 
   if (event === '$exception') {
     if (!policy.diagnostics) return null;

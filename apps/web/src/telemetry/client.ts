@@ -31,7 +31,7 @@ export function createClient(key: string, host: string | undefined, policy: Tele
     disable_product_tours: true,
     disable_web_experiments: true,
     capture_exceptions: policy.diagnostics,
-    before_send: (event) => filterEvent(event, policy, route),
+    before_send: (event) => filterEvent(event, policy, route, userId),
   });
 
   function reset() {
@@ -54,8 +54,16 @@ export function createClient(key: string, host: string | undefined, policy: Tele
       if (!policy.analytics) return;
       if (userId !== memberId) {
         reset();
-        if (memberId) posthog.identify(memberId);
+        // identify() runs before_send synchronously for the new member.
         userId = memberId;
+        if (memberId) {
+          try {
+            posthog.identify(memberId);
+          } catch (error) {
+            reset();
+            throw error;
+          }
+        }
       }
       const company = memberId ? projectId : undefined;
       if (posthog.getGroups().company !== company) {
