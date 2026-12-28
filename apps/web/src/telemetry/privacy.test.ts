@@ -51,6 +51,27 @@ describe('dashboard telemetry output', () => {
     expect(filterEvent(event('$pageview'), policy)).toBeNull();
   });
 
+  it.each([
+    ['$pageview', {}],
+    ['$identify', { $anon_distinct_id: 'anonymous' }],
+    ['$groupidentify', { $group_type: 'company', $group_key: 'project' }],
+    ['$exception', { $exception_list: [{ type: 'Error', value: 'failure' }] }],
+  ] as const)('requires a matching member for GeoIP on %s', (name, fields) => {
+    const input = event(name, {
+      ...fields,
+      $ip: '192.0.2.1',
+      $geoip_country_code: 'US',
+      $geoip_disable: false,
+    });
+    const path = '/select-project';
+    const result = filterEvent(input, policy, path, 'member');
+    expect(result?.properties).not.toHaveProperty('$geoip_disable');
+    expect(result?.properties).not.toHaveProperty('$ip');
+    expect(result?.properties).not.toHaveProperty('$geoip_country_code');
+    expect(filterEvent(input, policy, path, 'other')?.properties.$geoip_disable).toBe(true);
+    expect(filterEvent(input, policy, path)?.properties.$geoip_disable).toBe(true);
+  });
+
   it('keeps the IDs needed for identity changes without copying profile attributes', () => {
     const result = filterEvent(event('$identify', { $anon_distinct_id: 'anonymous' }), policy);
     expect(result?.properties.$anon_distinct_id).toBe('anonymous');
@@ -228,7 +249,7 @@ describe('dashboard telemetry output', () => {
       $exception_list: [{ type: 'Error', value: 'failure' }],
     });
     const diagnosticsOnly = { ...policy, analytics: false };
-    expect(filterEvent(exception, diagnosticsOnly)).not.toBeNull();
+    expect(filterEvent(exception, diagnosticsOnly)?.properties.$geoip_disable).toBe(true);
     expect(filterEvent(event('$identify'), diagnosticsOnly)).toBeNull();
     expect(filterEvent(event('$pageview'), diagnosticsOnly, '/auth/signin')).toBeNull();
     expect(filterEvent(exception, { ...policy, diagnostics: false })).toBeNull();

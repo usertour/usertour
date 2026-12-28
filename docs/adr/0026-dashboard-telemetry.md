@@ -14,6 +14,7 @@ Cloud and self-hosted dashboards use the same configuration. A project key enabl
 The policy in `apps/web/src/telemetry/index.ts` controls the two purposes independently. The client keeps state in memory. The dashboard disables replay, heatmaps, automatic interaction capture and remote configuration. The outbound filter permits only the following events and rebuilds their properties from an allowlist.
 
 - Page views use route templates and known section names. Changes to the member or active project update attribution without recording another page view on the same page. Clear identity on sign-out or account change while preserving any explicit PostHog opt-out.
+- Allow PostHog to infer approximate location for regional usage analysis and error diagnosis on page views, identity and group events, and exceptions only when the event's distinct ID matches the signed-in member. Anonymous events and events with a mismatched identity skip GeoIP. The dashboard sends no explicit IP or location properties.
 - Exceptions retain the error type, browser and OS, and locations in the dashboard's own scripts. For unexpected GraphQL failures, retain the operation name, allowlisted failure code and a derived grouping fingerprint. Keep the error classification and recovery behavior in [0021](0021-typed-documents-and-one-query-layer.md).
 
 The marketing site, the dashboard's own Usertour SDK and the [customer-configured PostHog integration](0011-integrations.md) have separate data flows.
@@ -21,6 +22,8 @@ The marketing site, the dashboard's own Usertour SDK and the [customer-configure
 ## Consequences
 
 Reloading resets anonymous sessions. Signed-in activity remains linkable by member ID. Reports lose raw error messages and detailed navigation parameters. The change leaves historical data and earlier SDK storage untouched.
+
+PostHog can derive location fields including city as well as country before discarding the request IP. Cloud enables **Discard client IP data** in the dashboard's PostHog project. Self-hosted operators control IP retention and GeoIP enrichment in their own projects.
 
 The dashboard does not ask for consent or apply region-specific rules. Review the deployment's privacy disclosures, permissions and retention before enabling collection. A deployment can omit the key to disable both purposes.
 
