@@ -27,8 +27,8 @@ import {
   PUBLISHED_FILE_CACHE_CONTROL,
 } from '../constants/file-upload.constant';
 import { FilesService } from '../services/files.service';
-import { AVATAR_CACHE_CONTROL } from '../utils/avatar-file.util';
-import { projectFilesPrefix } from '../utils/file-key.util';
+import { projectFilesPrefix, userFilesPrefix } from '../utils/file-key.util';
+import { isPublishedUserFileType, USER_FILE_CACHE_CONTROL } from '../utils/user-file-policy.util';
 import { imageTypeOfExtension } from '../utils/sniff-image-type.util';
 
 const OWNER_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -104,16 +104,23 @@ export class LocalFilesController {
   }
 
   @Get('users/:userId/:fileName')
-  async serveAvatar(
+  async serveUserFile(
     @Param('userId') userId: string,
     @Param('fileName') fileName: string,
     @Res() res: Response,
   ): Promise<void> {
     this.assertLocalStorage();
-    if (!OWNER_ID.test(userId) || PUBLISHED_FILE_NAME.exec(fileName)?.[1] !== 'webp') {
+    const extension = PUBLISHED_FILE_NAME.exec(fileName)?.[1];
+    const mimeType = extension ? imageTypeOfExtension(extension) : null;
+    if (!OWNER_ID.test(userId) || !mimeType || !isPublishedUserFileType(mimeType)) {
       throw new NotFoundException();
     }
-    return this.serveObject(`users/${userId}/${fileName}`, 'image/webp', AVATAR_CACHE_CONTROL, res);
+    return this.serveObject(
+      `${userFilesPrefix(userId)}${fileName}`,
+      mimeType,
+      USER_FILE_CACHE_CONTROL,
+      res,
+    );
   }
 
   private async serveObject(key: string, mimeType: string, cacheControl: string, res: Response) {

@@ -87,7 +87,9 @@ const fakePrisma = () => {
     (where.createdAt === undefined || row.createdAt > where.createdAt.gt) &&
     (where.OR
       ? where.OR.some((clause: any) =>
-          clause.project ? inProject(clause) : row.userId && row.purpose === clause.purpose,
+          clause.project
+            ? row.projectId && inProject(clause)
+            : row.userId && clause.purpose.in.includes(row.purpose),
         )
       : inProject(where));
   const find = (where: any) => [...rows.values()].filter((row) => matches(row, where));

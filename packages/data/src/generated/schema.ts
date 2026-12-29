@@ -761,6 +761,12 @@ export type CreateThemeInput = {
   variations?: InputMaybe<Array<Scalars['ThemeVariation']['input']>>;
 };
 
+export type CreateUserFileUploadInput = {
+  contentType: Scalars['String']['input'];
+  purpose: UserFilePurpose;
+  size: Scalars['Int']['input'];
+};
+
 export type CreateWebhookInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   enabled?: InputMaybe<Scalars['Boolean']['input']>;
@@ -1220,15 +1226,14 @@ export type Mutation = {
   changeEmail: User;
   changePassword: User;
   changeTeamMemberRole: Scalars['Boolean']['output'];
-  completeAvatarUpload: User;
   completeFileUpload: UploadedFile;
+  completeUserFileUpload: UploadedUserFile;
   confirmTwoFactorSetup: TwoFactorEnableResult;
   confirmTwoFactorSetupWithChallenge: TwoFactorEnableResult;
   copyTheme: Theme;
   createAccessToken: AccessToken;
   createApiToken: CreatedApiToken;
   createAttribute: Attribute;
-  createAvatarUpload: FileUploadTarget;
   createBizCompanyOnSegment: Common;
   createBizUserOnSegment: Common;
   createCheckoutSession: Scalars['String']['output'];
@@ -1245,6 +1250,7 @@ export type Mutation = {
   createSegment: Segment;
   createSigningSecret: EnvironmentSigningSecret;
   createTheme: Theme;
+  createUserFileUpload: FileUploadTarget;
   createWebhook: Webhook;
   deleteAccessToken: Scalars['Boolean']['output'];
   deleteApiToken: Scalars['Boolean']['output'];
@@ -1274,8 +1280,8 @@ export type Mutation = {
   logout: Scalars['Boolean']['output'];
   publishedContentVersion: Content;
   regenerateRecoveryCodes: TwoFactorEnableResult;
-  removeAvatar: User;
   removeTeamMember: Scalars['Boolean']['output'];
+  removeUserFile: User;
   requestProjectDeletionCode: Common;
   resendMagicLink: Register;
   resendWebhookMessage: WebhookMessage;
@@ -1401,12 +1407,12 @@ export type MutationChangeTeamMemberRoleArgs = {
 };
 
 
-export type MutationCompleteAvatarUploadArgs = {
+export type MutationCompleteFileUploadArgs = {
   fileId: Scalars['String']['input'];
 };
 
 
-export type MutationCompleteFileUploadArgs = {
+export type MutationCompleteUserFileUploadArgs = {
   fileId: Scalars['String']['input'];
 };
 
@@ -1439,11 +1445,6 @@ export type MutationCreateApiTokenArgs = {
 
 export type MutationCreateAttributeArgs = {
   data: CreateAttributeInput;
-};
-
-
-export type MutationCreateAvatarUploadArgs = {
-  size: Scalars['Int']['input'];
 };
 
 
@@ -1525,6 +1526,11 @@ export type MutationCreateSigningSecretArgs = {
 
 export type MutationCreateThemeArgs = {
   data: CreateThemeInput;
+};
+
+
+export type MutationCreateUserFileUploadArgs = {
+  data: CreateUserFileUploadInput;
 };
 
 
@@ -1673,6 +1679,11 @@ export type MutationRegenerateRecoveryCodesArgs = {
 
 export type MutationRemoveTeamMemberArgs = {
   data: RemoveTeamMemberInput;
+};
+
+
+export type MutationRemoveUserFileArgs = {
+  purpose: UserFilePurpose;
 };
 
 
@@ -3028,6 +3039,13 @@ export type UploadedFile = {
   url: Scalars['String']['output'];
 };
 
+export type UploadedUserFile = {
+  __typename?: 'UploadedUserFile';
+  id: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+  user: User;
+};
+
 export type UpsertIntegrationInput = {
   config?: InputMaybe<IntegrationConfigInput>;
   enabled?: InputMaybe<Scalars['Boolean']['input']>;
@@ -3066,6 +3084,9 @@ export type User = {
   updatedAt: Scalars['DateTime']['output'];
   uploadedAvatarUrl?: Maybe<Scalars['String']['output']>;
 };
+
+export type UserFilePurpose =
+  | 'PROFILE_AVATAR';
 
 export type UserOnProject = {
   __typename?: 'UserOnProject';

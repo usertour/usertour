@@ -199,8 +199,8 @@ model Project {
 }
 
 /// Upload lifecycle of a File. PENDING: the browser may still PUT to the
-/// quarantine key. PROCESSING: one completeFileUpload request is verifying and
-/// publishing it. UPLOADED: served from its final key.
+/// quarantine key. PROCESSING: one request is verifying and publishing it.
+/// UPLOADED: served from its final key. DELETING: retired, awaiting cleanup.
 enum FileStatus {
   PENDING
   PROCESSING
@@ -209,27 +209,26 @@ enum FileStatus {
 }
 
 /// An object in file storage, owned by exactly one project or user
-/// (ADR 0024). The id is also the object's file name and appears in public
+/// (ADRs 0024 and 0028). The id is also the object's file name and appears in public
 /// URLs, so it is a random UUID: never sort by it, use createdAt.
 model File {
   id              String     @id @default(uuid()) @db.Uuid
   createdAt       DateTime   @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime   @updatedAt @db.Timestamptz(6)
-  project         Project?   @relation(fields: [projectId], references: [id])
+  project         Project?   @relation(fields: [projectId], references: [id], onDelete: Restrict)
   projectId       String?
-  user            User?      @relation(fields: [userId], references: [id])
+  user            User?      @relation(fields: [userId], references: [id], onDelete: Restrict)
   userId          String?
   /// Storage key: `pending/{id}` until completed, then
-  /// `projects/{projectId}/{id}.{ext}` or `users/{userId}/{id}.webp`. Legacy rows keep the key of the URL
+  /// `projects/{projectId}/{id}.{ext}` or `users/{userId}/{id}.{ext}`. Legacy rows keep the key of the URL
   /// they were found under, which other projects may share: the object is
   /// deleted only with the last row that has its key.
   key             String
-  /// What the file was uploaded for (`FilePurpose` in @usertour/types, picks
-  /// `FILE_PURPOSE_MAX_BYTES` in @usertour/constants). Stored as text so new
-  /// upload purposes can be added or retired without enum DDL migrations; null
-  /// only for legacy rows (CHECK constraint in the migration).
+  /// Project files use `FilePurpose`, account files use `UserFilePurpose`.
+  /// A purpose selects the size limits and processing rules for that owner type.
+  /// Stored as text to allow new purposes without enum migrations. Only legacy rows can omit it.
   purpose         String?
-  /// Declared type while pending; the sniffed type once uploaded.
+  /// Declared type while pending, published type once uploaded.
   mimeType        String
   /// Declared size in bytes while pending; the stored size once uploaded.
   size            Int

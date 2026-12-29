@@ -32,7 +32,7 @@ import {
 import { buildAuthorizedUser, teardownProject } from './_support';
 
 /**
- * Functional e2e for project file uploads on the local-disk driver — the
+ * Functional e2e for project and user file uploads on the local-disk driver — the
  * whole path a browser takes: createFileUpload, PUT to the upload URL,
  * completeFileUpload, then GET of the public URL. Storage is a temp
  * directory, whatever this machine's storage env says. Role rules are
@@ -203,15 +203,18 @@ describe('GraphQL files (e2e, local storage)', () => {
     await request(server).get(`/api/files/projects/..%2Fpending/${fileId}.png`).expect(404);
   });
 
-  describe('account avatars', () => {
-    const start = async (size: number, auth = token) =>
+  describe('user files', () => {
+    const start = async (size: number, auth = token, overrides = {}) =>
       graphql(app, {
         token: auth,
-        query: 'mutation ($size: Int!) { createAvatarUpload(size: $size) { fileId uploadUrl } }',
-        variables: { size },
+        query:
+          'mutation ($data: CreateUserFileUploadInput!) { createUserFileUpload(data: $data) { fileId uploadUrl } }',
+        variables: {
+          data: { purpose: 'PROFILE_AVATAR', contentType: 'image/png', size, ...overrides },
+        },
       });
     const upload = async (image: Buffer, auth = token) => {
-      const target = gqlData(await start(image.length, auth)).createAvatarUpload;
+      const target = gqlData(await start(image.length, auth)).createUserFileUpload;
       await put(target.uploadUrl, image).expect(200);
       return target.fileId as string;
     };
@@ -219,16 +222,94 @@ describe('GraphQL files (e2e, local storage)', () => {
       graphql(app, {
         token: auth,
         query:
-          'mutation ($id: String!) { completeAvatarUpload(fileId: $id) { id uploadedAvatarUrl } }',
+          'mutation ($id: String!) { completeUserFileUpload(fileId: $id) { id url user { id uploadedAvatarUrl } } }',
         variables: { id: fileId },
       });
     const remove = (auth = token) =>
-      graphql(app, { token: auth, query: 'mutation { removeAvatar { id uploadedAvatarUrl } }' });
+      graphql(app, {
+        token: auth,
+        query: 'mutation { removeUserFile(purpose: PROFILE_AVATAR) { id uploadedAvatarUrl } }',
+      });
     const crop = (width = 512, height = width) =>
       sharp({ create: { width, height, channels: 4, background: '#ffc2ff' } })
         .png()
         .withMetadata()
         .toBuffer();
+
+    it('keeps user and project purposes separate and derives the owner from authentication', async () => {
+      for (const overrides of [
+        { purpose: 'PROJECT_LOGO' },
+        { userId: userIds[0] },
+        { projectId },
+        { contentType: 'image/jpeg' },
+      ]) {
+        expect((await start(PNG.length, token, overrides)).body.errors).toBeDefined();
+      }
+      const projectUpload = await graphql(app, {
+        token,
+        query: CREATE,
+        variables: {
+          data: {
+            projectId,
+            purpose: 'PROFILE_AVATAR',
+            contentType: 'image/png',
+            size: PNG.length,
+          },
+        },
+      });
+      expect(projectUpload.body.errors).toBeDefined();
+      const removal = await graphql(app, {
+        token,
+        query: 'mutation { removeUserFile(purpose: PROJECT_LOGO) { id } }',
+      });
+      expect(removal.body.errors).toBeDefined();
+      expect(await prisma.file.count({ where: { userId: userIds[0] } })).toBe(0);
+    });
+
+    it('replaces and removes only the requested purpose', async () => {
+      const id = randomUUID();
+      const key = `users/${userIds[0]}/${id}.webp`;
+      await prisma.file.create({
+        data: {
+          id,
+          userId: userIds[0],
+          purpose: 'OTHER',
+          key,
+          mimeType: 'image/webp',
+          size: 10,
+          status: FileStatus.UPLOADED,
+        },
+      });
+      try {
+        expect((await finish(id)).body.errors).toBeDefined();
+        const photo = gqlData(await finish(await upload(await crop()))).completeUserFileUpload;
+        expect(photo.user.uploadedAvatarUrl).toBe(photo.url);
+        expect(gqlData(await remove()).removeUserFile.uploadedAvatarUrl).toBeNull();
+        expect(await prisma.file.findUnique({ where: { id } })).toMatchObject({
+          key,
+          status: FileStatus.UPLOADED,
+        });
+      } finally {
+        await prisma.file.deleteMany({ where: { id } });
+      }
+    });
+
+    it('cleans interrupted user uploads before their published key was recorded', async () => {
+      const id = await upload(await crop());
+      const key = `users/${userIds[0]}/${id}.webp`;
+      await storage.write(key, PNG, { contentType: 'image/webp' });
+      await prisma.file.update({
+        where: { id },
+        data: {
+          status: FileStatus.PROCESSING,
+          createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+        },
+      });
+      await app.get(FileCleanupService).cleanAbandonedUploads();
+      expect(await storage.head(key)).toBeNull();
+      expect(await storage.head(`pending/${id}`)).toBeNull();
+      expect(await prisma.file.findUnique({ where: { id } })).toBeNull();
+    });
 
     it('publishes only a metadata-free WebP, shares it across projects and removes old objects', async () => {
       const other = await buildProject(prisma, { name: 'avatar-second-project' });
@@ -241,10 +322,12 @@ describe('GraphQL files (e2e, local storage)', () => {
       });
       const image = await crop();
       const id = await upload(image);
-      const first = gqlData(await finish(id)).completeAvatarUpload;
-      const path = pathOf(first.uploadedAvatarUrl);
+      const first = gqlData(await finish(id)).completeUserFileUpload;
+      expect(first.id).toBe(id);
+      expect(first.user.uploadedAvatarUrl).toBe(first.url);
+      const path = pathOf(first.url);
       expect(path).toBe(`/api/files/users/${userIds[0]}/${id}.webp`);
-      expect(gqlData(await finish(id)).completeAvatarUpload).toEqual(first);
+      expect(gqlData(await finish(id)).completeUserFileUpload).toEqual(first);
       const key = path.slice('/api/files/'.length);
       const saved = await storage.read(key);
       expect(await sharp(saved!.body).metadata()).toMatchObject({
@@ -275,11 +358,11 @@ describe('GraphQL files (e2e, local storage)', () => {
         await graphql(app, { token, query: 'query { me { uploadedAvatarUrl } }' }),
       ).me;
       expect(pathOf(me.uploadedAvatarUrl)).toBe(path);
-      const second = gqlData(await finish(await upload(image))).completeAvatarUpload;
-      expect(pathOf(second.uploadedAvatarUrl)).not.toBe(path);
+      const second = gqlData(await finish(await upload(image))).completeUserFileUpload;
+      expect(pathOf(second.url)).not.toBe(path);
       await request(app.getHttpServer()).get(path).expect(404);
-      expect(gqlData(await remove()).removeAvatar.uploadedAvatarUrl).toBeNull();
-      await request(app.getHttpServer()).get(pathOf(second.uploadedAvatarUrl)).expect(404);
+      expect(gqlData(await remove()).removeUserFile.uploadedAvatarUrl).toBeNull();
+      await request(app.getHttpServer()).get(pathOf(second.url)).expect(404);
       expect(await prisma.file.count({ where: { userId: userIds[0] } })).toBe(0);
     });
 
@@ -288,9 +371,13 @@ describe('GraphQL files (e2e, local storage)', () => {
       userIds.push(viewer.user.id);
       const id = await upload(await crop(), viewer.token);
       expect((await finish(id)).body.errors).toBeDefined();
+      const wrongScope = await graphql(app, { token, query: COMPLETE, variables: { fileId: id } });
+      expect(wrongScope.body.errors).toBeDefined();
       const projectFile = await createUpload('image/png', PNG.length);
       expect((await finish(projectFile.fileId)).body.errors).toBeDefined();
-      expect(gqlData(await finish(id, viewer.token)).completeAvatarUpload.id).toBe(viewer.user.id);
+      expect(gqlData(await finish(id, viewer.token)).completeUserFileUpload.user.id).toBe(
+        viewer.user.id,
+      );
       await remove();
       expect(await prisma.file.findUnique({ where: { id } })).toMatchObject({
         userId: viewer.user.id,
@@ -305,7 +392,7 @@ describe('GraphQL files (e2e, local storage)', () => {
       const ids = await Promise.all([upload(image), upload(image)]);
       const responses = await Promise.all(ids.map((id) => finish(id)));
       for (const response of responses) {
-        expect(gqlData(response).completeAvatarUpload.id).toBe(userIds[0]);
+        expect(gqlData(response).completeUserFileUpload.user.id).toBe(userIds[0]);
       }
       const where = { userId: userIds[0] };
       const files = await prisma.file.findMany({ where });
@@ -316,7 +403,7 @@ describe('GraphQL files (e2e, local storage)', () => {
         .spyOn(storage, 'delete')
         .mockRejectedValueOnce(new Error('storage unavailable'));
       try {
-        expect(gqlData(await remove()).removeAvatar.uploadedAvatarUrl).toBeNull();
+        expect(gqlData(await remove()).removeUserFile.uploadedAvatarUrl).toBeNull();
       } finally {
         failedDelete.mockRestore();
       }
@@ -330,7 +417,11 @@ describe('GraphQL files (e2e, local storage)', () => {
       expect((await start(0)).body.errors).toBeDefined();
       expect((await start(5 * 1024 * 1024 + 1)).body.errors).toBeDefined();
       expect(
-        (await graphql(app, { query: 'mutation { removeAvatar { id } }' })).body.errors,
+        (
+          await graphql(app, {
+            query: 'mutation { removeUserFile(purpose: PROFILE_AVATAR) { id } }',
+          })
+        ).body.errors,
       ).toBeDefined();
       for (const input of [PNG, await crop(10, 8), await crop(513)]) {
         const id = await upload(input);

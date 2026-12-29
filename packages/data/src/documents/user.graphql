@@ -27,27 +27,6 @@ query me {
   }
 }
 
-mutation createAvatarUpload($size: Int!) {
-  createAvatarUpload(size: $size) {
-    fileId
-    uploadUrl
-  }
-}
-
-mutation completeAvatarUpload($fileId: String!) {
-  completeAvatarUpload(fileId: $fileId) {
-    id
-    uploadedAvatarUrl
-  }
-}
-
-mutation removeAvatar {
-  removeAvatar {
-    id
-    uploadedAvatarUrl
-  }
-}
-
 mutation updateUser($name: String!, $avatarUrl: String) {
   updateUser(data: { name: $name, avatarUrl: $avatarUrl }) {
     id

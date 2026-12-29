@@ -8,16 +8,16 @@ import { StorageModule } from '@/modules/storage/storage.module';
 
 import { QUEUE_FILE_CLEANUP } from './constants/file-cleanup-queue.constant';
 import { LocalFilesController } from './controllers/local-files.controller';
-import { ProfileAvatarResolver } from './profile-avatar.resolver';
-import { ProfileAvatarService } from './services/profile-avatar.service';
 import { FilesResolver } from './files.resolver';
 import { FileCleanupProcessor } from './processors/file-cleanup.processor';
 import { FileCleanupService } from './services/file-cleanup.service';
 import { FilesService } from './services/files.service';
 import { ProjectFilesPurgeService } from './services/project-files-purge.service';
+import { UserFilesService } from './services/user-files.service';
+import { UserFilesResolver } from './user-files.resolver';
 
 /**
- * Project files (ADR 0024): uploads, the route that receives and serves them
+ * Project and user files (ADRs 0024 and 0028): uploads, the route that receives and serves them
  * when they are stored on the local disk, the cleanup of abandoned uploads,
  * and deleting a project's files when it is purged.
  */
@@ -32,8 +32,8 @@ import { ProjectFilesPurgeService } from './services/project-files-purge.service
   providers: [
     FilesService,
     FilesResolver,
-    ProfileAvatarResolver,
-    ProfileAvatarService,
+    UserFilesResolver,
+    UserFilesService,
     PermissionGuard,
     FileCleanupService,
     FileCleanupProcessor,

@@ -3,8 +3,7 @@ import type { UploadImageMimeType } from '@usertour/constants';
 import { imageExtension } from './sniff-image-type.util';
 
 /**
- * Where uploads wait until completeFileUpload has verified them. Outside
- * `projects/`, so nothing unverified ever sits under a published prefix.
+ * Unverified uploads stay outside both published prefixes.
  */
 export const PENDING_FILES_PREFIX = 'pending/';
 
@@ -12,6 +11,17 @@ export const pendingFileKey = (fileId: string): string => `${PENDING_FILES_PREFI
 
 /** Every published object of a project; a project purge sweeps it. */
 export const projectFilesPrefix = (projectId: string): string => `projects/${projectId}/`;
+
+export const userFilesPrefix = (userId: string): string => `users/${userId}/`;
+
+export const publishedUserFilePrefix = (userId: string, fileId: string): string =>
+  `${userFilesPrefix(userId)}${fileId}.`;
+
+export const publishedUserFileKey = (
+  userId: string,
+  fileId: string,
+  mimeType: UploadImageMimeType,
+): string => `${publishedUserFilePrefix(userId, fileId)}${imageExtension(mimeType)}`;
 
 /**
  * A published object. Its extension comes from the sniffed type, never from

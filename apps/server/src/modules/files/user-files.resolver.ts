@@ -1,67 +1,69 @@
 import { ParseUUIDPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Args, Context, Int, Mutation, Parent, ResolveField, Resolver } from '@nestjs/graphql';
+import { Args, Context, Mutation, Parent, ResolveField, Resolver } from '@nestjs/graphql';
+import { UserFilePurpose } from '@usertour/types';
 import type { Request } from 'express';
-import { PrismaService } from 'nestjs-prisma';
 
 import { UserEntity } from '@/modules/auth/decorators/user.decorator';
 import { resolveOrigin } from '@/modules/common/utils/resolve-origin.util';
 import { StorageService } from '@/modules/storage/services/storage.service';
 import { UserDTO } from '@/modules/users/dtos/user.dto';
 
+import { CreateUserFileUploadInput } from './dtos/create-user-file-upload.input';
 import { FileUploadTarget } from './dtos/file-upload-target.dto';
+import { UploadedUserFile } from './dtos/uploaded-user-file.dto';
 import { FilesService } from './services/files.service';
-import { ProfileAvatarService } from './services/profile-avatar.service';
-import { avatarFiles } from './utils/avatar-file.util';
+import { UserFilesService } from './services/user-files.service';
 
 // Self-scoped mutations. The authenticated account owns the upload, even if
 // it is a viewer or has no project. No caller-supplied owner or public URL.
 @Resolver(() => UserDTO)
-export class ProfileAvatarResolver {
+export class UserFilesResolver {
   constructor(
     private readonly files: FilesService,
-    private readonly avatars: ProfileAvatarService,
+    private readonly userFiles: UserFilesService,
     private readonly storage: StorageService,
     private readonly config: ConfigService,
-    private readonly prisma: PrismaService,
   ) {}
 
   @Mutation(() => FileUploadTarget)
-  createAvatarUpload(
+  createUserFileUpload(
     @UserEntity() user: UserDTO,
-    @Args('size', { type: () => Int }) size: number,
+    @Args('data') data: CreateUserFileUploadInput,
     @Context('req') req: Request,
   ) {
-    return this.files.createAvatarUpload(user.id, size, resolveOrigin(this.config, req));
+    return this.files.createUserFileUpload(user.id, data, resolveOrigin(this.config, req));
   }
 
-  @Mutation(() => UserDTO)
-  async completeAvatarUpload(
+  @Mutation(() => UploadedUserFile)
+  async completeUserFileUpload(
     @UserEntity() user: UserDTO,
     @Args('fileId', new ParseUUIDPipe({ version: '4' })) fileId: string,
+    @Context('req') req: Request,
   ) {
-    await this.avatars.complete(user.id, fileId);
-    return user;
+    const key = await this.userFiles.completeUserFileUpload(user.id, fileId);
+    return { id: fileId, url: this.storage.publicUrl(key, resolveOrigin(this.config, req)), user };
   }
 
   @Mutation(() => UserDTO)
-  async removeAvatar(@UserEntity() user: UserDTO) {
-    await this.avatars.remove(user.id);
+  async removeUserFile(
+    @UserEntity() user: UserDTO,
+    @Args('purpose', { type: () => UserFilePurpose }) purpose: UserFilePurpose,
+  ) {
+    await this.userFiles.removeUserFile(user.id, purpose);
     return user;
   }
 
   @ResolveField(() => String, { nullable: true })
   async uploadedAvatarUrl(
-    @Parent() user: UserDTO & { files?: { key: string }[] },
+    @Parent() user: UserDTO & { files?: { key: string; purpose: string | null }[] },
     @Context('req') req: Request,
   ) {
     if (!user.id) return null;
+    const purpose = UserFilePurpose.PROFILE_AVATAR;
     const avatar = user.files
-      ? user.files[0]
-      : await this.prisma.file.findFirst({
-          where: { userId: user.id, ...avatarFiles.where },
-          select: avatarFiles.select,
-        });
+      ? user.files.find((file) => file.purpose === purpose)
+      : await this.userFiles.currentUserFile(user.id, purpose);
     return avatar ? this.storage.publicUrl(avatar.key, resolveOrigin(this.config, req)) : null;
   }
 }

@@ -1,5 +1,6 @@
-import { AVATAR_CROP_SIZE } from '@usertour/constants';
-import { useAvatarMutations } from '@usertour/data';
+import { useUserFileMutations } from '@usertour/data';
+import { UserFilePurpose } from '@usertour/types';
+import { RiAddLine, RiRestartLine, RiSubtractLine } from '@usertour/icons';
 import {
   Button,
   Dialog,
@@ -15,49 +16,57 @@ import {
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import Cropper, { type Area } from 'react-easy-crop';
 import { useTranslation } from 'react-i18next';
+import { preloadImage } from '@/components/upload/start-image-upload';
 import { publishUpload } from '@/hooks/use-file-upload';
+import { trackUpload } from '@/hooks/use-pending-uploads';
+import { clockwise, cropPhoto, type Rotation } from './avatar-crop';
 
-// The original never leaves the browser. Keep a square for display at any
-// radius and send only the visible crop, without the source file's metadata.
-const cropPhoto = async (image: HTMLImageElement, area: Area) => {
-  const canvas = document.createElement('canvas');
-  canvas.width = AVATAR_CROP_SIZE;
-  canvas.height = AVATAR_CROP_SIZE;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('Canvas unavailable');
-  context.imageSmoothingQuality = 'high';
-  context.drawImage(
-    image,
-    area.x,
-    area.y,
-    area.width,
-    area.height,
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  );
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Crop failed'))), 'image/png');
-  });
-};
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 3;
+const ZOOM_STEP = 0.1;
 
 export const AvatarCropDialog = ({ file, onClose }: { file: File; onClose: () => void }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { create, complete } = useAvatarMutations();
+  const { create, complete } = useUserFileMutations();
   const [url, setUrl] = useState<string>();
   const [crop, setCrop] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(MIN_ZOOM);
+  const [rotation, setRotation] = useState<Rotation>(0);
   const [area, setArea] = useState<Area>();
-  const [saving, setSaving] = useState(false);
+  const [phase, setPhase] = useState<'idle' | 'uploading' | 'publishing'>('idle');
+  const saving = phase !== 'idle';
+  const busy = saving || !area;
+  const pristine = !rotation && zoom === MIN_ZOOM && !crop.x && !crop.y;
+  const upload = useRef<AbortController>();
   const image = useRef<RefObject<HTMLImageElement>>();
 
   useEffect(() => {
     const src = URL.createObjectURL(file);
     setUrl(src);
-    return () => URL.revokeObjectURL(src);
+    return () => {
+      upload.current?.abort();
+      URL.revokeObjectURL(src);
+    };
   }, [file]);
+
+  const rotate = () => {
+    setCrop(({ x, y }) => ({ x: -y, y: x }));
+    setRotation(clockwise[rotation]);
+  };
+
+  const reset = () => {
+    setRotation(0);
+    setZoom(MIN_ZOOM);
+    setCrop({ x: 0, y: 0 });
+  };
+
+  const cancel = () => {
+    // Once completion starts, the server may already have switched the photo.
+    if (phase === 'publishing') return;
+    upload.current?.abort();
+    onClose();
+  };
 
   const invalid = () => {
     toast({ variant: 'destructive', title: t('settings.account.profile.avatar.invalid') });
@@ -66,17 +75,45 @@ export const AvatarCropDialog = ({ file, onClose }: { file: File; onClose: () =>
 
   const save = async () => {
     const source = image.current?.current;
-    if (!source || !area || saving) return;
-    setSaving(true);
+    if (!source || !area || upload.current) return;
+    const controller = new AbortController();
+    upload.current = controller;
+    const { signal } = controller;
+    const release = trackUpload();
+    signal.addEventListener('abort', release, { once: true });
+    setPhase('uploading');
     const failure = t('settings.account.profile.avatar.failed');
     try {
-      const blob = await cropPhoto(source, area);
-      await publishUpload(blob, await create(blob.size), complete, failure);
+      const blob = await cropPhoto(source, area, rotation);
+      signal.throwIfAborted();
+      const target = await create(
+        { purpose: UserFilePurpose.PROFILE_AVATAR, contentType: blob.type, size: blob.size },
+        signal,
+      );
+      const photoUrl = await publishUpload(
+        blob,
+        target,
+        (id) => {
+          setPhase('publishing');
+          return complete(id);
+        },
+        failure,
+        signal,
+      );
+      // The upload is durable. Waiting for the image cache no longer needs a leave warning.
+      release();
+      if (signal.aborted) return;
+      await preloadImage(photoUrl);
+      if (signal.aborted) return;
       toast({ variant: 'success', title: t('settings.account.profile.avatar.saved') });
       onClose();
     } catch {
+      if (signal.aborted) return;
       toast({ variant: 'destructive', title: failure });
-      setSaving(false);
+      setPhase('idle');
+    } finally {
+      release();
+      upload.current = undefined;
     }
   };
 
@@ -84,28 +121,35 @@ export const AvatarCropDialog = ({ file, onClose }: { file: File; onClose: () =>
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !saving) onClose();
+        if (!open) cancel();
       }}
     >
       {/* The cropper measures its viewport on mount, before dialog scaling would finish. */}
-      <DialogContent className="max-h-[95dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto data-[state=open]:!animate-none">
+      <DialogContent className="max-h-[95dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto max-[370px]:px-4 data-[state=open]:!animate-none">
         <DialogHeader>
           <DialogTitle>{t('settings.account.profile.avatar.crop')}</DialogTitle>
           <DialogDescription>{t('settings.account.profile.avatar.cropHint')}</DialogDescription>
         </DialogHeader>
-        <div className="relative aspect-square max-h-[48dvh] overflow-hidden rounded-lg bg-muted">
+        <div className="relative mx-auto aspect-square w-full max-w-[48dvh] overflow-hidden rounded-lg bg-muted">
           {url && (
             <Cropper
               image={url}
               crop={crop}
               zoom={zoom}
+              minZoom={MIN_ZOOM}
+              maxZoom={MAX_ZOOM}
+              rotation={rotation}
               aspect={1}
               objectFit="cover"
               style={{ mediaStyle: { maxWidth: 'none', flexShrink: 0 } }}
               cropShape="round"
               showGrid={false}
-              onZoomChange={setZoom}
-              onCropChange={setCrop}
+              onZoomChange={(value) => {
+                if (!saving) setZoom(value);
+              }}
+              onCropChange={(value) => {
+                if (!saving) setCrop(value);
+              }}
               onCropAreaChange={(_, pixels) => setArea(pixels)}
               setImageRef={(ref) => {
                 image.current = ref;
@@ -114,21 +158,68 @@ export const AvatarCropDialog = ({ file, onClose }: { file: File; onClose: () =>
               cropperProps={{ 'aria-label': t('settings.account.profile.avatar.cropHint') }}
             />
           )}
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="absolute bottom-2 right-2 rounded-full shadow-sm dark:bg-card"
+            aria-label={t('settings.account.profile.avatar.rotate')}
+            title={t('settings.account.profile.avatar.rotate')}
+            disabled={busy}
+            onClick={rotate}
+          >
+            <RiRestartLine className="h-4 w-4" aria-hidden />
+          </Button>
         </div>
-        <div className="flex items-center gap-4 text-sm">
-          <span>{t('settings.account.profile.avatar.zoom')}</span>
+        <div className="flex items-center gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            aria-label={t('settings.account.profile.avatar.zoomOut')}
+            disabled={busy || zoom <= MIN_ZOOM}
+            onClick={() => setZoom(Math.max(MIN_ZOOM, zoom - ZOOM_STEP))}
+          >
+            <RiSubtractLine className="h-4 w-4" aria-hidden />
+          </Button>
           <Slider
             aria-label={t('settings.account.profile.avatar.zoom')}
-            min={1}
-            max={3}
+            min={MIN_ZOOM}
+            max={MAX_ZOOM}
             step={0.01}
             value={[zoom]}
             onValueChange={([value]) => setZoom(value)}
-            disabled={saving}
+            disabled={busy}
           />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            aria-label={t('settings.account.profile.avatar.zoomIn')}
+            disabled={busy || zoom >= MAX_ZOOM}
+            onClick={() => setZoom(Math.min(MAX_ZOOM, zoom + ZOOM_STEP))}
+          >
+            <RiAddLine className="h-4 w-4" aria-hidden />
+          </Button>
         </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
+        <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:space-x-0 max-[370px]:[&>button]:px-2">
+          <Button
+            type="button"
+            variant="ghost"
+            className="mr-auto"
+            disabled={busy || pristine}
+            onClick={reset}
+          >
+            {t('settings.account.profile.avatar.reset')}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={phase === 'publishing'}
+            onClick={cancel}
+          >
             {t('settings.common.cancel')}
           </Button>
           <LoadingButton type="button" disabled={!area} loading={saving} onClick={save}>

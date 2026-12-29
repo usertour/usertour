@@ -2,7 +2,8 @@ import { FilePurpose } from '@usertour/types';
 
 const MiB = 1024 * 1024;
 
-/** Account photos are cropped in the browser before upload. */
+/** The original stays in the browser. The upload limit applies to the PNG crop. */
+export const MAX_AVATAR_SOURCE_BYTES = 10 * MiB;
 export const MAX_AVATAR_BYTES = 5 * MiB;
 export const AVATAR_CROP_SIZE = 512;
 

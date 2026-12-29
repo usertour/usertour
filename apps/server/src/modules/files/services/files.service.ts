@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { type File, FileStatus } from '@prisma/client';
-import { MAX_AVATAR_BYTES, roleCan, type UploadImageMimeType } from '@usertour/constants';
-import { Capability, type FilePurpose, Role } from '@usertour/types';
+import { roleCan, type UploadImageMimeType } from '@usertour/constants';
+import { Capability, type FilePurpose, Role, UserFilePurpose } from '@usertour/types';
 import { PrismaService } from 'nestjs-prisma';
 
 import {
@@ -29,15 +29,15 @@ import {
   UPLOAD_URL_TTL_SECONDS,
 } from '../constants/file-upload.constant';
 import type { FileUploadTarget } from '../types/file-upload-target.type';
+import type { NewFileUpload, NewUserFileUpload } from '../types/new-file-upload.type';
 import type { UploadedFile } from '../types/uploaded-file.type';
-import type { NewFileUpload } from '../types/new-file-upload.type';
-import { AVATAR_PURPOSE } from '../utils/avatar-file.util';
 import { pendingFileKey, publishedFileKey } from '../utils/file-key.util';
 import { imageDimensions } from '../utils/image-dimensions.util';
 import { sanitizeSvg } from '../utils/sanitize-svg.util';
 import { SNIFF_BYTES, sniffImageType } from '../utils/sniff-image-type.util';
 import { isFilePurpose, isUploadImageMimeType, maxUploadBytes } from '../utils/upload-limits.util';
 import { createUploadToken, isValidUploadToken } from '../utils/upload-token.util';
+import { isUserFilePurpose, userFilePolicies } from '../utils/user-file-policy.util';
 
 const SVG = 'image/svg+xml';
 
@@ -55,12 +55,8 @@ const publishedObjectOptions = (mimeType: UploadImageMimeType): WriteObjectOptio
 });
 
 /**
- * Project files (ADR 0024). An upload is two calls around a direct browser
- * PUT: createFileUpload records a PENDING row and hands out a URL that only
- * accepts an inert `application/octet-stream` body of the declared size at
- * `pending/{fileId}`; completeFileUpload verifies the stored bytes and
- * publishes them under `projects/{projectId}/`, which is the only place
- * public URLs point to.
+ * Project and user uploads share the signed PUT to pending/{fileId}.
+ * Completion checks ownership and publishes under the appropriate prefix.
  */
 @Injectable()
 export class FilesService {
@@ -79,7 +75,7 @@ export class FilesService {
     apiOrigin: string,
   ): Promise<FileUploadTarget> {
     const { projectId, purpose, contentType, size } = upload;
-    if (!isUploadImageMimeType(contentType)) {
+    if (!isFilePurpose(purpose) || !isUploadImageMimeType(contentType)) {
       throw new FileTypeNotAllowedError();
     }
     const maxBytes = maxUploadBytes(purpose, contentType);
@@ -93,21 +89,22 @@ export class FilesService {
     );
   }
 
-  createAvatarUpload(userId: string, size: number, apiOrigin: string) {
+  createUserFileUpload(userId: string, upload: NewUserFileUpload, apiOrigin: string) {
+    const { purpose, contentType, size } = upload;
+    if (!isUserFilePurpose(purpose)) throw new FileTypeNotAllowedError();
+    const policy = userFilePolicies[purpose];
+    if (contentType !== policy.inputType) throw new FileTypeNotAllowedError();
     if (size < 1) throw new FileContentInvalidError();
-    if (size > MAX_AVATAR_BYTES) throw new FileTooLargeError(MAX_AVATAR_BYTES);
-    // The editor sends a square PNG crop regardless of the original image type.
-    return this.reserveUpload(
-      userId,
-      { userId, purpose: AVATAR_PURPOSE, mimeType: 'image/png', size },
-      apiOrigin,
-    );
+    if (size > policy.maxBytes) throw new FileTooLargeError(policy.maxBytes);
+    return this.reserveUpload(userId, { userId, purpose, mimeType: contentType, size }, apiOrigin);
   }
 
   private async reserveUpload(
     userId: string,
-    upload: ({ projectId: string } | { userId: string }) & {
-      purpose: string;
+    upload: (
+      | { projectId: string; purpose: FilePurpose }
+      | { userId: string; purpose: UserFilePurpose }
+    ) & {
       mimeType: string;
       size: number;
     },
@@ -190,7 +187,10 @@ export class FilesService {
       where: {
         id: fileId,
         status: FileStatus.PENDING,
-        OR: [{ project: { deletedAt: null } }, { userId: { not: null }, purpose: AVATAR_PURPOSE }],
+        OR: [
+          { project: { deletedAt: null } },
+          { user: { disabled: false }, purpose: { in: Object.values(UserFilePurpose) } },
+        ],
       },
       select: { key: true, size: true },
     });
