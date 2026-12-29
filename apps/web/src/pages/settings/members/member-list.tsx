@@ -49,7 +49,7 @@ export const SettingsMemberList = () => {
       header: t('settings.team.columns.name'),
       cell: (member) => (
         <div className="flex flex-row items-center gap-2">
-          <UserAvatar email={member.email} name={member.name} />
+          <UserAvatar seed={member.userId ?? member.inviteId} name={member.name} />
           <span className="truncate max-w-64">{member.name}</span>
           {member.isInvite ? (
             <Badge variant="success">{t('settings.team.invitePending')}</Badge>

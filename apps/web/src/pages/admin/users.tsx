@@ -427,7 +427,7 @@ export const AdminUsersPage = () => {
                   <TableRow key={user.id}>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <UserAvatar email={user.email || ''} name={user.name || undefined} />
+                        <UserAvatar seed={user.id} name={user.name} />
                         <span className="truncate max-w-64">{user.name || '-'}</span>
                         {user.isSystemAdmin && (
                           <Badge className="bg-blue-600 hover:bg-blue-700 text-xs">

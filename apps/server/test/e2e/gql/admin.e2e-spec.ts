@@ -537,7 +537,7 @@ describe('GraphQL admin (e2e)', () => {
           adminProjects(pageSize: $pageSize) {
             total page pageSize
             items {
-              id name ownerName ownerEmail memberCount usesInstanceLicense licenseSource
+              id name ownerUserId ownerName ownerEmail memberCount usesInstanceLicense licenseSource
             }
           }
         }`,
@@ -548,6 +548,7 @@ describe('GraphQL admin (e2e)', () => {
       const match = list.items.find((p: { id: string }) => p.id === project.id);
       expect(match).toMatchObject({
         name: project.name,
+        ownerUserId: owner.id,
         ownerName: 'Proj Owner',
         ownerEmail: owner.email,
         memberCount: 1,

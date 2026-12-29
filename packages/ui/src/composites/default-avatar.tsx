@@ -16,6 +16,7 @@ import {
   RiSpyFill,
   RiStarSmileFill,
 } from '@usertour/icons';
+import { avatarSeedHash, avatarSizeClasses } from './avatar-utils';
 
 interface DefaultAvatarProps {
   /** Stable identifier (id / email / externalId) used to deterministically pick the icon + color */
@@ -55,24 +56,10 @@ const COLORS = [
   'bg-teal-500/15 text-teal-600',
 ];
 
-const sizeClasses = {
-  sm: 'h-6 w-6',
-  md: 'h-8 w-8',
-  lg: 'h-12 w-12',
-};
-
 const iconSizeMap = {
   sm: 14,
   md: 18,
   lg: 28,
-};
-
-const hashCode = (input: string): number => {
-  let hash = 0;
-  for (let i = 0; i < input.length; i++) {
-    hash = (hash * 31 + input.charCodeAt(i)) >>> 0;
-  }
-  return hash;
 };
 
 /**
@@ -83,7 +70,7 @@ const hashCode = (input: string): number => {
  */
 export const DefaultAvatar = ({ seed, name, size = 'md', className }: DefaultAvatarProps) => {
   const key = (seed || name || '').toLowerCase();
-  const h = hashCode(key);
+  const h = avatarSeedHash(key);
   const Icon = ICONS[h % ICONS.length];
   const colorClass = COLORS[Math.floor(h / ICONS.length) % COLORS.length];
 
@@ -93,7 +80,7 @@ export const DefaultAvatar = ({ seed, name, size = 'md', className }: DefaultAva
       aria-label={name || seed || 'avatar'}
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-full',
-        sizeClasses[size],
+        avatarSizeClasses[size],
         colorClass,
         className,
       )}
