@@ -1,6 +1,9 @@
 import { useMutation } from '@apollo/client';
 import { useCallback } from 'react';
 import {
+  CompleteAvatarUploadDocument,
+  CreateAvatarUploadDocument,
+  RemoveAvatarDocument,
   CompleteFileUploadDocument,
   CreateFileUploadDocument,
   type CreateFileUploadInput,
@@ -35,4 +38,18 @@ export const useCompleteFileUploadMutation = () => {
     [mutation],
   );
   return { invoke, loading, error };
+};
+
+export const useAvatarMutations = () => {
+  const [create] = useMutation(CreateAvatarUploadDocument);
+  const [complete] = useMutation(CompleteAvatarUploadDocument);
+  const [remove] = useMutation(RemoveAvatarDocument);
+
+  return {
+    create: async (size: number) =>
+      (await create({ variables: { size } })).data?.createAvatarUpload,
+    complete: async (fileId: string) =>
+      (await complete({ variables: { fileId } })).data?.completeAvatarUpload.uploadedAvatarUrl,
+    remove: async () => (await remove()).data?.removeAvatar.id,
+  };
 };

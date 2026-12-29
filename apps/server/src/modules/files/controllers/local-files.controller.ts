@@ -27,17 +27,18 @@ import {
   PUBLISHED_FILE_CACHE_CONTROL,
 } from '../constants/file-upload.constant';
 import { FilesService } from '../services/files.service';
+import { AVATAR_CACHE_CONTROL } from '../utils/avatar-file.util';
 import { projectFilesPrefix } from '../utils/file-key.util';
 import { imageTypeOfExtension } from '../utils/sniff-image-type.util';
 
-const PROJECT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const OWNER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const PUBLISHED_FILE_NAME =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.([a-z]{3,4})$/;
 
 /**
  * What S3 and its CDN do for files when they are stored on the local disk:
  * receives the browser's upload (the presigned PUT) and serves published
- * files. Only `projects/` is served — never an unverified `pending/` upload.
+ * files. Only `projects/` and `users/` are served — never an unverified `pending/` upload.
  * Unauthenticated, like a public bucket: an upload is authorized by its
  * token, a file by being published.
  */
@@ -91,17 +92,39 @@ export class LocalFilesController {
     this.assertLocalStorage();
     const extension = PUBLISHED_FILE_NAME.exec(fileName)?.[1];
     const mimeType = extension ? imageTypeOfExtension(extension) : null;
-    if (!PROJECT_ID.test(projectId) || !mimeType) {
+    if (!OWNER_ID.test(projectId) || !mimeType) {
       throw new NotFoundException();
     }
-    const object = await this.storage.stream(`${projectFilesPrefix(projectId)}${fileName}`);
+    return this.serveObject(
+      `${projectFilesPrefix(projectId)}${fileName}`,
+      mimeType,
+      PUBLISHED_FILE_CACHE_CONTROL,
+      res,
+    );
+  }
+
+  @Get('users/:userId/:fileName')
+  async serveAvatar(
+    @Param('userId') userId: string,
+    @Param('fileName') fileName: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    this.assertLocalStorage();
+    if (!OWNER_ID.test(userId) || PUBLISHED_FILE_NAME.exec(fileName)?.[1] !== 'webp') {
+      throw new NotFoundException();
+    }
+    return this.serveObject(`users/${userId}/${fileName}`, 'image/webp', AVATAR_CACHE_CONTROL, res);
+  }
+
+  private async serveObject(key: string, mimeType: string, cacheControl: string, res: Response) {
+    const object = await this.storage.stream(key);
     if (!object) {
       throw new NotFoundException();
     }
     res.set({
       'Content-Type': mimeType,
       'Content-Length': String(object.size),
-      'Cache-Control': PUBLISHED_FILE_CACHE_CONTROL,
+      'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
       // Served from the app's own origin: a file opened directly must not run
       // scripts or load anything.
@@ -114,7 +137,7 @@ export class LocalFilesController {
       await pipeline(object.body, res);
     } catch (error) {
       // Usually the client went away; the response is already under way.
-      this.logger.debug(`Serving ${projectId}/${fileName} stopped: ${error}`);
+      this.logger.debug(`Serving ${key} stopped: ${error}`);
     }
   }
 

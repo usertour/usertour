@@ -5,6 +5,9 @@ export class AdminProjectDTO {
   @Field()
   id: string;
 
+  @Field(() => String, { nullable: true })
+  ownerAvatarUrl: string | null;
+
   @Field()
   name: string;
 

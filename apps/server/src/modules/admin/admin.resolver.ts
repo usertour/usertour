@@ -1,4 +1,5 @@
-import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
+import type { Request } from 'express';
+import { Resolver, Context, Query, Mutation, Args, Int } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuditWeb } from '@/modules/audit/decorators/audit.decorator';
 import { SystemAdminGuard } from './guards/admin.guard';
@@ -87,13 +88,14 @@ export class AdminResolver {
   @Query(() => AdminUserListDTO)
   @UseGuards(SystemAdminGuard)
   async adminUsers(
+    @Context('req') req: Request,
     @Args('query', { nullable: true }) query?: string,
     @Args('page', { type: () => Int, nullable: true }) page?: number,
     @Args('pageSize', { type: () => Int, nullable: true }) pageSize?: number,
     @Args('status', { nullable: true }) status?: string,
     @Args('role', { nullable: true }) role?: string,
   ) {
-    return this.adminService.getAdminUsers(query, page || 1, pageSize || 20, status, role);
+    return this.adminService.getAdminUsers(query, page || 1, pageSize || 20, status, role, req);
   }
 
   @Mutation(() => UserDTO)
@@ -128,6 +130,7 @@ export class AdminResolver {
   @Query(() => AdminProjectListDTO)
   @UseGuards(SystemAdminGuard)
   async adminProjects(
+    @Context('req') req: Request,
     @Args('query', { nullable: true }) query?: string,
     @Args('page', { type: () => Int, nullable: true }) page?: number,
     @Args('pageSize', { type: () => Int, nullable: true }) pageSize?: number,
@@ -138,6 +141,7 @@ export class AdminResolver {
       page || 1,
       pageSize || 20,
       usesInstanceLicense,
+      req,
     );
   }
 
@@ -162,8 +166,8 @@ export class AdminResolver {
 
   @Query(() => [AdminProjectMemberDTO])
   @UseGuards(SystemAdminGuard)
-  async adminProjectMembers(@Args('projectId') projectId: string) {
-    return this.adminService.getProjectMembers(projectId);
+  async adminProjectMembers(@Args('projectId') projectId: string, @Context('req') req: Request) {
+    return this.adminService.getProjectMembers(projectId, req);
   }
 
   // The four admin member mutations change the same roster as the audited

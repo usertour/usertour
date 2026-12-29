@@ -8,6 +8,8 @@ import { StorageModule } from '@/modules/storage/storage.module';
 
 import { QUEUE_FILE_CLEANUP } from './constants/file-cleanup-queue.constant';
 import { LocalFilesController } from './controllers/local-files.controller';
+import { ProfileAvatarResolver } from './profile-avatar.resolver';
+import { ProfileAvatarService } from './services/profile-avatar.service';
 import { FilesResolver } from './files.resolver';
 import { FileCleanupProcessor } from './processors/file-cleanup.processor';
 import { FileCleanupService } from './services/file-cleanup.service';
@@ -30,6 +32,8 @@ import { ProjectFilesPurgeService } from './services/project-files-purge.service
   providers: [
     FilesService,
     FilesResolver,
+    ProfileAvatarResolver,
+    ProfileAvatarService,
     PermissionGuard,
     FileCleanupService,
     FileCleanupProcessor,

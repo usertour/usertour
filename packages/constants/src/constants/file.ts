@@ -2,6 +2,10 @@ import { FilePurpose } from '@usertour/types';
 
 const MiB = 1024 * 1024;
 
+/** Account photos are cropped in the browser before upload. */
+export const MAX_AVATAR_BYTES = 5 * MiB;
+export const AVATAR_CROP_SIZE = 512;
+
 /**
  * Upload size limit per purpose, enforced by the server on the declared size
  * when the upload starts and on the stored size when it completes; the web
@@ -16,7 +20,7 @@ export const FILE_PURPOSE_MAX_BYTES: Record<FilePurpose, number> = {
 };
 
 /**
- * Image types accepted by every upload entry point (the `accept` attribute of
+ * Image types accepted by project upload entry points (the `accept` attribute of
  * file inputs) and by the server, which checks the file's actual bytes.
  */
 export const UPLOAD_IMAGE_MIME_TYPES = [

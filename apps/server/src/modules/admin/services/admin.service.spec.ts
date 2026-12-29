@@ -1,3 +1,4 @@
+import { StorageService } from '@/modules/storage/services/storage.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from 'nestjs-prisma';
@@ -28,6 +29,7 @@ const buildService = async () => {
   const module: TestingModule = await Test.createTestingModule({
     providers: [
       AdminService,
+      { provide: StorageService, useValue: {} },
       { provide: PrismaService, useValue: prisma },
       { provide: ConfigService, useValue: { get: jest.fn() } },
       { provide: LicenseService, useValue: license },

@@ -33,6 +33,7 @@ export const useQueryTeamMemberListQuery = (
   const teamMembers: TeamMember[] =
     data?.getTeamMembers?.map((item) => ({
       userId: item.user?.id,
+      avatarUrl: item.user?.uploadedAvatarUrl,
       name: item.user?.name ?? '',
       email: item.user?.email ?? '',
       role: item.role,

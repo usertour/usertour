@@ -460,6 +460,22 @@ const translations = {
     },
     account: {
       profile: {
+        avatar: {
+          label: 'Profile photo',
+          upload: 'Upload photo',
+          replace: 'Change photo',
+          remove: 'Remove photo',
+          removeDescription: 'Remove your photo from all projects and use your default avatar?',
+          hint: 'JPG, PNG or WebP up to 5 MB. Shown across all your projects.',
+          invalid: 'Choose a valid JPG, PNG or WebP image up to 5 MB.',
+          crop: 'Crop profile photo',
+          cropHint: 'Drag the photo or use the arrow keys to position it.',
+          zoom: 'Zoom',
+          save: 'Save photo',
+          saved: 'Profile photo updated',
+          removed: 'Profile photo removed',
+          failed: 'Could not update your photo. Please try again.',
+        },
         title: 'Profile',
         nameLabel: 'Name',
         namePlaceholder: 'Your name',

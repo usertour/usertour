@@ -3,6 +3,7 @@ import { Role } from './permission';
 export type TeamMember = {
   inviteId?: string;
   userId?: string;
+  avatarUrl?: string | null;
   name: string;
   email: string;
   role: Role;

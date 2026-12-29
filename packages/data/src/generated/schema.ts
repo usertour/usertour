@@ -114,6 +114,7 @@ export type AdminProject = {
   licenseSource: Scalars['String']['output'];
   memberCount: Scalars['Int']['output'];
   name: Scalars['String']['output'];
+  ownerAvatarUrl?: Maybe<Scalars['String']['output']>;
   ownerEmail?: Maybe<Scalars['String']['output']>;
   ownerName?: Maybe<Scalars['String']['output']>;
   ownerUserId?: Maybe<Scalars['String']['output']>;
@@ -130,6 +131,7 @@ export type AdminProjectList = {
 
 export type AdminProjectMember = {
   __typename?: 'AdminProjectMember';
+  avatarUrl?: Maybe<Scalars['String']['output']>;
   email?: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   isOwner: Scalars['Boolean']['output'];
@@ -149,6 +151,7 @@ export type AdminSettingsInfo = {
 
 export type AdminUser = {
   __typename?: 'AdminUser';
+  avatarUrl?: Maybe<Scalars['String']['output']>;
   createdAt: Scalars['DateTime']['output'];
   disabled: Scalars['Boolean']['output'];
   email?: Maybe<Scalars['String']['output']>;
@@ -1217,6 +1220,7 @@ export type Mutation = {
   changeEmail: User;
   changePassword: User;
   changeTeamMemberRole: Scalars['Boolean']['output'];
+  completeAvatarUpload: User;
   completeFileUpload: UploadedFile;
   confirmTwoFactorSetup: TwoFactorEnableResult;
   confirmTwoFactorSetupWithChallenge: TwoFactorEnableResult;
@@ -1224,6 +1228,7 @@ export type Mutation = {
   createAccessToken: AccessToken;
   createApiToken: CreatedApiToken;
   createAttribute: Attribute;
+  createAvatarUpload: FileUploadTarget;
   createBizCompanyOnSegment: Common;
   createBizUserOnSegment: Common;
   createCheckoutSession: Scalars['String']['output'];
@@ -1269,6 +1274,7 @@ export type Mutation = {
   logout: Scalars['Boolean']['output'];
   publishedContentVersion: Content;
   regenerateRecoveryCodes: TwoFactorEnableResult;
+  removeAvatar: User;
   removeTeamMember: Scalars['Boolean']['output'];
   requestProjectDeletionCode: Common;
   resendMagicLink: Register;
@@ -1395,6 +1401,11 @@ export type MutationChangeTeamMemberRoleArgs = {
 };
 
 
+export type MutationCompleteAvatarUploadArgs = {
+  fileId: Scalars['String']['input'];
+};
+
+
 export type MutationCompleteFileUploadArgs = {
   fileId: Scalars['String']['input'];
 };
@@ -1428,6 +1439,11 @@ export type MutationCreateApiTokenArgs = {
 
 export type MutationCreateAttributeArgs = {
   data: CreateAttributeInput;
+};
+
+
+export type MutationCreateAvatarUploadArgs = {
+  size: Scalars['Int']['input'];
 };
 
 
@@ -3048,6 +3064,7 @@ export type User = {
   twoFactorEnabled: Scalars['Boolean']['output'];
   /** Identifies the date and time when the object was last updated. */
   updatedAt: Scalars['DateTime']['output'];
+  uploadedAvatarUrl?: Maybe<Scalars['String']['output']>;
 };
 
 export type UserOnProject = {

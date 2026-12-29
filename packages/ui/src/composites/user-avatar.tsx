@@ -1,7 +1,7 @@
 import { Avatar as DiceBearAvatar, Style } from '@dicebear/core/lite';
 import shapes from '@dicebear/styles/shapes.json';
 import { cn } from '@usertour/tailwind';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '../primitives/avatar';
 import { avatarSeedHash, avatarSizeClasses } from './avatar-utils';
 
@@ -34,12 +34,15 @@ interface UserAvatarProps {
   /** The account ID, or the invitation ID for a pending member. */
   seed: string | null | undefined;
   name?: string | null;
+  src?: string | null;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }
 
-export const UserAvatar = ({ seed, name, size = 'md', className }: UserAvatarProps) => {
-  const avatarUrl = useMemo(() => (seed ? getAvatarSrc(seed) : undefined), [seed]);
+export const UserAvatar = ({ seed, name, src, size = 'md', className }: UserAvatarProps) => {
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const photo = src && src !== failedSrc ? src : undefined;
+  const avatarUrl = useMemo(() => photo ?? (seed ? getAvatarSrc(seed) : undefined), [photo, seed]);
 
   const getInitials = (name?: string | null) => {
     if (!name) return 'U';
@@ -53,7 +56,13 @@ export const UserAvatar = ({ seed, name, size = 'md', className }: UserAvatarPro
 
   return (
     <Avatar className={cn(avatarSizeClasses[size], className)}>
-      <AvatarImage src={avatarUrl} alt={name || 'User avatar'} />
+      <AvatarImage
+        src={avatarUrl}
+        alt={name || 'User avatar'}
+        onLoadingStatusChange={(status) => {
+          if (status === 'error' && photo) setFailedSrc(photo);
+        }}
+      />
       <AvatarFallback className={cn('bg-primary/80', 'text-background')}>
         {getInitials(name)}
       </AvatarFallback>

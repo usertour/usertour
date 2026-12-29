@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { type File, FileStatus } from '@prisma/client';
-import { roleCan, type UploadImageMimeType } from '@usertour/constants';
+import { MAX_AVATAR_BYTES, roleCan, type UploadImageMimeType } from '@usertour/constants';
 import { Capability, type FilePurpose, Role } from '@usertour/types';
 import { PrismaService } from 'nestjs-prisma';
 
@@ -31,6 +31,7 @@ import {
 import type { FileUploadTarget } from '../types/file-upload-target.type';
 import type { UploadedFile } from '../types/uploaded-file.type';
 import type { NewFileUpload } from '../types/new-file-upload.type';
+import { AVATAR_PURPOSE } from '../utils/avatar-file.util';
 import { pendingFileKey, publishedFileKey } from '../utils/file-key.util';
 import { imageDimensions } from '../utils/image-dimensions.util';
 import { sanitizeSvg } from '../utils/sanitize-svg.util';
@@ -85,6 +86,34 @@ export class FilesService {
     if (size > maxBytes) {
       throw new FileTooLargeError(maxBytes);
     }
+    return this.reserveUpload(
+      userId,
+      { projectId, purpose, mimeType: contentType, size },
+      apiOrigin,
+    );
+  }
+
+  createAvatarUpload(userId: string, size: number, apiOrigin: string) {
+    if (size < 1) throw new FileContentInvalidError();
+    if (size > MAX_AVATAR_BYTES) throw new FileTooLargeError(MAX_AVATAR_BYTES);
+    // The editor sends a square PNG crop regardless of the original image type.
+    return this.reserveUpload(
+      userId,
+      { userId, purpose: AVATAR_PURPOSE, mimeType: 'image/png', size },
+      apiOrigin,
+    );
+  }
+
+  private async reserveUpload(
+    userId: string,
+    upload: ({ projectId: string } | { userId: string }) & {
+      purpose: string;
+      mimeType: string;
+      size: number;
+    },
+    apiOrigin: string,
+  ): Promise<FileUploadTarget> {
+    const { size } = upload;
     if (!this.storage.isEnabled()) {
       throw new StorageUnavailableError();
     }
@@ -94,11 +123,8 @@ export class FilesService {
     await this.prisma.file.create({
       data: {
         id,
-        projectId,
         key,
-        purpose,
-        mimeType: contentType,
-        size,
+        ...upload,
         status: FileStatus.PENDING,
         createdByUserId: userId,
       },
@@ -161,7 +187,11 @@ export class FilesService {
     token: string,
   ): Promise<{ key: string; size: number } | null> {
     const file = await this.prisma.file.findFirst({
-      where: { id: fileId, status: FileStatus.PENDING, project: { deletedAt: null } },
+      where: {
+        id: fileId,
+        status: FileStatus.PENDING,
+        OR: [{ project: { deletedAt: null } }, { userId: { not: null }, purpose: AVATAR_PURPOSE }],
+      },
       select: { key: true, size: true },
     });
     if (
@@ -187,9 +217,9 @@ export class FilesService {
   private async completedElsewhere(fileId: string, apiOrigin: string): Promise<UploadedFile> {
     const file = await this.prisma.file.findUnique({
       where: { id: fileId },
-      select: { status: true, key: true },
+      select: { status: true, key: true, projectId: true },
     });
-    if (file?.status === FileStatus.UPLOADED) {
+    if (file?.projectId && file.status === FileStatus.UPLOADED) {
       return { id: fileId, url: this.storage.publicUrl(file.key, apiOrigin) };
     }
     if (file?.status === FileStatus.PROCESSING) {
@@ -209,7 +239,7 @@ export class FilesService {
   private async publish(file: File, apiOrigin: string): Promise<UploadedFile> {
     let publishedKey: string | null = null;
     try {
-      if (!isFilePurpose(file.purpose)) {
+      if (!file.projectId || !isFilePurpose(file.purpose)) {
         throw new FileUploadNotFoundError();
       }
       const purpose = file.purpose;

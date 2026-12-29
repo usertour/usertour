@@ -63,6 +63,7 @@ model User {
   /// Timestamp when 2FA was last enabled
   twoFactorEnabledAt     DateTime?               @db.Timestamptz(6)
   projects               UserOnProject[]
+  files                  File[]
   codes                  Code[]
   accounts               Account[]
   refreshTokens          RefreshToken[]
@@ -204,19 +205,22 @@ enum FileStatus {
   PENDING
   PROCESSING
   UPLOADED
+  DELETING
 }
 
-/// An object in file storage, owned by a project and deleted with it
+/// An object in file storage, owned by exactly one project or user
 /// (ADR 0024). The id is also the object's file name and appears in public
 /// URLs, so it is a random UUID: never sort by it, use createdAt.
 model File {
   id              String     @id @default(uuid()) @db.Uuid
   createdAt       DateTime   @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime   @updatedAt @db.Timestamptz(6)
-  project         Project    @relation(fields: [projectId], references: [id])
-  projectId       String
+  project         Project?   @relation(fields: [projectId], references: [id])
+  projectId       String?
+  user            User?      @relation(fields: [userId], references: [id])
+  userId          String?
   /// Storage key: `pending/{id}` until completed, then
-  /// `projects/{projectId}/{id}.{ext}`. Legacy rows keep the key of the URL
+  /// `projects/{projectId}/{id}.{ext}` or `users/{userId}/{id}.webp`. Legacy rows keep the key of the URL
   /// they were found under, which other projects may share: the object is
   /// deleted only with the last row that has its key.
   key             String
@@ -236,6 +240,7 @@ model File {
   completedAt     DateTime?  @db.Timestamptz(6)
 
   @@unique([projectId, key])
+  @@index([userId])
   @@index([key])
   // Cleanup sweep of abandoned PENDING / PROCESSING uploads.
   @@index([status, createdAt])

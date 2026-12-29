@@ -2,7 +2,7 @@ query me {
   me {
     id
     name
-    avatarUrl
+    uploadedAvatarUrl
     email
     createdAt
     updatedAt
@@ -24,6 +24,27 @@ query me {
         customerId
       }
     }
+  }
+}
+
+mutation createAvatarUpload($size: Int!) {
+  createAvatarUpload(size: $size) {
+    fileId
+    uploadUrl
+  }
+}
+
+mutation completeAvatarUpload($fileId: String!) {
+  completeAvatarUpload(fileId: $fileId) {
+    id
+    uploadedAvatarUrl
+  }
+}
+
+mutation removeAvatar {
+  removeAvatar {
+    id
+    uploadedAvatarUrl
   }
 }
 
