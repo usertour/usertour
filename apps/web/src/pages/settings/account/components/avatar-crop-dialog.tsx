@@ -1,4 +1,5 @@
 import { useUserFileMutations } from '@usertour/data';
+import { serverErrorMessage } from '@usertour/helpers';
 import { UserFilePurpose } from '@usertour/types';
 import { RiAddLine, RiRestartLine, RiSubtractLine } from '@usertour/icons';
 import {
@@ -107,9 +108,9 @@ export const AvatarCropDialog = ({ file, onClose }: { file: File; onClose: () =>
       if (signal.aborted) return;
       toast({ variant: 'success', title: t('settings.account.profile.avatar.saved') });
       onClose();
-    } catch {
+    } catch (error) {
       if (signal.aborted) return;
-      toast({ variant: 'destructive', title: failure });
+      toast({ variant: 'destructive', title: serverErrorMessage(error) ?? failure });
       setPhase('idle');
     } finally {
       release();
@@ -162,7 +163,7 @@ export const AvatarCropDialog = ({ file, onClose }: { file: File; onClose: () =>
             type="button"
             variant="outline"
             size="icon"
-            className="absolute bottom-2 right-2 rounded-full shadow-sm dark:bg-card"
+            className="absolute top-2 right-2 rounded-full shadow-sm dark:bg-card"
             aria-label={t('settings.account.profile.avatar.rotate')}
             title={t('settings.account.profile.avatar.rotate')}
             disabled={busy}

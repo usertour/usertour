@@ -1,5 +1,3 @@
-import type { Request } from 'express';
-import { resolveOrigin } from '@/modules/common/utils/resolve-origin.util';
 import { avatarFiles } from '@/modules/files/utils/avatar-file.util';
 import { StorageService } from '@/modules/storage/services/storage.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
@@ -315,20 +313,18 @@ export class AdminService implements OnModuleInit {
   // Users Management
   // ============================================================================
 
-  private avatarUrl(user?: { files: { key: string }[] } | null, req?: Request) {
+  private avatarUrl(apiOrigin: string, user?: { files: { key: string }[] } | null) {
     const avatar = user?.files[0];
-    return avatar
-      ? this.storage.publicUrl(avatar.key, resolveOrigin(this.configService, req))
-      : null;
+    return avatar ? this.storage.publicUrl(avatar.key, apiOrigin) : null;
   }
 
   async getAdminUsers(
+    apiOrigin: string,
     query?: string,
     page = 1,
     pageSize = 20,
     status?: string,
     role?: string,
-    req?: Request,
   ) {
     const where: any = {};
     if (query) {
@@ -370,7 +366,7 @@ export class AdminService implements OnModuleInit {
         id: user.id,
         name: user.name,
         email: user.email,
-        avatarUrl: this.avatarUrl(user, req),
+        avatarUrl: this.avatarUrl(apiOrigin, user),
         createdAt: user.createdAt,
         isSystemAdmin: user.isSystemAdmin,
         disabled: user.disabled,
@@ -462,11 +458,11 @@ export class AdminService implements OnModuleInit {
   // ============================================================================
 
   async getAdminProjects(
+    apiOrigin: string,
     query?: string,
     page = 1,
     pageSize = 20,
     usesInstanceLicense?: string,
-    req?: Request,
   ) {
     const where: any = { deletedAt: null };
     if (query) {
@@ -507,7 +503,7 @@ export class AdminService implements OnModuleInit {
           name: project.name,
           createdAt: project.createdAt,
           ownerUserId: owner?.userId ?? null,
-          ownerAvatarUrl: this.avatarUrl(owner?.user, req),
+          ownerAvatarUrl: this.avatarUrl(apiOrigin, owner?.user),
           ownerName: owner?.user?.name || null,
           ownerEmail: owner?.user?.email || null,
           memberCount: project.users.length,
@@ -782,7 +778,7 @@ export class AdminService implements OnModuleInit {
     }
   }
 
-  async getProjectMembers(projectId: string, req?: Request) {
+  async getProjectMembers(projectId: string, apiOrigin: string) {
     await this.requireLiveProject(projectId);
 
     const members = await this.prisma.userOnProject.findMany({
@@ -794,7 +790,7 @@ export class AdminService implements OnModuleInit {
     return members.map((m) => ({
       id: m.id,
       userId: m.userId,
-      avatarUrl: this.avatarUrl(m.user, req),
+      avatarUrl: this.avatarUrl(apiOrigin, m.user),
       name: m.user?.name || null,
       email: m.user?.email || null,
       role: m.role,

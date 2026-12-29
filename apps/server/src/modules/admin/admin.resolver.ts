@@ -1,7 +1,9 @@
 import type { Request } from 'express';
+import { ConfigService } from '@nestjs/config';
 import { Resolver, Context, Query, Mutation, Args, Int } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuditWeb } from '@/modules/audit/decorators/audit.decorator';
+import { resolveOrigin } from '@/modules/common/utils/resolve-origin.util';
 import { SystemAdminGuard } from './guards/admin.guard';
 import { AdminService } from './services/admin.service';
 import { AdminProjectListDTO } from './dtos/admin-project-list.dto';
@@ -15,7 +17,10 @@ import { UserEntity } from '@/modules/auth/decorators/user.decorator';
 
 @Resolver()
 export class AdminResolver {
-  constructor(private adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly config: ConfigService,
+  ) {}
 
   // ============================================================================
   // Settings
@@ -95,7 +100,14 @@ export class AdminResolver {
     @Args('status', { nullable: true }) status?: string,
     @Args('role', { nullable: true }) role?: string,
   ) {
-    return this.adminService.getAdminUsers(query, page || 1, pageSize || 20, status, role, req);
+    return this.adminService.getAdminUsers(
+      resolveOrigin(this.config, req),
+      query,
+      page || 1,
+      pageSize || 20,
+      status,
+      role,
+    );
   }
 
   @Mutation(() => UserDTO)
@@ -137,11 +149,11 @@ export class AdminResolver {
     @Args('usesInstanceLicense', { nullable: true }) usesInstanceLicense?: string,
   ) {
     return this.adminService.getAdminProjects(
+      resolveOrigin(this.config, req),
       query,
       page || 1,
       pageSize || 20,
       usesInstanceLicense,
-      req,
     );
   }
 
@@ -167,7 +179,7 @@ export class AdminResolver {
   @Query(() => [AdminProjectMemberDTO])
   @UseGuards(SystemAdminGuard)
   async adminProjectMembers(@Args('projectId') projectId: string, @Context('req') req: Request) {
-    return this.adminService.getProjectMembers(projectId, req);
+    return this.adminService.getProjectMembers(projectId, resolveOrigin(this.config, req));
   }
 
   // The four admin member mutations change the same roster as the audited
