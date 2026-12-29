@@ -1,0 +1,54 @@
+name: Docker runtime
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/docker-smoke.yml'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'apps/server/package.json'
+      - 'apps/server/src/modules/files/utils/user-file-policy.util.ts'
+      - 'pnpm-lock.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  avatar:
+    name: Avatar processing (linux/${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the production image
+        run: docker build --platform linux/${{ matrix.arch }} -t usertour:smoke .
+      - name: Convert a PNG with the server's avatar policy
+        run: |
+          docker run --rm -i --network none --read-only --workdir /app/apps/server \
+            --entrypoint node usertour:smoke --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import sharp from 'sharp';
+          import { userFilePolicies } from './dist/modules/files/utils/user-file-policy.util.js';
+
+          const png = await sharp({
+            create: { width: 512, height: 512, channels: 4, background: '#4533dd' },
+          }).png().withMetadata().toBuffer();
+          const avatar = await userFilePolicies.PROFILE_AVATAR.prepare(png);
+          const { format, width, height, exif } = await sharp(avatar).metadata();
+          assert.deepEqual([format, width, height, exif], ['webp', 256, 256, undefined]);
+          console.log(process.platform, process.arch, sharp.versions.sharp, format, width, height);
+          JS
