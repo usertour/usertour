@@ -116,6 +116,7 @@ export type AdminProject = {
   name: Scalars['String']['output'];
   ownerEmail?: Maybe<Scalars['String']['output']>;
   ownerName?: Maybe<Scalars['String']['output']>;
+  ownerUserId?: Maybe<Scalars['String']['output']>;
   usesInstanceLicense: Scalars['Boolean']['output'];
 };
 

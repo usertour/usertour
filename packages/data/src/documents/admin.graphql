@@ -131,6 +131,7 @@ query AdminProjects($query: String, $page: Int, $pageSize: Int, $usesInstanceLic
       id
       name
       createdAt
+      ownerUserId
       ownerName
       ownerEmail
       memberCount

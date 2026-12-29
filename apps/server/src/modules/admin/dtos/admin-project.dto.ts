@@ -12,6 +12,9 @@ export class AdminProjectDTO {
   createdAt: Date;
 
   @Field(() => String, { nullable: true })
+  ownerUserId: string | null;
+
+  @Field(() => String, { nullable: true })
   ownerName: string | null;
 
   @Field(() => String, { nullable: true })

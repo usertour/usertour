@@ -479,6 +479,7 @@ export class AdminService implements OnModuleInit {
           id: project.id,
           name: project.name,
           createdAt: project.createdAt,
+          ownerUserId: owner?.userId ?? null,
           ownerName: owner?.user?.name || null,
           ownerEmail: owner?.user?.email || null,
           memberCount: project.users.length,
