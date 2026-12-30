@@ -1,4 +1,4 @@
-import { clockwise, type Rotation, sourceCrop } from '../avatar-crop';
+import { clockwise, cropPhoto, type Rotation, sourceCrop } from '../avatar-crop';
 
 describe('profile photo crop', () => {
   const photo = { naturalWidth: 900, naturalHeight: 600 };
@@ -26,5 +26,15 @@ describe('profile photo crop', () => {
     let angle: Rotation = 0;
     for (let i = 0; i < 4; i++) angle = clockwise[angle];
     expect(angle).toBe(0);
+  });
+
+  it.each([
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [Number.NaN, 1],
+  ])('rejects a %i by %i crop before drawing a transparent canvas', (width, height) => {
+    const image = { naturalWidth: 1, naturalHeight: 1 } as HTMLImageElement;
+    expect(cropPhoto(image, { x: 0, y: 0, width, height }, 90)).toBeNull();
   });
 });

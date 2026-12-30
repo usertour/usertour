@@ -471,6 +471,7 @@ const translations = {
           invalid: 'Choose a valid JPG, PNG or WebP image up to 10 MB.',
           crop: 'Crop profile photo',
           cropHint: 'Drag the photo or use the arrow keys to position it.',
+          cropTooSmall: 'Zoom out or choose a larger photo.',
           zoom: 'Zoom',
           zoomOut: 'Zoom out',
           zoomIn: 'Zoom in',
@@ -478,6 +479,8 @@ const translations = {
           reset: 'Reset',
           save: 'Save photo',
           saved: 'Profile photo updated',
+          previewUnavailable:
+            'Your photo was saved but could not be displayed. Try refreshing the page later.',
           removed: 'Profile photo removed',
           failed: 'Could not update your photo. Please try again.',
         },

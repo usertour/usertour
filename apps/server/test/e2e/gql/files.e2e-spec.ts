@@ -387,6 +387,75 @@ describe('GraphQL files (e2e, local storage)', () => {
       await remove(viewer.token);
     });
 
+    it('uses the stored UUID for all keys and for the response on mixed-case retries', async () => {
+      const id = await upload(await crop());
+      const photo = gqlData(await finish(id.toUpperCase())).completeUserFileUpload;
+      expect(photo.id).toBe(id);
+      expect(pathOf(photo.url)).toBe(`/api/files/users/${userIds[0]}/${id}.webp`);
+      await request(app.getHttpServer()).get(pathOf(photo.url)).expect(200);
+      expect(await storage.head(`pending/${id}`)).toBeNull();
+      expect(gqlData(await finish(id.toUpperCase())).completeUserFileUpload).toEqual(photo);
+      await remove();
+    });
+
+    it('recovers a committed avatar when the transaction acknowledgement is lost', async () => {
+      const id = await upload(await crop());
+      const transaction = prisma.$transaction.bind(prisma);
+      const lostAck = jest.spyOn(prisma, '$transaction').mockImplementationOnce(async (run) => {
+        await transaction(run);
+        throw new Error('Lost commit acknowledgement');
+      });
+      try {
+        const photo = gqlData(await finish(id)).completeUserFileUpload;
+        expect(lostAck).toHaveBeenCalled();
+        expect(photo.id).toBe(id);
+        expect(photo.user.uploadedAvatarUrl).toBe(photo.url);
+        await request(app.getHttpServer()).get(pathOf(photo.url)).expect(200);
+        expect(await storage.head(`pending/${id}`)).toBeNull();
+        expect(gqlData(await finish(id)).completeUserFileUpload).toEqual(photo);
+      } finally {
+        lostAck.mockRestore();
+        await remove();
+      }
+    });
+
+    it.each(['pending', 'published'])(
+      'removes the other object even when %s deletion repeatedly fails',
+      async (blocked) => {
+        const id = await upload(await crop());
+        const photo = gqlData(await finish(id)).completeUserFileUpload;
+        const published = `users/${userIds[0]}/${id}.webp`;
+        const pending = `pending/${id}`;
+        // Simulate a pending copy left behind after a successful publish.
+        await storage.write(pending, PNG, { contentType: 'application/octet-stream' });
+        const blockedKey = blocked === 'published' ? published : pending;
+        const otherKey = blocked === 'published' ? pending : published;
+        const deleteObject = storage.delete.bind(storage);
+        const failure = jest.spyOn(storage, 'delete').mockImplementation(async (key) => {
+          if (key === blockedKey) throw new Error('Access denied');
+          return deleteObject(key);
+        });
+        const cleanup = app.get(FileCleanupService);
+        try {
+          expect(gqlData(await remove()).removeUserFile.uploadedAvatarUrl).toBeNull();
+          expect(await storage.head(otherKey)).toBeNull();
+          await cleanup.cleanAbandonedUploads();
+          expect(await storage.head(blockedKey)).not.toBeNull();
+          expect(await prisma.file.findUnique({ where: { id } })).toMatchObject({
+            status: FileStatus.DELETING,
+          });
+          if (blocked === 'pending') {
+            await request(app.getHttpServer()).get(pathOf(photo.url)).expect(404);
+          }
+        } finally {
+          failure.mockRestore();
+        }
+        await cleanup.cleanAbandonedUploads();
+        expect(await storage.head(blockedKey)).toBeNull();
+        expect(await prisma.file.findUnique({ where: { id } })).toBeNull();
+      },
+    );
+
     it('keeps a single current avatar across simultaneous saves and retries failed deletion', async () => {
       const image = await crop();
       const ids = await Promise.all([upload(image), upload(image)]);

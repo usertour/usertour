@@ -41,8 +41,8 @@ export class UserFilesResolver {
     @Args('fileId', new ParseUUIDPipe({ version: '4' })) fileId: string,
     @Context('req') req: Request,
   ) {
-    const key = await this.userFiles.completeUserFileUpload(user.id, fileId);
-    return { id: fileId, url: this.storage.publicUrl(key, resolveOrigin(this.config, req)), user };
+    const { id, key } = await this.userFiles.completeUserFileUpload(user.id, fileId);
+    return { id, url: this.storage.publicUrl(key, resolveOrigin(this.config, req)), user };
   }
 
   @Mutation(() => UserDTO)
