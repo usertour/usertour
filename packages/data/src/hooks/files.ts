@@ -10,6 +10,7 @@ import {
   type CreateUserFileUploadInput,
   type UserFilePurpose,
 } from '../graphql';
+import { NOTIFIES_OWN_FAILURES } from '../query';
 
 export type { CreateFileUploadInput, CreateUserFileUploadInput };
 
@@ -48,9 +49,14 @@ export const useUserFileMutations = () => {
   const [remove] = useMutation(RemoveUserFileDocument);
 
   return {
-    create: async (data: CreateUserFileUploadInput, signal?: AbortSignal) =>
-      (await create({ variables: { data }, context: { fetchOptions: { signal } } })).data
-        ?.createUserFileUpload,
+    create: async (data: CreateUserFileUploadInput, signal?: AbortSignal) => {
+      // The upload dialog handles failures and knows when the user cancelled.
+      const response = await create({
+        variables: { data },
+        context: { fetchOptions: { signal }, [NOTIFIES_OWN_FAILURES]: true },
+      });
+      return response.data?.createUserFileUpload;
+    },
     complete: async (fileId: string) =>
       (await complete({ variables: { fileId } })).data?.completeUserFileUpload.url,
     remove: async (purpose: UserFilePurpose) =>

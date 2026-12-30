@@ -11,7 +11,7 @@ import {
 import { StorageService } from '@/modules/storage/services/storage.service';
 
 import { COMPLETE_UPLOAD_WINDOW_MS } from '../constants/file-upload.constant';
-import { pendingFileKey, publishedUserFileKey } from '../utils/file-key.util';
+import { publishedUserFileKey } from '../utils/file-key.util';
 import { SNIFF_BYTES, sniffImageType } from '../utils/sniff-image-type.util';
 import {
   isUserFilePurpose,
@@ -37,9 +37,9 @@ export class UserFilesService {
     });
   }
 
-  async completeUserFileUpload(userId: string, id: string) {
+  async completeUserFileUpload(userId: string, fileId: string) {
     const owner = {
-      id,
+      id: fileId,
       userId,
       purpose: { in: Object.values(UserFilePurpose) },
       user: { disabled: false },
@@ -54,11 +54,13 @@ export class UserFilesService {
     });
     const file = await this.prisma.file.findFirst({
       where: owner,
-      select: { status: true, key: true, purpose: true, size: true },
+      select: { id: true, status: true, key: true, purpose: true, size: true },
     });
     if (!file || !isUserFilePurpose(file.purpose)) throw new FileUploadNotFoundError();
+    // UUID lookup accepts mixed case, but storage keys are case-sensitive.
+    const { id } = file;
     if (!claim.count) {
-      if (file.status === FileStatus.UPLOADED) return file.key;
+      if (file.status === FileStatus.UPLOADED) return { id, key: file.key };
       if (file.status === FileStatus.PROCESSING) throw new FileUploadInProgressError();
       throw new FileUploadNotFoundError();
     }
@@ -67,7 +69,7 @@ export class UserFilesService {
     const policy = userFilePolicies[file.purpose];
     const key = publishedUserFileKey(userId, id, policy.outputType);
     try {
-      const input = await this.storage.read(pendingFileKey(id), {
+      const input = await this.storage.read(file.key, {
         start: 0,
         end: policy.maxBytes,
       });
@@ -92,18 +94,26 @@ export class UserFilesService {
         mimeType: policy.outputType,
       });
     } catch (error) {
-      // A lost database acknowledgement must never delete a committed file.
+      // Only a still-processing upload can be discarded. The transaction may
+      // have committed even if its acknowledgement never reached us.
       const failed = await this.prisma.file.updateMany({
         where: { id, userId, status: FileStatus.PROCESSING },
         data: { status: FileStatus.DELETING },
       });
-      if (failed.count) await this.cleanup.removeRetiredUserFile(userId, id, key);
-      throw error;
+      if (failed.count) {
+        await this.cleanup.removeRetiredUserFile(userId, id, key);
+        throw error;
+      }
+      const committed = await this.prisma.file.findFirst({
+        where: { id, userId, purpose: file.purpose, status: FileStatus.UPLOADED, key },
+        select: { id: true },
+      });
+      if (!committed) throw error;
     }
-    await this.storage.delete(pendingFileKey(id)).catch(() => {
+    await this.storage.delete(file.key).catch(() => {
       this.logger.warn(`Pending user file ${id} will be removed by the storage sweep`);
     });
-    return key;
+    return { id, key };
   }
 
   async removeUserFile(userId: string, purpose: UserFilePurpose) {

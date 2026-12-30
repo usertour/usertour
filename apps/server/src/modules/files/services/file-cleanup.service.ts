@@ -134,17 +134,24 @@ export class FileCleanupService implements OnModuleInit {
   }
 
   private async remove(upload: AbandonedUpload): Promise<number> {
-    await this.storage.delete(pendingFileKey(upload.id));
+    const pending = pendingFileKey(upload.id);
     if (upload.userId) {
+      // A failure under pending/ must never block removal of a public photo.
+      // Keep the row for retry until both operations have succeeded.
       const prefix = publishedUserFilePrefix(upload.userId, upload.id);
-      if (upload.key.startsWith(prefix)) {
-        await this.storage.delete(upload.key);
-      } else {
-        // An interrupted publish can leave an object before its final key is recorded.
-        await this.storage.deletePrefix(prefix);
+      // An interrupted publish can leave an object before its final key is recorded.
+      const published = upload.key.startsWith(prefix)
+        ? this.storage.delete(upload.key)
+        : this.storage.deletePrefix(prefix);
+      const results = await Promise.allSettled([published, this.storage.delete(pending)]);
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
       }
-    } else if (upload.projectId) {
-      await this.storage.deletePrefix(publishedFilePrefix(upload.projectId, upload.id));
+    } else {
+      await this.storage.delete(pending);
+      if (upload.projectId) {
+        await this.storage.deletePrefix(publishedFilePrefix(upload.projectId, upload.id));
+      }
     }
     const { count } = await this.prisma.file.deleteMany({
       where: { id: upload.id, status: upload.status },

@@ -87,6 +87,11 @@ export const AvatarCropDialog = ({ file, onClose }: { file: File; onClose: () =>
     try {
       const blob = await cropPhoto(source, area, rotation);
       signal.throwIfAborted();
+      if (!blob) {
+        toast({ variant: 'warning', title: t('settings.account.profile.avatar.cropTooSmall') });
+        setPhase('idle');
+        return;
+      }
       const target = await create(
         { purpose: UserFilePurpose.PROFILE_AVATAR, contentType: blob.type, size: blob.size },
         signal,
@@ -104,9 +109,14 @@ export const AvatarCropDialog = ({ file, onClose }: { file: File; onClose: () =>
       // The upload is durable. Waiting for the image cache no longer needs a leave warning.
       release();
       if (signal.aborted) return;
-      await preloadImage(photoUrl);
+      const preloaded = await preloadImage(photoUrl);
       if (signal.aborted) return;
-      toast({ variant: 'success', title: t('settings.account.profile.avatar.saved') });
+      toast({
+        variant: preloaded ? 'success' : 'warning',
+        title: preloaded
+          ? t('settings.account.profile.avatar.saved')
+          : t('settings.account.profile.avatar.previewUnavailable'),
+      });
       onClose();
     } catch (error) {
       if (signal.aborted) return;

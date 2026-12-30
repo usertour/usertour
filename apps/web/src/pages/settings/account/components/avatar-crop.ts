@@ -24,12 +24,15 @@ export const sourceCrop = (
 };
 
 export const cropPhoto = (image: HTMLImageElement, area: Area, rotation: Rotation) => {
+  const { x, y, width, height } = sourceCrop(area, rotation, image);
+  // At high zoom the cropper can round a tiny selection down to zero pixels.
+  if (![x, y, width, height].every(Number.isFinite) || width < 1 || height < 1) return null;
+
   const canvas = document.createElement('canvas');
   canvas.width = AVATAR_CROP_SIZE;
   canvas.height = AVATAR_CROP_SIZE;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas unavailable');
-  const { x, y, width, height } = sourceCrop(area, rotation, image);
   const half = AVATAR_CROP_SIZE / 2;
   context.imageSmoothingQuality = 'high';
   context.translate(half, half);
