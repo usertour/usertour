@@ -12,11 +12,19 @@ export class GoogleOauthStrategy extends PassportStrategy(Strategy, 'google') {
     private configService: ConfigService,
     private authService: AuthService,
   ) {
+    const mockOrigin = configService.get<string>('auth.mockatoo.origin');
+    const useMock = configService.get<boolean>('auth.mockatoo.enabled');
+
     super({
-      clientID: configService.get('auth.google.clientId'),
-      clientSecret: configService.get('auth.google.clientSecret'),
+      clientID: useMock ? 'mockatoo' : configService.get('auth.google.clientId'),
+      clientSecret: useMock ? 'mockatoo-secret' : configService.get('auth.google.clientSecret'),
       callbackURL: configService.get('auth.google.callbackUrl'),
       scope: ['profile', 'email'],
+      ...(useMock && {
+        authorizationURL: `${mockOrigin}/google/o/oauth2/v2/auth`,
+        tokenURL: `${mockOrigin}/google/token`,
+        userProfileURL: `${mockOrigin}/google/v1/userinfo`,
+      }),
       passReqToCallback: true,
     });
   }
