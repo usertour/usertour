@@ -161,6 +161,28 @@ test.describe('client-evaluated conditions', () => {
     expect(unclicked()[1].isActive).toBe(false);
   });
 
+  test('element clicked stays latched after the click changes the target element', async ({
+    sdk,
+    protocol,
+  }) => {
+    await setup(sdk);
+    await sdk.page.evaluate(() => {
+      const button = document.querySelector('#cta') as HTMLButtonElement;
+      button.addEventListener('click', () => {
+        button.id = 'cta-toggled';
+        button.textContent = 'Unpublish';
+      });
+    });
+    const clicked = await track(protocol, elementRule('#cta', 'clicked'));
+    await expect.poll(() => clicked().length).toBe(1);
+    expect(clicked()[0].isActive).toBe(false);
+
+    await sdk.page.click('#cta');
+    await sdk.advance(1_000);
+    await expect.poll(() => clicked().length).toBe(2);
+    expect(clicked()[1].isActive).toBe(true);
+  });
+
   for (const [logic, value, before, after] of [
     ['is', 'ada@example.com', 'ada@example.com', 'bob@example.com'],
     ['not', 'ada@example.com', 'bob@example.com', 'ada@example.com'],

@@ -288,6 +288,9 @@ export class RulesEvaluator extends Evented {
       case ElementConditionLogic.UNDISABLED:
         return el ? !this.isDisabled(el) : false;
       case ElementConditionLogic.CLICKED:
+        if (this.clickCache.get(rules.id)?.clicked) {
+          return true;
+        }
         return el ? this.isClicked(rules.id, el) : false;
       case ElementConditionLogic.UNCLICKED:
         return el ? !this.isClicked(rules.id, el) : false;
