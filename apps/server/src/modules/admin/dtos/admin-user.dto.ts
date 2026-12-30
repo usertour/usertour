@@ -6,6 +6,9 @@ export class AdminUserDTO {
   id: string;
 
   @Field(() => String, { nullable: true })
+  avatarUrl: string | null;
+
+  @Field(() => String, { nullable: true })
   name: string | null;
 
   @Field(() => String, { nullable: true })

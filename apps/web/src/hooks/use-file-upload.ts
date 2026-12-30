@@ -45,24 +45,6 @@ export const useFileUpload = (purpose: FilePurpose, explicitProjectId?: string) 
   const { invoke: createFileUpload } = useCreateFileUploadMutation();
   const { invoke: completeFileUpload } = useCompleteFileUploadMutation();
 
-  const complete = useCallback(
-    async (fileId: string, signal?: AbortSignal): Promise<string | undefined> => {
-      for (let attempt = 0; ; attempt += 1) {
-        signal?.throwIfAborted();
-        try {
-          return (await completeFileUpload(fileId))?.url;
-        } catch (error) {
-          const delay = COMPLETE_RETRY_DELAYS_MS[attempt];
-          if (serverErrorCode(error) !== FILE_UPLOAD_IN_PROGRESS || delay === undefined) {
-            throw error;
-          }
-          await sleep(delay);
-        }
-      }
-    },
-    [completeFileUpload],
-  );
-
   /**
    * An aborted upload stops at the next step; one already sent may still be
    * registered, and the cleanup job removes what was never completed.
@@ -88,29 +70,47 @@ export const useFileUpload = (purpose: FilePurpose, explicitProjectId?: string) 
         contentType: file.type,
         size: file.size,
       });
-      if (!target) {
-        throw new FileUploadError(t('components.upload.uploadFailed'));
-      }
-      signal?.throwIfAborted();
-      // Only this content type is signed: storage keeps the bytes inert until
-      // the server has checked them.
-      const response = await fetch(target.uploadUrl, {
-        method: 'PUT',
-        body: file,
-        headers: { 'Content-Type': 'application/octet-stream' },
+      return publishUpload(
+        file,
+        target,
+        async (id) => (await completeFileUpload(id))?.url,
+        t('components.upload.uploadFailed'),
         signal,
-      });
-      if (!response.ok) {
-        throw new FileUploadError(t('components.upload.uploadFailed'));
-      }
-      const url = await complete(target.fileId, signal);
-      if (!url) {
-        throw new FileUploadError(t('components.upload.uploadFailed'));
-      }
-      return url;
+      );
     },
-    [complete, createFileUpload, projectId, purpose, t],
+    [completeFileUpload, createFileUpload, projectId, purpose, t],
   );
 
   return { upload };
+};
+
+/** Project images and profile photos share the same signed PUT and retry protocol. */
+export const publishUpload = async (
+  file: Blob,
+  target: { uploadUrl: string; fileId: string } | null | undefined,
+  complete: (fileId: string) => Promise<string | null | undefined>,
+  failure: string,
+  signal?: AbortSignal,
+): Promise<string> => {
+  if (!target) throw new FileUploadError(failure);
+  signal?.throwIfAborted();
+  const response = await fetch(target.uploadUrl, {
+    method: 'PUT',
+    body: file,
+    headers: { 'Content-Type': 'application/octet-stream' },
+    signal,
+  });
+  if (!response.ok) throw new FileUploadError(failure);
+  for (let attempt = 0; ; attempt += 1) {
+    signal?.throwIfAborted();
+    try {
+      const url = await complete(target.fileId);
+      if (!url) throw new FileUploadError(failure);
+      return url;
+    } catch (error) {
+      const delay = COMPLETE_RETRY_DELAYS_MS[attempt];
+      if (serverErrorCode(error) !== FILE_UPLOAD_IN_PROGRESS || delay === undefined) throw error;
+      await sleep(delay);
+    }
+  }
 };

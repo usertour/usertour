@@ -13,9 +13,11 @@ import { FileCleanupProcessor } from './processors/file-cleanup.processor';
 import { FileCleanupService } from './services/file-cleanup.service';
 import { FilesService } from './services/files.service';
 import { ProjectFilesPurgeService } from './services/project-files-purge.service';
+import { UserFilesService } from './services/user-files.service';
+import { UserFilesResolver } from './user-files.resolver';
 
 /**
- * Project files (ADR 0024): uploads, the route that receives and serves them
+ * Project and user files (ADRs 0024 and 0028): uploads, the route that receives and serves them
  * when they are stored on the local disk, the cleanup of abandoned uploads,
  * and deleting a project's files when it is purged.
  */
@@ -30,6 +32,8 @@ import { ProjectFilesPurgeService } from './services/project-files-purge.service
   providers: [
     FilesService,
     FilesResolver,
+    UserFilesResolver,
+    UserFilesService,
     PermissionGuard,
     FileCleanupService,
     FileCleanupProcessor,

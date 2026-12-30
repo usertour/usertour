@@ -11,3 +11,28 @@ mutation CompleteFileUpload($fileId: String!) {
     url
   }
 }
+
+mutation createUserFileUpload($data: CreateUserFileUploadInput!) {
+  createUserFileUpload(data: $data) {
+    fileId
+    uploadUrl
+  }
+}
+
+mutation completeUserFileUpload($fileId: String!) {
+  completeUserFileUpload(fileId: $fileId) {
+    id
+    url
+    user {
+      id
+      uploadedAvatarUrl
+    }
+  }
+}
+
+mutation removeUserFile($purpose: UserFilePurpose!) {
+  removeUserFile(purpose: $purpose) {
+    id
+    uploadedAvatarUrl
+  }
+}

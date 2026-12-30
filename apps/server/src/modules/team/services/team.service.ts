@@ -12,6 +12,7 @@ import { PrismaService } from 'nestjs-prisma';
 import { EmailService } from '@/modules/common/services/email.service';
 import { type SendEmailInput } from '@/modules/common/types/send-email-input.type';
 import { renderInviteTeamMemberEmail } from '@usertour/emails';
+import { avatarFiles } from '@/modules/files/utils/avatar-file.util';
 import { ConfigService } from '@nestjs/config';
 import { ProjectsService } from '@/modules/projects/services/projects.service';
 import { activeInviteWhere } from '../utils/active-invite-where.util';
@@ -31,7 +32,7 @@ export class TeamService {
   async getTeamMembers(projectId: string) {
     return await this.prisma.userOnProject.findMany({
       where: { projectId },
-      include: { user: true },
+      include: { user: { include: { files: avatarFiles } } },
       orderBy: { createdAt: 'desc' },
     });
   }

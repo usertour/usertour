@@ -5,11 +5,17 @@ export class AdminProjectDTO {
   @Field()
   id: string;
 
+  @Field(() => String, { nullable: true })
+  ownerAvatarUrl: string | null;
+
   @Field()
   name: string;
 
   @Field()
   createdAt: Date;
+
+  @Field(() => String, { nullable: true })
+  ownerUserId: string | null;
 
   @Field(() => String, { nullable: true })
   ownerName: string | null;

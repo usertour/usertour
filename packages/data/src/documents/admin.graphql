@@ -87,6 +87,7 @@ query AdminUsers($query: String, $page: Int, $pageSize: Int, $status: String, $r
       id
       name
       email
+      avatarUrl
       createdAt
       isSystemAdmin
       disabled
@@ -131,6 +132,8 @@ query AdminProjects($query: String, $page: Int, $pageSize: Int, $usesInstanceLic
       id
       name
       createdAt
+      ownerUserId
+      ownerAvatarUrl
       ownerName
       ownerEmail
       memberCount
@@ -158,6 +161,7 @@ query AdminProjectMembers($projectId: String!) {
   adminProjectMembers(projectId: $projectId) {
     id
     userId
+    avatarUrl
     name
     email
     role

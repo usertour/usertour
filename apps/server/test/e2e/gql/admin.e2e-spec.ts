@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
+
 import { INestApplication } from '@nestjs/common';
+import { UserFilePurpose } from '@usertour/types';
 import { PrismaService } from 'nestjs-prisma';
 
 import { graphql, gqlData, gqlErrorCode, signToken } from '../auth';
@@ -537,7 +540,7 @@ describe('GraphQL admin (e2e)', () => {
           adminProjects(pageSize: $pageSize) {
             total page pageSize
             items {
-              id name ownerName ownerEmail memberCount usesInstanceLicense licenseSource
+              id name ownerUserId ownerName ownerEmail memberCount usesInstanceLicense licenseSource
             }
           }
         }`,
@@ -548,6 +551,7 @@ describe('GraphQL admin (e2e)', () => {
       const match = list.items.find((p: { id: string }) => p.id === project.id);
       expect(match).toMatchObject({
         name: project.name,
+        ownerUserId: owner.id,
         ownerName: 'Proj Owner',
         ownerEmail: owner.email,
         memberCount: 1,
@@ -689,6 +693,41 @@ describe('GraphQL admin (e2e)', () => {
     });
     return { owner, project };
   };
+
+  it('returns the same absolute photo URL for an admin user, project owner and member', async () => {
+    const { owner, project } = await projectWithOwner();
+    const id = randomUUID();
+    const key = `users/${owner.id}/${id}.webp`;
+    await prisma.file.create({
+      data: {
+        id,
+        userId: owner.id,
+        purpose: UserFilePurpose.PROFILE_AVATAR,
+        status: 'UPLOADED',
+        key,
+        mimeType: 'image/webp',
+        size: 100,
+      },
+    });
+    try {
+      const res = await graphql(app, {
+        token,
+        query: `query ($email: String!, $name: String!, $projectId: String!) {
+          adminUsers(query: $email) { items { avatarUrl } }
+          adminProjects(query: $name) { items { ownerAvatarUrl } }
+          adminProjectMembers(projectId: $projectId) { avatarUrl }
+        }`,
+        variables: { email: owner.email, name: project.name, projectId: project.id },
+      });
+      const data = gqlData(res);
+      const url = data.adminUsers.items[0].avatarUrl;
+      expect(new URL(url).pathname).toBe(`/api/files/${key}`);
+      expect(data.adminProjects.items[0].ownerAvatarUrl).toBe(url);
+      expect(data.adminProjectMembers[0].avatarUrl).toBe(url);
+    } finally {
+      await prisma.file.delete({ where: { id } });
+    }
+  });
 
   it('excludes deleted projects from user counts and rejects stale member mutations', async () => {
     const { project } = await projectWithOwner();
