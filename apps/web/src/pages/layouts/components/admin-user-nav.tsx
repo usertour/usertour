@@ -113,7 +113,7 @@ export const AdminUserNav = () => {
           variant="ghost"
           className="flex p-0 text-sm rounded-full shadow-none dark:bg-transparent ring-transparent hover:bg-transparent focus:ring-0"
         >
-          <UserAvatar seed={user?.id} name={user?.name} />
+          <UserAvatar seed={user?.id} name={user?.name} src={user?.uploadedAvatarUrl} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56" align="end" forceMount side="right">

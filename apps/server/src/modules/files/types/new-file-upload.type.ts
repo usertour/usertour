@@ -1,11 +1,17 @@
-import type { FilePurpose } from '@usertour/types';
+import type { FilePurpose, UserFilePurpose } from '@usertour/types';
 
-/** What the browser declares before uploading; verified again once the bytes arrive. */
-export type NewFileUpload = {
+/** What the browser declares before uploading. The server verifies the bytes on completion. */
+type UploadDetails = {
+  contentType: string;
+  size: number;
+};
+
+export type NewFileUpload = UploadDetails & {
   projectId: string;
   purpose: FilePurpose;
-  /** Declared type: must be an allowed image type. The stored type is sniffed. */
-  contentType: string;
-  /** Exact byte count the upload must have. */
-  size: number;
+};
+
+/** The authenticated account supplies the owner. */
+export type NewUserFileUpload = UploadDetails & {
+  purpose: UserFilePurpose;
 };

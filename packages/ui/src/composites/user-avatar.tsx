@@ -1,7 +1,7 @@
 import { Avatar as DiceBearAvatar, Style } from '@dicebear/core/lite';
 import shapes from '@dicebear/styles/shapes.json';
 import { cn } from '@usertour/tailwind';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '../primitives/avatar';
 import { avatarSeedHash, avatarSizeClasses } from './avatar-utils';
 
@@ -34,28 +34,42 @@ interface UserAvatarProps {
   /** The account ID, or the invitation ID for a pending member. */
   seed: string | null | undefined;
   name?: string | null;
+  src?: string | null;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }
 
-export const UserAvatar = ({ seed, name, size = 'md', className }: UserAvatarProps) => {
-  const avatarUrl = useMemo(() => (seed ? getAvatarSrc(seed) : undefined), [seed]);
+const getInitials = (name?: string | null) => {
+  if (!name) return 'U';
+  return name
+    .split(' ')
+    .map((word) => word.charAt(0))
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+};
 
-  const getInitials = (name?: string | null) => {
-    if (!name) return 'U';
-    return name
-      .split(' ')
-      .map((word) => word.charAt(0))
-      .join('')
-      .toUpperCase()
-      .slice(0, 2);
-  };
+// Radix mounts this while the photo loads and whenever it is absent or unavailable.
+const UserAvatarPlaceholder = ({ seed, name }: Pick<UserAvatarProps, 'seed' | 'name'>) => {
+  const [failedSeed, setFailedSeed] = useState<string>();
+  const generated = useMemo(() => (seed ? getAvatarSrc(seed) : undefined), [seed]);
+  if (!seed || !generated || seed === failedSeed) return getInitials(name);
+  return (
+    <img
+      src={generated}
+      alt={name || 'User avatar'}
+      className="h-full w-full object-cover"
+      onError={() => setFailedSeed(seed)}
+    />
+  );
+};
 
+export const UserAvatar = ({ seed, name, src, size = 'md', className }: UserAvatarProps) => {
   return (
     <Avatar className={cn(avatarSizeClasses[size], className)}>
-      <AvatarImage src={avatarUrl} alt={name || 'User avatar'} />
+      <AvatarImage src={src || undefined} alt={name || 'User avatar'} />
       <AvatarFallback className={cn('bg-primary/80', 'text-background')}>
-        {getInitials(name)}
+        <UserAvatarPlaceholder seed={seed} name={name} />
       </AvatarFallback>
     </Avatar>
   );

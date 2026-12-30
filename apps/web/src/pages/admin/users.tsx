@@ -138,6 +138,7 @@ const UserFilterButton = ({
 };
 
 interface AdminUserItem {
+  avatarUrl?: string | null;
   id: string;
   name: string | null;
   email: string | null;
@@ -427,7 +428,7 @@ export const AdminUsersPage = () => {
                   <TableRow key={user.id}>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <UserAvatar seed={user.id} name={user.name} />
+                        <UserAvatar seed={user.id} name={user.name} src={user.avatarUrl} />
                         <span className="truncate max-w-64">{user.name || '-'}</span>
                         {user.isSystemAdmin && (
                           <Badge className="bg-blue-600 hover:bg-blue-700 text-xs">

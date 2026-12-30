@@ -8,19 +8,31 @@ import { StorageService } from '@/modules/storage/services/storage.service';
 
 import { QUEUE_FILE_CLEANUP } from '../constants/file-cleanup-queue.constant';
 import { ABANDONED_UPLOAD_AGE_MS } from '../constants/file-upload.constant';
-import { PENDING_FILES_PREFIX, pendingFileKey, publishedFilePrefix } from '../utils/file-key.util';
+import {
+  PENDING_FILES_PREFIX,
+  pendingFileKey,
+  publishedFilePrefix,
+  publishedUserFilePrefix,
+} from '../utils/file-key.util';
 
 const BATCH_SIZE = 200;
 /** Bounds one run; the next hourly run picks up whatever is left. */
 const MAX_BATCHES_PER_RUN = 25;
 
-type AbandonedUpload = { id: string; projectId: string; status: FileStatus };
+type AbandonedUpload = {
+  id: string;
+  key: string;
+  projectId: string | null;
+  userId: string | null;
+  status: FileStatus;
+};
 
 /**
  * Removes uploads that were never completed: their pending object, anything
  * published for them before the request died, then the row. Only rows far
  * older than completeFileUpload accepts, so no request can still be working
- * on one. Then sweeps what is left in `pending/` from before that age.
+ * on one. Also retries retired user files immediately and sweeps what is
+ * left in `pending/` from before that age.
  */
 @Injectable()
 export class FileCleanupService implements OnModuleInit {
@@ -66,12 +78,17 @@ export class FileCleanupService implements OnModuleInit {
     for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
       const rows = await this.prisma.file.findMany({
         where: {
-          status: { in: [FileStatus.PENDING, FileStatus.PROCESSING] },
+          OR: [
+            {
+              status: { in: [FileStatus.PENDING, FileStatus.PROCESSING] },
+              createdAt: { lt: before },
+            },
+            { status: FileStatus.DELETING },
+          ],
           legacy: false,
-          createdAt: { lt: before },
           id: { notIn: failed },
         },
-        select: { id: true, projectId: true, status: true },
+        select: { id: true, key: true, projectId: true, userId: true, status: true },
         orderBy: { createdAt: 'asc' },
         take: BATCH_SIZE,
       });
@@ -108,9 +125,27 @@ export class FileCleanupService implements OnModuleInit {
     }
   }
 
+  async removeRetiredUserFile(userId: string, id: string, key: string) {
+    try {
+      await this.remove({ id, key, userId, projectId: null, status: FileStatus.DELETING });
+    } catch (error) {
+      this.logger.warn(`Could not remove user file ${id}; cleanup will retry: ${error}`);
+    }
+  }
+
   private async remove(upload: AbandonedUpload): Promise<number> {
     await this.storage.delete(pendingFileKey(upload.id));
-    await this.storage.deletePrefix(publishedFilePrefix(upload.projectId, upload.id));
+    if (upload.userId) {
+      const prefix = publishedUserFilePrefix(upload.userId, upload.id);
+      if (upload.key.startsWith(prefix)) {
+        await this.storage.delete(upload.key);
+      } else {
+        // An interrupted publish can leave an object before its final key is recorded.
+        await this.storage.deletePrefix(prefix);
+      }
+    } else if (upload.projectId) {
+      await this.storage.deletePrefix(publishedFilePrefix(upload.projectId, upload.id));
+    }
     const { count } = await this.prisma.file.deleteMany({
       where: { id: upload.id, status: upload.status },
     });

@@ -85,7 +85,13 @@ const fakePrisma = () => {
     (where.id === undefined || row.id === where.id) &&
     (where.status === undefined || row.status === where.status) &&
     (where.createdAt === undefined || row.createdAt > where.createdAt.gt) &&
-    inProject(where);
+    (where.OR
+      ? where.OR.some((clause: any) =>
+          clause.project
+            ? row.projectId && inProject(clause)
+            : row.userId && clause.purpose.in.includes(row.purpose),
+        )
+      : inProject(where));
   const find = (where: any) => [...rows.values()].filter((row) => matches(row, where));
   const file = {
     create: jest.fn(async ({ data }: any) => {
