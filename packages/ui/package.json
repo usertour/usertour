@@ -17,6 +17,8 @@
     "@codemirror/lang-css": "^6.3.0",
     "@codemirror/lang-html": "^6.4.0",
     "@codemirror/lang-javascript": "^6.2.2",
+    "@dicebear/core": "11.2.1",
+    "@dicebear/styles": "11.2.1",
     "@uiw/react-codemirror": "^4.23.0",
     "@hookform/resolvers": "^5.4.0",
     "@radix-ui/react-accordion": "^1.1.2",
@@ -54,7 +56,6 @@
     "@usertour/tailwind": "workspace:*",
     "class-variance-authority": "^0.4.0",
     "cmdk": "^0.2.0",
-    "crypto-js": "^4.2.0",
     "date-fns": "^2.30.0",
     "framer-motion": "^12.38.0",
     "react-colorful": "^5.6.1",
@@ -69,7 +70,6 @@
     "react": "^18.2.0"
   },
   "devDependencies": {
-    "@types/crypto-js": "^4.2.2",
     "@types/react": "^18.0.37",
     "@types/react-dom": "^18.0.11",
     "react": "^18.2.0",

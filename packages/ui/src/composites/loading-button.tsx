@@ -18,7 +18,7 @@ export const LoadingButton = React.forwardRef<HTMLButtonElement, LoadingButtonPr
     const { loading, disabled, children, ...rest } = props;
     return (
       <Button ref={ref} disabled={loading || disabled} {...rest}>
-        {loading && <SpinnerIcon className="w-4 h-4 mr-2" />}
+        {loading && <SpinnerIcon className="w-4 h-4 mr-2 animate-spin" />}
         {children}
       </Button>
     );

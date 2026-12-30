@@ -8,7 +8,7 @@ query getTeamMembers($projectId: String!) {
       id
       name
       email
-      avatarUrl
+      uploadedAvatarUrl
       twoFactorEnabled
     }
   }

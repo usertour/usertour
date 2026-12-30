@@ -1,3 +1,5 @@
+import { avatarFiles } from '@/modules/files/utils/avatar-file.util';
+import { StorageService } from '@/modules/storage/services/storage.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from 'nestjs-prisma';
@@ -44,6 +46,7 @@ export class AdminService implements OnModuleInit {
     private licenseService: LicenseService,
     private passwordService: PasswordService,
     private teamService: TeamService,
+    private storage: StorageService,
   ) {}
 
   async onModuleInit() {
@@ -310,7 +313,19 @@ export class AdminService implements OnModuleInit {
   // Users Management
   // ============================================================================
 
-  async getAdminUsers(query?: string, page = 1, pageSize = 20, status?: string, role?: string) {
+  private avatarUrl(apiOrigin: string, user?: { files: { key: string }[] } | null) {
+    const avatar = user?.files[0];
+    return avatar ? this.storage.publicUrl(avatar.key, apiOrigin) : null;
+  }
+
+  async getAdminUsers(
+    apiOrigin: string,
+    query?: string,
+    page = 1,
+    pageSize = 20,
+    status?: string,
+    role?: string,
+  ) {
     const where: any = {};
     if (query) {
       where.OR = [
@@ -337,6 +352,7 @@ export class AdminService implements OnModuleInit {
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: {
+          files: avatarFiles,
           projects: {
             where: { project: { deletedAt: null } },
             select: { id: true },
@@ -350,6 +366,7 @@ export class AdminService implements OnModuleInit {
         id: user.id,
         name: user.name,
         email: user.email,
+        avatarUrl: this.avatarUrl(apiOrigin, user),
         createdAt: user.createdAt,
         isSystemAdmin: user.isSystemAdmin,
         disabled: user.disabled,
@@ -440,7 +457,13 @@ export class AdminService implements OnModuleInit {
   // Projects Management
   // ============================================================================
 
-  async getAdminProjects(query?: string, page = 1, pageSize = 20, usesInstanceLicense?: string) {
+  async getAdminProjects(
+    apiOrigin: string,
+    query?: string,
+    page = 1,
+    pageSize = 20,
+    usesInstanceLicense?: string,
+  ) {
     const where: any = { deletedAt: null };
     if (query) {
       where.name = { contains: query, mode: 'insensitive' };
@@ -460,7 +483,7 @@ export class AdminService implements OnModuleInit {
       take: pageSize,
       include: {
         users: {
-          include: { user: true },
+          include: { user: { include: { files: avatarFiles } } },
         },
       },
     });
@@ -479,6 +502,8 @@ export class AdminService implements OnModuleInit {
           id: project.id,
           name: project.name,
           createdAt: project.createdAt,
+          ownerUserId: owner?.userId ?? null,
+          ownerAvatarUrl: this.avatarUrl(apiOrigin, owner?.user),
           ownerName: owner?.user?.name || null,
           ownerEmail: owner?.user?.email || null,
           memberCount: project.users.length,
@@ -753,18 +778,19 @@ export class AdminService implements OnModuleInit {
     }
   }
 
-  async getProjectMembers(projectId: string) {
+  async getProjectMembers(projectId: string, apiOrigin: string) {
     await this.requireLiveProject(projectId);
 
     const members = await this.prisma.userOnProject.findMany({
       where: { projectId },
-      include: { user: true },
+      include: { user: { include: { files: avatarFiles } } },
       orderBy: { createdAt: 'desc' },
     });
 
     return members.map((m) => ({
       id: m.id,
       userId: m.userId,
+      avatarUrl: this.avatarUrl(apiOrigin, m.user),
       name: m.user?.name || null,
       email: m.user?.email || null,
       role: m.role,

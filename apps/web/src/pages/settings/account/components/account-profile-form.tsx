@@ -1,5 +1,6 @@
 'use client';
 
+import { AccountAvatar } from './account-avatar';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '@/contexts/app-context';
 import {
@@ -23,8 +24,6 @@ const profileSchema = z.object({
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
-// Mirrors `ProjectNameFormSkeleton` — single-field form skeleton sized
-// to the rendered Save button so the layout doesn't jump after hydration.
 const AccountProfileFormSkeleton = () => (
   <div className="space-y-6">
     <div className="flex h-10 flex-row items-center justify-between">
@@ -32,6 +31,7 @@ const AccountProfileFormSkeleton = () => (
     </div>
     <Separator />
     <div className="space-y-8">
+      <Skeleton className="h-16 w-72 max-w-full" />
       <div className="space-y-2">
         <Skeleton className="h-4 w-24" />
         <Skeleton className="h-10 w-full" />
@@ -73,6 +73,7 @@ export const AccountProfileForm = () => {
       submitLabel={t('settings.common.save')}
       state={state}
     >
+      <AccountAvatar />
       <FormField
         control={state.form.control}
         name="name"

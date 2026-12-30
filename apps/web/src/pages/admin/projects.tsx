@@ -158,6 +158,8 @@ interface AdminProjectItem {
   id: string;
   name: string;
   createdAt: string;
+  ownerUserId: string | null;
+  ownerAvatarUrl?: string | null;
   ownerName: string | null;
   ownerEmail: string | null;
   memberCount: number;
@@ -173,6 +175,7 @@ interface AdminUserOption {
 }
 
 interface AdminProjectMemberItem {
+  avatarUrl?: string | null;
   id: string;
   userId: string | null;
   name: string | null;
@@ -622,8 +625,9 @@ const ProjectMembersModal = ({
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <UserAvatar
-                              email={member.email || ''}
-                              name={member.name || undefined}
+                              seed={member.userId}
+                              name={member.name}
+                              src={member.avatarUrl}
                             />
                             <span className="truncate max-w-48">{member.name || '-'}</span>
                           </div>
@@ -1054,8 +1058,9 @@ export const AdminProjectsPage = () => {
                     <TableCell>
                       <div className="flex items-center gap-2 min-w-0">
                         <UserAvatar
-                          email={project.ownerEmail || ''}
-                          name={project.ownerName || undefined}
+                          seed={project.ownerUserId}
+                          name={project.ownerName}
+                          src={project.ownerAvatarUrl}
                         />
                         <div className="flex min-w-0 flex-col">
                           <span className="truncate">{project.ownerName || '-'}</span>

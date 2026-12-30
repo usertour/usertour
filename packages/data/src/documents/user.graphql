@@ -2,7 +2,7 @@ query me {
   me {
     id
     name
-    avatarUrl
+    uploadedAvatarUrl
     email
     createdAt
     updatedAt

@@ -6,6 +6,9 @@ export class AdminProjectMemberDTO {
   id: string;
 
   @Field(() => String, { nullable: true })
+  avatarUrl: string | null;
+
+  @Field(() => String, { nullable: true })
   userId: string | null;
 
   @Field(() => String, { nullable: true })
