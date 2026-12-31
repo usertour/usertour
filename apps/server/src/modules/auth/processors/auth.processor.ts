@@ -22,8 +22,8 @@ export class SendMagicLinkEmailProcessor extends WorkerHost {
     const { sessionId } = job.data;
     try {
       await this.authService.processMagicLinkEmail(sessionId);
-    } catch (error) {
-      this.logger.error(`Failed to process magic link email for sessionId ${sessionId}`, error);
+    } catch {
+      this.logger.error({ event: 'email.job.failed', template: 'verify-email' });
     }
   }
 }
@@ -39,10 +39,9 @@ export class SendResetPasswordEmailProcessor extends WorkerHost {
   async process(job: Job<SendResetPasswordEmailJobData>) {
     const { sessionId } = job.data;
     try {
-      this.logger.log(`Sending reset password email for sessionId ${sessionId}`);
       await this.authService.sendResetPasswordEmailBySessionId(sessionId);
-    } catch (error) {
-      this.logger.error(error);
+    } catch {
+      this.logger.error({ event: 'email.job.failed', template: 'reset-password' });
     }
   }
 }

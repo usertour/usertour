@@ -7,7 +7,7 @@ import { PrismaService } from 'nestjs-prisma';
 import type { IntegrationConfig, IntegrationProvider } from '@usertour/types';
 import { QUEUE_INTEGRATION_DELIVERY } from '../constants/integration-queues.constant';
 import { renderIntegrationAutoDisabledEmail } from '@usertour/emails';
-import { EmailService } from '@/modules/common/services/email.service';
+import { EmailService } from '@/modules/email/services/email.service';
 import { EncryptionService } from '@/modules/common/services/encryption.service';
 import { SYNC_INTEGRATION_PROVIDERS, WEBHOOK_EVENT_TOPIC_PREFIX } from '@usertour/constants';
 import { GrantRevokedError, ProviderConnectionService } from '../sync/provider-connection.service';
@@ -448,6 +448,7 @@ export class IntegrationsProcessor extends WorkerHost {
         .filter((owner) => owner.user?.email)
         .map((owner) =>
           this.emailService.sendOrLog({
+            template: 'integration-auto-disabled',
             to: owner.user?.email as string,
             ...rendered,
           }),

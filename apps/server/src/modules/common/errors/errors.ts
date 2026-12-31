@@ -962,6 +962,14 @@ export class SDKAuthenticationError extends BaseError {
   };
 }
 
+export class EmailAuthDisabledError extends BaseError {
+  code = 'E0085';
+  messageDict = {
+    en: 'Email authentication is disabled for this instance.',
+    'zh-CN': '当前实例已关闭邮箱认证。',
+  };
+}
+
 export class EmailConfigNotSetError extends BaseError {
   code = 'E0020';
   messageDict = {

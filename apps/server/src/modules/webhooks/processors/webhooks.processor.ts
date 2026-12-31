@@ -11,7 +11,7 @@ import {
   guardedLookup,
 } from '@/modules/common/utils/egress-guard.util';
 import { renderWebhookAutoDisabledEmail } from '@usertour/emails';
-import { EmailService } from '@/modules/common/services/email.service';
+import { EmailService } from '@/modules/email/services/email.service';
 import { EncryptionService } from '@/modules/common/services/encryption.service';
 import { AuditService } from '@/modules/audit/services/audit.service';
 import { OutboundLedgerService } from '@/modules/outbound/services/outbound-ledger.service';
@@ -453,6 +453,7 @@ export class WebhooksProcessor extends WorkerHost {
         .filter((owner) => owner.user?.email)
         .map((owner) =>
           this.emailService.sendOrLog({
+            template: 'webhook-auto-disabled',
             to: owner.user?.email as string,
             ...rendered,
           }),

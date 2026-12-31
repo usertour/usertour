@@ -1,10 +1,12 @@
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
 import { PrismaService } from 'nestjs-prisma';
 
+import { EmailService } from '@/modules/email/services/email.service';
 import { AuthService } from '@/modules/auth/services/auth.service';
 
-import { graphql, gqlData, signToken } from '../auth';
+import { graphql, gqlData, gqlErrorCode, signToken } from '../auth';
 import { createTestApp } from '../create-test-app';
 import { buildInvite, buildProject, buildUser } from '../factories';
 import { teardownProject } from './_support';
@@ -30,7 +32,7 @@ import { teardownProject } from './_support';
  * BullMQ jobs; the resolver returns without sending mail. We assert the resolver
  * result and the DB/Redis side effect (Register / Code rows) it commits before
  * enqueuing — never email delivery. `auth.email.enabled` and full SMTP config
- * are present in apps/server/.env, so the EmailConfigGuard on those ops passes.
+ * are present in apps/server/.env.test, so both email guards pass.
  *
  * Cookie note: cookie-parser is registered only in main.ts, not in the shared
  * `configureApp` the e2e app boots with, so `context.req.cookies` is undefined
@@ -342,6 +344,22 @@ describe('GraphQL auth (e2e)', () => {
   // Enqueues a magic-link email job and persists a Register row. We assert the
   // resolver result + the Register side effect, never email delivery.
 
+  it.each([
+    'createMagicLink(data: { email: "guard@test.local" }) { id }',
+    'resendMagicLink(data: { id: "test" }) { id }',
+    'resetUserPassword(data: { email: "guard@test.local" }) { success }',
+  ])('blocks %s when only SMTP is enabled', async (mutation) => {
+    const config = app.get(ConfigService);
+    const previous = config.get('auth.email.enabled');
+    config.set('auth.email.enabled', false);
+    try {
+      const response = await graphql(app, { query: `mutation { ${mutation} }` });
+      expect(gqlErrorCode(response)).toBe('E0085');
+    } finally {
+      config.set('auth.email.enabled', previous);
+    }
+  });
+
   describe('createMagicLink', () => {
     const createMagicLink = (email: string) =>
       graphql(app, {
@@ -350,6 +368,17 @@ describe('GraphQL auth (e2e)', () => {
         }`,
         variables: { data: { email } },
       });
+
+    it('returns E0020 when email login is enabled without SMTP', async () => {
+      const configured = jest
+        .spyOn(app.get(EmailService), 'isConfigured', 'get')
+        .mockReturnValue(false);
+      try {
+        expect(gqlErrorCode(await createMagicLink('guard@test.local'))).toBe('E0020');
+      } finally {
+        configured.mockRestore();
+      }
+    });
 
     it('creates a Register row for a new email', async () => {
       const email = `magic-${Date.now()}@test.local`;

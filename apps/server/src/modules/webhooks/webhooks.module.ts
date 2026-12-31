@@ -8,6 +8,7 @@ import {
 } from './constants/webhook-queues.constant';
 import { OutboundModule } from '@/modules/outbound/outbound.module';
 import { ProjectsModule } from '@/modules/projects/projects.module';
+import { EmailModule } from '@/modules/email/email.module';
 import { CommonModule } from '@/modules/common/common.module';
 import { WebhooksListener } from './listeners/webhooks.listener';
 import { WebhooksProcessor } from './processors/webhooks.processor';
@@ -29,6 +30,7 @@ import { WebhooksService } from './services/webhooks.service';
     OutboundModule,
     ProjectsModule,
     CommonModule,
+    EmailModule,
     ConfigModule,
   ],
   providers: [

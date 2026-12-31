@@ -1,6 +1,9 @@
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from 'nestjs-prisma';
 
+import { EmailService } from '@/modules/email/services/email.service';
+import { EmailDeliveryError } from '@/modules/email/utils/email-error';
 import { graphql, gqlData, gqlErrorCode } from '../auth';
 import { createTestApp } from '../create-test-app';
 import {
@@ -151,13 +154,25 @@ describe('GraphQL team (e2e)', () => {
   });
 
   describe('inviteTeamMember', () => {
-    // Guarded by EmailConfigGuard (auth.email.enabled + SMTP host/port/user/pass).
-    // The team-member seat check also runs in cloud mode, so the invite is sent
-    // on a fresh BUSINESS-plan project (unlimited seats) to give it runway. If
-    // SMTP is unconfigured (E0020) or delivery fails in the sandbox (E0033) the
-    // op short-circuits before persisting; both outcomes are asserted so the
-    // suite stays green regardless of env — see the spec report for the gap note.
-    it('creates an Invite row (or is blocked by email config / delivery)', async () => {
+    it('keeps the email authentication requirement for the password-based invitation flow', async () => {
+      const config = app.get(ConfigService);
+      const previous = config.get('auth.email.enabled');
+      config.set('auth.email.enabled', false);
+      try {
+        const response = await graphql(app, {
+          token,
+          query: 'mutation ($data: InviteTeamMemberInput!) { inviteTeamMember(data: $data) }',
+          variables: {
+            data: { projectId, email: 'invite@test.local', name: 'Guest', role: 'VIEWER' },
+          },
+        });
+        expect(gqlErrorCode(response)).toBe('E0085');
+      } finally {
+        config.set('auth.email.enabled', previous);
+      }
+    });
+
+    it('rolls back the pending invitation when delivery fails', async () => {
       // Isolated project so the OWNER seat + the new invite both fit, and so the
       // invite row never pollutes the shared project's getInvites assertions.
       const inviteProject = await buildProject(prisma, { name: 'gql-team-invite' });
@@ -169,33 +184,27 @@ describe('GraphQL team (e2e)', () => {
       userIds.push(inviter.user.id);
 
       const email = `invitee-${Date.now()}@test.local`;
-      const res = await graphql(app, {
-        token: inviter.token,
-        query: 'mutation ($data: InviteTeamMemberInput!) { inviteTeamMember(data: $data) }',
-        variables: {
-          data: { email, name: 'New Teammate', role: 'VIEWER', projectId: inviteProject.id },
-        },
-      });
+      const send = jest
+        .spyOn(app.get(EmailService), 'send')
+        .mockRejectedValueOnce(new EmailDeliveryError('permanent', 'EENVELOPE', 'RCPT TO', 550));
+      try {
+        const res = await graphql(app, {
+          token: inviter.token,
+          query: 'mutation ($data: InviteTeamMemberInput!) { inviteTeamMember(data: $data) }',
+          variables: {
+            data: { email, name: 'New Teammate', role: 'VIEWER', projectId: inviteProject.id },
+          },
+        });
 
-      if (res.body.errors?.length) {
-        // SMTP not configured (E0020) or delivery failed in the sandbox
-        // (E0033). Documented gap — happy path not exercised in this env.
-        expect(['E0020', 'E0033']).toContain(gqlErrorCode(res));
+        expect(gqlErrorCode(res)).toBe('E0033');
+        const row = await prisma.invite.findFirst({
+          where: { projectId: inviteProject.id, email: email.toLowerCase() },
+        });
+        expect(row).toMatchObject({ deleted: true });
+      } finally {
+        send.mockRestore();
         await teardownProject(prisma, inviteProject.id);
-        return;
       }
-
-      expect(gqlData(res).inviteTeamMember).toBe(true);
-      const row = await prisma.invite.findFirst({
-        where: { projectId: inviteProject.id, email: email.toLowerCase() },
-      });
-      expect(row).toMatchObject({
-        email: email.toLowerCase(),
-        name: 'New Teammate',
-        role: 'VIEWER',
-      });
-
-      await teardownProject(prisma, inviteProject.id);
     });
   });
 
