@@ -6,7 +6,17 @@
 - Review the diff and run relevant checks. Commit, push, or open a PR only within the requested scope. Do not push directly to integration branches or bypass protections.
 - After opening or updating a PR, report its URL, head, base, and check results, then stop. The user merges manually by default.
 - Only perform a merge if the user explicitly asks you to merge that specific PR. If unclear, ask. Never enable auto-merge, enqueue a PR for merging, or combine PR creation and merging in one operation.
-- For internal development, default to `origin/staging` unless the user specifies another base. Check the actual target for contributions and stacked changes. Treat promotion from `staging` to `main` as a separate release. A push to `main` can trigger production deployment.
+- Treat promotion from `staging` to `main` as a separate release. A push to `main` can trigger production deployment.
+
+### Choosing a PR target
+
+Default to `staging` for internal work unless the user specifies another base. Verify the actual target for contributions, existing PRs, and stacked changes.
+
+- **Independent changes** — For fixes, documentation, or features that can be tested and merged on their own, branch from the latest `origin/staging` and open a PR directly to `staging`. Multiple independent PRs can each follow this path.
+- **Changes that must ship together** — If merging part of a feature or refactor would leave `staging` incomplete or unsafe, create a temporary integration branch (for example, `refactor/email-system`) from the latest `origin/staging`.
+  1. Branch each part from the latest remote integration branch and target its PR there. Start dependent parts after their prerequisites have merged. Apply changes to the integration branch only through PRs.
+  2. Once all parts have merged, review the combined diff against the latest `origin/staging`, run the affected regression tests, and open one PR from the integration branch to `staging`.
+  3. Check CI for each part and the final PR. The same manual merge rules apply to every PR.
 
 ## Development
 
