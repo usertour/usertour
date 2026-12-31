@@ -16,7 +16,7 @@ import {
   QUEUE_SEND_RESET_PASSWORD_EMAIL,
 } from '../constants/auth-queues.constant';
 import { AuditService } from '@/modules/audit/services/audit.service';
-import { EmailService } from '@/modules/common/services/email.service';
+import { EmailService } from '@/modules/email/services/email.service';
 import { RedisService } from '@/modules/common/services/redis.service';
 import { TeamService } from '@/modules/team/services/team.service';
 import { ProjectsService } from '@/modules/projects/services/projects.service';

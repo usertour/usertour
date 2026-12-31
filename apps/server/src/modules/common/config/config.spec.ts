@@ -286,3 +286,37 @@ describe('default config factory with Nest ConfigModule variable expansion', () 
     }
   });
 });
+
+describe('email config wiring', () => {
+  beforeEach(() => {
+    jest.replaceProperty(process, 'env', {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('keeps auth.email.enabled decoupled from SMTP config', () => {
+    process.env.EMAIL_AUTH_ENABLED = 'true';
+    process.env.EMAIL_HOST = 'smtp.resend.com';
+    process.env.EMAIL_PORT = '587';
+    process.env.EMAIL_USER = 'resend';
+    process.env.EMAIL_PASS = 're_123';
+    process.env.EMAIL_ENCRYPTION = 'starttls';
+    process.env.EMAIL_SENDER = 'Usertour <notifications@notify.usertour.io>';
+    process.env.EMAIL_REPLY_TO = 'support@usertour.io';
+
+    const loaded = config();
+    expect(loaded.auth.email).toEqual({ enabled: true });
+    expect(loaded.email).toMatchObject({
+      host: 'smtp.resend.com',
+      port: 587,
+      user: 'resend',
+      pass: 're_123',
+      encryption: 'starttls',
+      sender: 'Usertour <notifications@notify.usertour.io>',
+      replyTo: 'support@usertour.io',
+      status: 'configured',
+    });
+  });
+});

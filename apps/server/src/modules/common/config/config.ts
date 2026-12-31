@@ -4,6 +4,7 @@ import { Logger } from '@nestjs/common';
 import { isHttpUrl } from '@usertour/helpers';
 import { z } from 'zod';
 
+import { parseEmailConfig } from '@/modules/email/utils/email-config.util';
 import type { Config } from '../types/config.type';
 
 const DEFAULT_PROJECT_DELETION_GRACE_DAYS = 7;
@@ -152,12 +153,7 @@ export default (): Config => ({
     schema: process.env.DB_SCHEMA,
     url: process.env.DATABASE_URL,
   },
-  email: {
-    host: process.env.EMAIL_HOST,
-    port: process.env.EMAIL_PORT ? Number.parseInt(process.env.EMAIL_PORT) : 465,
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
+  email: parseEmailConfig(process.env),
   redis: {
     host: process.env.Redis_HOST,
     port: process.env.Redis_PORT ? Number.parseInt(process.env.Redis_PORT) : 6379,
@@ -213,8 +209,6 @@ export default (): Config => ({
     },
     email: {
       enabled: process.env.EMAIL_AUTH_ENABLED === 'true',
-      sender: process.env.EMAIL_SENDER || 'Usertour <support@usertour.io>',
-      resendApiKey: process.env.RESEND_API_KEY || 'test',
     },
     jwt: {
       secret: process.env.JWT_SECRET || 'test',

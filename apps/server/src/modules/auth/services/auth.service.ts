@@ -1,5 +1,4 @@
-import { EmailService } from '@/modules/common/services/email.service';
-import { type SendEmailInput } from '@/modules/common/types/send-email-input.type';
+import { EmailService } from '@/modules/email/services/email.service';
 import { renderResetPasswordEmail, renderVerifyEmail } from '@usertour/emails';
 import {
   getDefaultSegments,
@@ -892,7 +891,10 @@ export class AuthService implements OnModuleInit {
 
       // If a recent record exists, reuse it and trigger email job
       if (existingRegister) {
-        this.logger.log(`Reusing existing register record for email: ${email}`);
+        this.logger.log({
+          event: 'email.magic_link.reused',
+          template: 'verify-email',
+        });
         await this.addSendMagicLinkEmailJob(existingRegister.id);
         return existingRegister;
       }
@@ -907,7 +909,11 @@ export class AuthService implements OnModuleInit {
       await this.addSendMagicLinkEmailJob(result.id);
       return result;
     } catch (error) {
-      this.logger.error(`Failed to create magic link for email: ${email}`, error);
+      this.logger.error({
+        event: 'email.magic_link.enqueue_failed',
+        template: 'verify-email',
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
       throw new UnknownError();
     }
   }
@@ -924,7 +930,11 @@ export class AuthService implements OnModuleInit {
       await this.addSendMagicLinkEmailJob(data.id);
       return data;
     } catch (error) {
-      this.logger.error(`Failed to resend magic link for registerId: ${id}`, error);
+      this.logger.error({
+        event: 'email.magic_link.resend_enqueue_failed',
+        template: 'verify-email',
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
       throw new UnknownError();
     }
   }
@@ -959,9 +969,11 @@ export class AuthService implements OnModuleInit {
     try {
       releaseLock = await this.redisService.acquireLock(lockKey);
       if (!releaseLock) {
-        this.logger.warn(
-          `Could not acquire lock for ${current.email}, another instance is processing`,
-        );
+        this.logger.warn({
+          event: 'email.send.skipped',
+          template: 'verify-email',
+          reason: 'lock_busy',
+        });
         return;
       }
 
@@ -978,9 +990,11 @@ export class AuthService implements OnModuleInit {
       if (lastEmailSent) {
         const interval = Date.now() - lastEmailSent.updatedAt.getTime();
         if (interval < EMAIL_COOLDOWN_MS) {
-          this.logger.warn(
-            `Skipping email for ${current.email}, interval: ${interval}ms < ${EMAIL_COOLDOWN_MS}ms`,
-          );
+          this.logger.warn({
+            event: 'email.send.skipped',
+            template: 'verify-email',
+            reason: 'cooldown_active',
+          });
           // Don't mark as processed - only sent emails count toward cooldown
           return;
         }
@@ -989,7 +1003,6 @@ export class AuthService implements OnModuleInit {
       // Send email and mark as processed (processed=true means email was sent)
       await this.sendMagicLinkEmail(current.code, current.email);
       await this.prisma.register.update({ where: { id: sessionId }, data: { processed: true } });
-      this.logger.log(`Magic link email sent for ${current.email}`);
     } finally {
       // Always release the lock
       if (releaseLock) {
@@ -1263,7 +1276,11 @@ export class AuthService implements OnModuleInit {
     // letting an unauthenticated caller probe which emails are registered.
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user) {
-      this.logger.log(`Reset password requested for unknown email: ${email}`);
+      this.logger.log({
+        event: 'email.send.skipped',
+        template: 'reset-password',
+        reason: 'unknown_account',
+      });
       return { success: true };
     }
 
@@ -1284,7 +1301,11 @@ export class AuthService implements OnModuleInit {
     const cooldownKey = `${RESET_EMAIL_COOLDOWN_KEY_PREFIX}${emailHash}`;
     const hits = await this.redisService.incrWithExpire(cooldownKey, EMAIL_COOLDOWN_SECONDS);
     if (hits > 1) {
-      this.logger.warn(`Skipping reset email for ${email}: cooldown active`);
+      this.logger.warn({
+        event: 'email.send.skipped',
+        template: 'reset-password',
+        reason: 'cooldown_active',
+      });
       return { success: true };
     }
 
@@ -1345,17 +1366,11 @@ export class AuthService implements OnModuleInit {
     return await this.prisma.user.findUnique({ where: { id: userId } });
   }
 
-  async sendEmail(data: SendEmailInput) {
-    // Transport lives in the shared EmailService now (webhooks notify too);
-    // auth keeps its call sites and failure semantics unchanged.
-    return await this.emailService.send(data);
-  }
-
   async sendMagicLinkEmail(code: string, email: string) {
     const link = `${this.configService.get('app.homepageUrl')}/auth/registration/${code}`;
     const rendered = renderVerifyEmail({ url: link });
-    return await this.sendEmail({
-      from: this.configService.get('auth.email.sender'),
+    return await this.emailService.send({
+      template: 'verify-email',
       to: email,
       ...rendered,
     });
@@ -1364,8 +1379,8 @@ export class AuthService implements OnModuleInit {
   async sendResetPasswordEmail(id: string, email: string, name: string) {
     const link = `${this.configService.get('app.homepageUrl')}/auth/password-reset/${id}`;
     const rendered = renderResetPasswordEmail({ name, url: link });
-    return await this.sendEmail({
-      from: this.configService.get('auth.email.sender'),
+    return await this.emailService.send({
+      template: 'reset-password',
       to: email,
       ...rendered,
     });

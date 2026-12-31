@@ -5,9 +5,10 @@ import { TeamResolver } from './resolvers/team.resolver';
 import { UserOnProjectResolver } from './resolvers/user-on-project.resolver';
 import { TeamService } from './services/team.service';
 import { CommonModule } from '@/modules/common/common.module';
+import { EmailModule } from '@/modules/email/email.module';
 
 @Module({
-  imports: [ProjectsModule, CommonModule],
+  imports: [ProjectsModule, CommonModule, EmailModule],
   providers: [TeamResolver, TeamService, UserOnProjectResolver, PermissionGuard],
   exports: [TeamService],
 })

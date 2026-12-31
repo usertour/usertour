@@ -151,12 +151,13 @@ describe('GraphQL team (e2e)', () => {
   });
 
   describe('inviteTeamMember', () => {
-    // Guarded by EmailConfigGuard (auth.email.enabled + SMTP host/port/user/pass).
+    // Guarded by EmailAuthEnabledGuard + EmailConfigGuard.
     // The team-member seat check also runs in cloud mode, so the invite is sent
     // on a fresh BUSINESS-plan project (unlimited seats) to give it runway. If
-    // SMTP is unconfigured (E0020) or delivery fails in the sandbox (E0033) the
-    // op short-circuits before persisting; both outcomes are asserted so the
-    // suite stays green regardless of env — see the spec report for the gap note.
+    // SMTP is unconfigured (E0020), email auth is disabled (E0085), or delivery
+    // fails in the sandbox (E0033) the op short-circuits before persisting; all
+    // outcomes are asserted so the suite stays green regardless of env — see
+    // the spec report for the gap note.
     it('creates an Invite row (or is blocked by email config / delivery)', async () => {
       // Isolated project so the OWNER seat + the new invite both fit, and so the
       // invite row never pollutes the shared project's getInvites assertions.
@@ -178,9 +179,10 @@ describe('GraphQL team (e2e)', () => {
       });
 
       if (res.body.errors?.length) {
-        // SMTP not configured (E0020) or delivery failed in the sandbox
-        // (E0033). Documented gap — happy path not exercised in this env.
-        expect(['E0020', 'E0033']).toContain(gqlErrorCode(res));
+        // SMTP not configured (E0020), email auth disabled (E0085), or delivery
+        // failed in the sandbox (E0033). Documented gap — happy path not
+        // exercised in this env.
+        expect(['E0020', 'E0033', 'E0085']).toContain(gqlErrorCode(res));
         await teardownProject(prisma, inviteProject.id);
         return;
       }

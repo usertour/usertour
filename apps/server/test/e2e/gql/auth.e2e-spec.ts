@@ -30,7 +30,8 @@ import { teardownProject } from './_support';
  * BullMQ jobs; the resolver returns without sending mail. We assert the resolver
  * result and the DB/Redis side effect (Register / Code rows) it commits before
  * enqueuing — never email delivery. `auth.email.enabled` and full SMTP config
- * are present in apps/server/.env, so the EmailConfigGuard on those ops passes.
+ * are present in apps/server/.env.test, so EmailAuthEnabledGuard and
+ * EmailConfigGuard on those ops pass.
  *
  * Cookie note: cookie-parser is registered only in main.ts, not in the shared
  * `configureApp` the e2e app boots with, so `context.req.cookies` is undefined

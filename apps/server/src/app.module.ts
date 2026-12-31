@@ -40,6 +40,7 @@ import { WebhooksModule } from '@/modules/webhooks/webhooks.module';
 import { FilesModule } from '@/modules/files/files.module';
 import { LicenseModule } from '@/modules/license/license.module';
 import { CommonModule } from '@/modules/common/common.module';
+import { EmailModule } from '@/modules/email/email.module';
 import { HealthModule } from '@/modules/health/health.module';
 import { AuditModule } from '@/modules/audit/audit.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
@@ -181,6 +182,7 @@ import { Logger } from '@nestjs/common';
     McpModule,
     OAuthModule,
     CommonModule,
+    EmailModule,
     HealthModule,
     AdminModule,
   ],

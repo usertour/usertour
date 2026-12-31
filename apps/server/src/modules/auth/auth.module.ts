@@ -16,6 +16,8 @@ import { TwoFactorService } from './services/two-factor.service';
 import { TwoFactorResolver } from './resolvers/two-factor.resolver';
 import { TeamModule } from '@/modules/team/team.module';
 import { CommonModule } from '@/modules/common/common.module';
+import { EmailModule } from '@/modules/email/email.module';
+import { EmailAuthEnabledGuard } from './guards/email-auth-enabled.guard';
 import { LicenseModule } from '@/modules/license/license.module';
 import { ProjectsModule } from '@/modules/projects/projects.module';
 import { BullModule } from '@nestjs/bullmq';
@@ -50,6 +52,7 @@ import { StripeModule } from '@golevelup/nestjs-stripe';
     BullModule.registerQueue({ name: QUEUE_CLEAN_EXPIRED_REFRESH_TOKENS, prefix: 'auth_cron' }),
     TeamModule,
     CommonModule,
+    EmailModule,
     LicenseModule,
     ProjectsModule,
     (StripeModule as any).externallyConfigured(StripeModule, 0),
@@ -61,6 +64,7 @@ import { StripeModule } from '@golevelup/nestjs-stripe';
     TwoFactorResolver,
     JwtStrategy,
     GqlAuthGuard,
+    EmailAuthEnabledGuard,
     PasswordService,
     GithubOauthStrategy,
     GoogleOauthStrategy,

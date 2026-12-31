@@ -13,6 +13,7 @@ import {
 import { OutboundModule } from '@/modules/outbound/outbound.module';
 import { ProjectsModule } from '@/modules/projects/projects.module';
 import { CommonModule } from '@/modules/common/common.module';
+import { EmailModule } from '@/modules/email/email.module';
 import { CohortSyncService } from './services/cohort-sync.service';
 import { ProviderConnectionService } from './sync/provider-connection.service';
 import { HubspotJournalService } from './sync/hubspot-journal.service';
@@ -46,6 +47,7 @@ import { IntegrationsService } from './services/integrations.service';
     OutboundModule,
     ProjectsModule,
     CommonModule,
+    EmailModule,
     ConfigModule,
     BizModule,
     // JwtModule (signed OAuth state for CRM connections, ADR 0013 §2).

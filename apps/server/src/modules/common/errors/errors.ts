@@ -1468,3 +1468,11 @@ export class ImageTooLargeError extends BaseError {
     this.details = { width, height, maxPixels };
   }
 }
+
+export class EmailAuthDisabledError extends BaseError {
+  code = 'E0085';
+  messageDict = {
+    en: 'Email authentication is disabled for this instance.',
+    'zh-CN': '当前实例已关闭邮箱认证。',
+  };
+}

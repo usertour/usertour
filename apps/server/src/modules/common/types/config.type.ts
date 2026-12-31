@@ -1,3 +1,5 @@
+import type { EmailConfig } from '@/modules/email/types/email-config.type';
+
 export interface Config {
   nest: {
     port: number;
@@ -27,12 +29,7 @@ export interface Config {
     schema: string;
     url: string;
   };
-  email: {
-    host: string;
-    port: number;
-    user: string;
-    pass: string;
-  };
+  email: EmailConfig;
   redis: {
     host: string;
     port: number;
@@ -84,8 +81,6 @@ export interface Config {
     };
     email: {
       enabled: boolean;
-      sender: string;
-      resendApiKey: string;
     };
     jwt: {
       secret: string;

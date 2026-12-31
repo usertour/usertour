@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
 
-import { EmailService } from '@/modules/common/services/email.service';
+import { EmailService } from '@/modules/email/services/email.service';
 import { TeamService } from '@/modules/team/services/team.service';
 
 import { gqlData, graphql } from '../auth';
@@ -56,7 +56,9 @@ describe('editor publish whitelist (gql e2e)', () => {
     // Invite delivery is stubbed: the subject is the whitelist persisted on the
     // invite row, not SMTP (which the sandbox has no route to).
     app = await createTestApp((builder) =>
-      builder.overrideProvider(EmailService).useValue({ send: async () => undefined }),
+      builder
+        .overrideProvider(EmailService)
+        .useValue({ isConfigured: true, send: async () => undefined }),
     );
     prisma = app.get(PrismaService);
 
