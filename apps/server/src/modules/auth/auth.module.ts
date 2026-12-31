@@ -7,6 +7,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthResolver } from './resolvers/auth.resolver';
 import { AuthService } from './services/auth.service';
+import { AuthEmailService } from './services/auth-email.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { PasswordService } from './services/password.service';
 import { AuthController } from './controllers/auth.controller';
@@ -58,6 +59,7 @@ import { StripeModule } from '@golevelup/nestjs-stripe';
   ],
   providers: [
     AuthService,
+    AuthEmailService,
     AuthResolver,
     TwoFactorService,
     TwoFactorResolver,
