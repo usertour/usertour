@@ -2,10 +2,10 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { configureEmailBranding } from '@usertour/emails';
 import { createTransport } from 'nodemailer';
-import { EmailConfigGuard } from '../guards/email-config.guard';
+import { EmailConfigNotSetError } from '@/modules/common/errors/errors';
 import type { SendEmailInput } from '../types/send-email-input.type';
-import type { EmailConfig } from '../utils/email-config';
-import { EmailDeliveryError } from '../utils/email-error';
+import type { EmailConfig } from '../types/email-config.type';
+import { EmailDeliveryError } from '../errors/email-delivery.error';
 import { EmailService } from './email.service';
 
 jest.mock('nodemailer', () => ({ createTransport: jest.fn() }));
@@ -15,7 +15,7 @@ const config: EmailConfig = {
   host: 'smtp.example.com',
   port: 465,
   encryption: 'auto',
-  auth: { user: 'mailer', pass: 'private-password' },
+  auth: { user: 'mailer', pass: 'mail-secret-8f3a91-password' },
   sender: 'Example <support@example.org>',
   replyTo: 'help@example.org',
 };
@@ -24,10 +24,10 @@ const makeService = (email: EmailConfig | null = config) =>
 
 const message: SendEmailInput = {
   template: 'verify-email',
-  to: 'private@example.com',
-  subject: 'Hello private name',
-  html: '<p>private link</p>',
-  text: 'private code',
+  to: 'mail-secret-8f3a91@example.com',
+  subject: 'Hello mail-secret-8f3a91 name',
+  html: '<p>mail-secret-8f3a91 link</p>',
+  text: 'mail-secret-8f3a91 code',
 };
 
 describe('EmailService', () => {
@@ -77,7 +77,9 @@ describe('EmailService', () => {
 
   it.each([
     ['auto', 465, true, false, false],
-    ['auto', 587, false, false, false],
+    ['auto', 587, false, true, false],
+    ['auto', 25, false, true, false],
+    ['auto', 2525, false, true, false],
     ['tls', 2525, true, false, false],
     ['starttls', 587, false, true, false],
     ['none', 25, false, false, true],
@@ -85,13 +87,25 @@ describe('EmailService', () => {
     'uses %s on port %i without AUTH for a relay',
     async (encryption, port, secure, requireTLS, ignoreTLS) => {
       const service = makeService({ ...config, encryption, port, auth: undefined });
-      expect(new EmailConfigGuard(service).canActivate()).toBe(true);
+      expect(service.isConfigured).toBe(true);
       await service.send(message);
       const [options] = createTransportMock.mock.calls[0];
       expect(options).toMatchObject({ port, secure, requireTLS, ignoreTLS });
       expect(options).not.toHaveProperty('auth');
     },
   );
+
+  it('requires STARTTLS before submitting credentials on port 587 by default', async () => {
+    await makeService({ ...config, port: 587 }).send(message);
+    expect(createTransportMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        auth: config.auth,
+        secure: false,
+        requireTLS: true,
+        ignoreTLS: false,
+      }),
+    );
+  });
 
   it('applies per-message overrides without changing defaults or leaking the template label', async () => {
     const service = makeService();
@@ -114,10 +128,12 @@ describe('EmailService', () => {
       html,
       text,
     });
-    expect(JSON.stringify((Logger.prototype.log as jest.Mock).mock.calls)).not.toContain('private');
+    expect(JSON.stringify((Logger.prototype.log as jest.Mock).mock.calls)).not.toContain(
+      'mail-secret-8f3a91',
+    );
   });
 
-  it.each([{ from: 'a@host,b@host' }, { replyTo: 'a@host\r\nBcc: private@host' }])(
+  it.each([{ from: 'a@host,b@host' }, { replyTo: 'a@host\r\nBcc: mail-secret-8f3a91@host' }])(
     'rejects unsafe overrides before connecting (#%#)',
     async (override) => {
       await expect(makeService().send({ ...message, ...override })).rejects.toMatchObject({
@@ -131,18 +147,16 @@ describe('EmailService', () => {
   it('disables required sends and quietly skips notifications with no SMTP settings', async () => {
     const service = makeService(null);
     expect(service.isConfigured).toBe(false);
-    expect(() => new EmailConfigGuard(service).canActivate()).toThrow(
-      expect.objectContaining({ code: 'E0020' }),
-    );
     await expect(service.sendOrLog(message)).resolves.toBeUndefined();
     expect(Logger.prototype.error).not.toHaveBeenCalled();
-    await expect(service.send(message)).rejects.toMatchObject({ code: 'SMTP_NOT_CONFIGURED' });
+    await expect(service.send(message)).rejects.toBeInstanceOf(EmailConfigNotSetError);
+    expect(Logger.prototype.error).not.toHaveBeenCalled();
     expect(createTransportMock).not.toHaveBeenCalled();
   });
 
   it('throws only a sanitized error and logs bounded fields for a rejection', async () => {
-    const cause = Object.assign(new Error('private@example.com'), {
-      response: '550 private@example.com',
+    const cause = Object.assign(new Error('mail-secret-8f3a91@example.com'), {
+      response: '550 mail-secret-8f3a91@example.com',
       responseCode: 550,
       command: 'RCPT TO',
       code: 'EENVELOPE',
@@ -167,8 +181,13 @@ describe('EmailService', () => {
       }),
     );
     expect(
-      JSON.stringify([failure, failure.stack, (Logger.prototype.error as jest.Mock).mock.calls]),
-    ).not.toContain('private');
+      JSON.stringify([
+        failure,
+        failure.message,
+        failure.stack,
+        (Logger.prototype.error as jest.Mock).mock.calls,
+      ]),
+    ).not.toContain('mail-secret-8f3a91');
   });
 
   it('logs an ambiguous result once and lets best-effort notifications finish', async () => {

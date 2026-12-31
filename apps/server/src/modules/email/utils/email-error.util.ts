@@ -1,6 +1,13 @@
 import { getSystemErrorName } from 'node:util';
 
-type DeliveryCategory = 'transient' | 'permanent' | 'unknown';
+import { EmailDeliveryError } from '../errors/email-delivery.error';
+
+type SmtpFailure = NodeJS.ErrnoException & {
+  command?: string;
+  responseCode?: number;
+  library?: string;
+  reason?: string;
+};
 
 const networkCodes = ['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN'];
 const permanentCodes = ['EAUTH', 'EENVELOPE', 'ETLS', 'EMESSAGE', 'ENOTFOUND'];
@@ -34,25 +41,48 @@ const commands = new Set([
   'QUIT',
 ]);
 
-/** Only allowlisted diagnostics can leave the transport, including through error stacks. */
-export class EmailDeliveryError extends Error {
-  constructor(
-    readonly category: DeliveryCategory,
-    readonly code: string,
-    readonly command?: string,
-    readonly responseCode?: number,
-  ) {
-    super(`Email delivery ${category}: ${code}`);
-    this.name = 'EmailDeliveryError';
-  }
+const tlsCodes = new Set([
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'CERT_HAS_EXPIRED',
+  'CERT_NOT_YET_VALID',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'UNABLE_TO_GET_ISSUER_CERT',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+  'ERR_SSL_WRONG_VERSION_NUMBER',
+  'ERR_SSL_UNSUPPORTED_PROTOCOL',
+  'ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION',
+]);
 
-  get retryable(): boolean {
-    return this.category === 'transient';
+// Nodemailer can replace a certificate error's code with ESOCKET. Match only
+// known transport diagnostics, never forward the original message or reason.
+function isTlsConfigurationError(error: SmtpFailure): boolean {
+  if (tlsCodes.has(error.code)) return true;
+  const message = typeof error.message === 'string' ? error.message : '';
+  if (error.code === 'ECONNECTION' && error.command === 'EHLO') {
+    return message.startsWith('EHLO failed but HELO does not support required STARTTLS');
   }
+  if (error.code !== 'ESOCKET' && error.code !== 'ECONNECTION') return false;
+  if (
+    /self[- ]signed certificate|certificate (?:has expired|is not yet valid)|unable to (?:verify the first certificate|get (?:local )?issuer certificate)|does not match certificate/i.test(
+      message,
+    )
+  ) {
+    return true;
+  }
+  // An unexpected EOF can occur after DATA even over TLS. An SSL library
+  // name by itself doesn't establish that the handshake failed.
+  const reason =
+    error.library === 'SSL routines' && typeof error.reason === 'string' ? error.reason : '';
+  return /wrong version number|unsupported protocol|alert protocol version|no shared cipher|alert handshake failure/i.test(
+    `${reason} ${message}`,
+  );
 }
 
 // Nodemailer overwrites the original system code with ESOCKET or EDNS.
-function readCode(error: NodeJS.ErrnoException): string {
+function readCode(error: SmtpFailure): string {
+  if (isTlsConfigurationError(error)) return 'ETLS';
   if (
     (error.code === 'ESOCKET' || error.code === 'EDNS') &&
     Number.isSafeInteger(error.errno) &&
@@ -73,10 +103,7 @@ function readCode(error: NodeJS.ErrnoException): string {
 
 export function classifyEmailError(cause: unknown): EmailDeliveryError {
   if (cause instanceof EmailDeliveryError) return cause;
-  const error = (cause ?? {}) as NodeJS.ErrnoException & {
-    command?: string;
-    responseCode?: number;
-  };
+  const error = (cause ?? {}) as SmtpFailure;
   const code = readCode(error);
   const command = commands.has(error.command) ? error.command : undefined;
   const status = error.responseCode;

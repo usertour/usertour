@@ -16,6 +16,7 @@ import {
   ProjectNotFoundError,
   TooManyProjectDeletionAttemptsError,
 } from '@/modules/common/errors/errors';
+import { emailErrorFields } from '@/modules/email/utils/email-log.util';
 import { EmailService } from '@/modules/email/services/email.service';
 import { RedisService } from '@/modules/common/services/redis.service';
 
@@ -257,8 +258,12 @@ export class ProjectDeletionService {
           this.emailService.sendOrLog({ template: 'project-deleted', to, ...rendered }),
         ),
       );
-    } catch {
-      this.logger.error({ event: 'project.deletion.notification_failed', projectId });
+    } catch (error) {
+      this.logger.error({
+        event: 'project.deletion.notification_failed',
+        projectId,
+        ...emailErrorFields(error),
+      });
     }
   }
 

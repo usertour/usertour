@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
-import { isSingleMailbox, parseEmailConfig } from './email-config';
+import { parseEmailConfig } from './email-config.util';
+import { isSingleMailbox } from './is-single-mailbox.util';
 
 describe('SMTP configuration', () => {
   beforeEach(() => {
@@ -68,6 +69,51 @@ describe('SMTP configuration', () => {
     expect(Logger.warn).not.toHaveBeenCalled();
   });
 
+  it.each(['\r', '\n', '\r\n'])(
+    'rejects line breaks before trimming SMTP credentials (%j)',
+    (lineBreak) => {
+      for (const key of ['EMAIL_USER', 'EMAIL_PASS']) {
+        const env = {
+          EMAIL_HOST: 'mail',
+          EMAIL_USER: 'user',
+          EMAIL_PASS: 'password',
+          [key]: `smtp-test-8f3a91${lineBreak}`,
+        };
+        expect(() => parseEmailConfig(env)).toThrow(key);
+      }
+      expect(() => parseEmailConfig({ EMAIL_USER: lineBreak })).toThrow('EMAIL_USER');
+      expect(JSON.stringify((Logger.error as jest.Mock).mock.calls)).not.toContain(
+        'smtp-test-8f3a91',
+      );
+    },
+  );
+
+  it('reports all invalid settings together without their values', () => {
+    const secret = 'smtp-test-8f3a91';
+    const env = {
+      EMAIL_HOST: 'smtp://bad',
+      EMAIL_PORT: '0',
+      EMAIL_ENCRYPTION: secret,
+      EMAIL_USER: `${secret}\n`,
+      EMAIL_PASS: `${secret}\r`,
+      EMAIL_SENDER: secret,
+      EMAIL_REPLY_TO: secret,
+    };
+    let reason = '';
+    try {
+      parseEmailConfig(env);
+    } catch (error) {
+      reason = (error as Error).message;
+    }
+    expect(Logger.error).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify((Logger.error as jest.Mock).mock.calls);
+    for (const key of Object.keys(env)) {
+      expect(logged).toContain(key);
+      expect(reason).toContain(key);
+    }
+    expect(reason + logged).not.toContain(secret);
+  });
+
   it.each(['localhost', 'smtp-relay', '127.0.0.1', '::1'])('allows a relay at %s', (host) => {
     const config = parseEmailConfig({ EMAIL_HOST: host, EMAIL_SENDER: 'test@localhost' });
     expect(config.host).toBe(host);
@@ -75,9 +121,9 @@ describe('SMTP configuration', () => {
   });
 
   it.each([
-    { EMAIL_USER: 'mailer', EMAIL_PASS: 'private-password' },
+    { EMAIL_USER: 'mailer', EMAIL_PASS: 'smtp-test-8f3a91-password' },
     { EMAIL_HOST: 'smtp', EMAIL_USER: 'mailer' },
-    { EMAIL_HOST: 'smtp', EMAIL_PASS: 'private-password' },
+    { EMAIL_HOST: 'smtp', EMAIL_PASS: 'smtp-test-8f3a91-password' },
     { EMAIL_HOST: 'smtp://smtp.example.org' },
     { EMAIL_HOST: 'smtp.example.org:465' },
     { EMAIL_HOST: 'bad host' },
@@ -88,7 +134,7 @@ describe('SMTP configuration', () => {
       EMAIL_PORT,
     })),
     { EMAIL_HOST: 'smtp', EMAIL_SENDER: 'bad' },
-    { EMAIL_HOST: 'smtp', EMAIL_REPLY_TO: 'user@test\r\nBcc: private@host' },
+    { EMAIL_HOST: 'smtp', EMAIL_REPLY_TO: 'user@test\r\nBcc: smtp-test-8f3a91@host' },
     { EMAIL_HOST: 'smtp', EMAIL_SENDER: '\r' },
   ])('rejects broken active settings before the app starts (#%#)', (env) => {
     expect(() => parseEmailConfig(env)).toThrow('Invalid SMTP configuration');
@@ -96,7 +142,9 @@ describe('SMTP configuration', () => {
       expect.objectContaining({ event: 'email.config.invalid' }),
       'EmailConfig',
     );
-    expect(JSON.stringify((Logger.error as jest.Mock).mock.calls)).not.toContain('private');
+    expect(JSON.stringify((Logger.error as jest.Mock).mock.calls)).not.toContain(
+      'smtp-test-8f3a91',
+    );
   });
 });
 

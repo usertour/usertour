@@ -1,4 +1,4 @@
-import type { EmailConfig } from '@/modules/email/utils/email-config';
+import type { EmailConfig } from '@/modules/email/types/email-config.type';
 
 export interface Config {
   nest: {

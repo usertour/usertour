@@ -1,3 +1,4 @@
+import { emailErrorFields } from '@/modules/email/utils/email-log.util';
 import { EmailService } from '@/modules/email/services/email.service';
 import { renderResetPasswordEmail, renderVerifyEmail } from '@usertour/emails';
 import {
@@ -904,8 +905,8 @@ export class AuthService implements OnModuleInit {
       });
       await this.addSendMagicLinkEmailJob(result.id);
       return result;
-    } catch {
-      this.logger.error({ event: 'auth.magic_link.create_failed' });
+    } catch (error) {
+      this.logger.error({ event: 'auth.magic_link.create_failed', ...emailErrorFields(error) });
       throw new UnknownError();
     }
   }
@@ -921,8 +922,8 @@ export class AuthService implements OnModuleInit {
     try {
       await this.addSendMagicLinkEmailJob(data.id);
       return data;
-    } catch {
-      this.logger.error({ event: 'auth.magic_link.resend_failed' });
+    } catch (error) {
+      this.logger.error({ event: 'auth.magic_link.resend_failed', ...emailErrorFields(error) });
       throw new UnknownError();
     }
   }
@@ -1329,8 +1330,11 @@ export class AuthService implements OnModuleInit {
     });
 
     // Best-effort: password is already committed, don't fail the request on a Redis hiccup.
-    await this.clearPasswordFailures(user.email).catch(() =>
-      this.logger.warn({ event: 'auth.password_failures.clear_failed' }),
+    await this.clearPasswordFailures(user.email).catch((error) =>
+      this.logger.warn({
+        event: 'auth.password_failures.clear_failed',
+        ...emailErrorFields(error),
+      }),
     );
 
     return { success: true };

@@ -1,11 +1,4 @@
-export type EmailTemplate =
-  | 'verify-email'
-  | 'reset-password'
-  | 'invite-team-member'
-  | 'project-deletion-code'
-  | 'project-deleted'
-  | 'webhook-auto-disabled'
-  | 'integration-auto-disabled';
+import type { EmailTemplate } from './email-template.type';
 
 export interface SendEmailInput {
   /** Stable diagnostic label. Subjects and message bodies may contain private data. */

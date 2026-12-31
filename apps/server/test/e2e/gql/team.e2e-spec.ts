@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from 'nestjs-prisma';
 
 import { EmailService } from '@/modules/email/services/email.service';
-import { EmailDeliveryError } from '@/modules/email/utils/email-error';
+import { EmailDeliveryError } from '@/modules/email/errors/email-delivery.error';
 import { graphql, gqlData, gqlErrorCode } from '../auth';
 import { createTestApp } from '../create-test-app';
 import {

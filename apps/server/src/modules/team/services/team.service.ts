@@ -9,6 +9,7 @@ import {
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from 'nestjs-prisma';
+import { emailErrorFields } from '@/modules/email/utils/email-log.util';
 import { EmailService } from '@/modules/email/services/email.service';
 import { renderInviteTeamMemberEmail } from '@usertour/emails';
 import { avatarFiles } from '@/modules/files/utils/avatar-file.util';
@@ -311,12 +312,16 @@ export class TeamService {
     // for consistency with the accept / cancel paths.
     try {
       await this.sendInviteEmail(result.code, email, sender.name, project.name, name);
-    } catch {
+    } catch (error) {
       await this.prisma.invite.update({
         where: { id: result.id },
         data: { deleted: true },
       });
-      this.logger.error({ event: 'team.invite.delivery_failed', projectId });
+      this.logger.error({
+        event: 'team.invite.delivery_failed',
+        projectId,
+        ...emailErrorFields(error),
+      });
       throw new InvitationDeliveryFailedError();
     }
   }

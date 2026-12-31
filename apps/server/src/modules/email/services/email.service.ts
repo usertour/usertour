@@ -3,8 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { configureEmailBranding } from '@usertour/emails';
 import { type Transporter, createTransport } from 'nodemailer';
 import type { SendEmailInput } from '../types/send-email-input.type';
-import { type EmailConfig, isSingleMailbox } from '../utils/email-config';
-import { EmailDeliveryError, classifyEmailError } from '../utils/email-error';
+import { EmailConfigNotSetError } from '@/modules/common/errors/errors';
+import { EmailDeliveryError } from '../errors/email-delivery.error';
+import type { EmailConfig } from '../types/email-config.type';
+import { emailErrorFields } from '../utils/email-log.util';
+import { classifyEmailError } from '../utils/email-error.util';
+import { isSingleMailbox } from '../utils/is-single-mailbox.util';
 
 @Injectable()
 export class EmailService implements OnApplicationShutdown {
@@ -29,11 +33,13 @@ export class EmailService implements OnApplicationShutdown {
     // Sending on an already closed pool can leave the promise pending forever.
     if (this.closed) throw new EmailDeliveryError('transient', 'SMTP_TRANSPORT_CLOSED');
     const { host, port, encryption, auth } = config;
+    const secure = encryption === 'tls' || (encryption === 'auto' && port === 465);
     this.transporter ??= createTransport({
       host,
       port,
-      secure: encryption === 'tls' || (encryption === 'auto' && port === 465),
-      requireTLS: encryption === 'starttls',
+      secure,
+      // Authentication and message submission must wait for TLS unless explicitly disabled.
+      requireTLS: !secure && encryption !== 'none',
       ignoreTLS: encryption === 'none',
       ...(auth && { auth }),
       pool: true,
@@ -57,8 +63,8 @@ export class EmailService implements OnApplicationShutdown {
     const start = Date.now();
     const { template, to, subject, html, text } = input;
     const config = this.config;
+    if (!config) throw new EmailConfigNotSetError();
     try {
-      if (!config) throw new EmailDeliveryError('permanent', 'SMTP_NOT_CONFIGURED');
       const from = input.from ?? config.sender;
       const replyTo = input.replyTo ?? config.replyTo;
       if (!isSingleMailbox(from) || (replyTo !== undefined && !isSingleMailbox(replyTo))) {
@@ -79,13 +85,9 @@ export class EmailService implements OnApplicationShutdown {
       this.logger.error({
         event: error.category === 'unknown' ? 'email.send.unknown' : 'email.send.failed',
         template,
-        host: config?.host,
-        port: config?.port,
-        code: error.code,
-        command: error.command,
-        responseCode: error.responseCode,
-        category: error.category,
-        retryable: error.retryable,
+        host: config.host,
+        port: config.port,
+        ...emailErrorFields(error),
         durationMs: Date.now() - start,
       });
       throw error;

@@ -1,3 +1,4 @@
+import { emailErrorFields } from '@/modules/email/utils/email-log.util';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
@@ -9,6 +10,16 @@ import {
   QUEUE_SEND_RESET_PASSWORD_EMAIL,
 } from '../constants/auth-queues.constant';
 import { AuthService } from '../services/auth.service';
+
+function emailJobFailure(job: Job, template: 'verify-email' | 'reset-password', error: unknown) {
+  return {
+    event: 'email.job.failed',
+    template,
+    attempt: job.attemptsMade + 1,
+    maxAttempts: job.opts.attempts || 1,
+    ...emailErrorFields(error),
+  };
+}
 
 @Processor(QUEUE_SEND_MAGIC_LINK_EMAIL)
 export class SendMagicLinkEmailProcessor extends WorkerHost {
@@ -22,8 +33,8 @@ export class SendMagicLinkEmailProcessor extends WorkerHost {
     const { sessionId } = job.data;
     try {
       await this.authService.processMagicLinkEmail(sessionId);
-    } catch {
-      this.logger.error({ event: 'email.job.failed', template: 'verify-email' });
+    } catch (error) {
+      this.logger.error(emailJobFailure(job, 'verify-email', error));
     }
   }
 }
@@ -40,8 +51,8 @@ export class SendResetPasswordEmailProcessor extends WorkerHost {
     const { sessionId } = job.data;
     try {
       await this.authService.sendResetPasswordEmailBySessionId(sessionId);
-    } catch {
-      this.logger.error({ event: 'email.job.failed', template: 'reset-password' });
+    } catch (error) {
+      this.logger.error(emailJobFailure(job, 'reset-password', error));
     }
   }
 }

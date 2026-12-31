@@ -4,7 +4,7 @@ import { Logger } from '@nestjs/common';
 import { isHttpUrl } from '@usertour/helpers';
 import { z } from 'zod';
 
-import { parseEmailConfig } from '@/modules/email/utils/email-config';
+import { parseEmailConfig } from '@/modules/email/utils/email-config.util';
 import type { Config } from '../types/config.type';
 
 const DEFAULT_PROJECT_DELETION_GRACE_DAYS = 7;
