@@ -9,8 +9,8 @@ import {
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from 'nestjs-prisma';
-import { EmailService } from '@/modules/common/services/email.service';
-import { type SendEmailInput } from '@/modules/common/types/send-email-input.type';
+import { emailErrorFields } from '@/modules/email/utils/email-log.util';
+import { EmailService } from '@/modules/email/services/email.service';
 import { renderInviteTeamMemberEmail } from '@usertour/emails';
 import { avatarFiles } from '@/modules/files/utils/avatar-file.util';
 import { ConfigService } from '@nestjs/config';
@@ -317,20 +317,13 @@ export class TeamService {
         where: { id: result.id },
         data: { deleted: true },
       });
-      this.logger.error(
-        `Failed to send invite email to ${email} for project ${projectId}: ${
-          (error as Error).message
-        }`,
-      );
+      this.logger.error({
+        event: 'team.invite.delivery_failed',
+        projectId,
+        ...emailErrorFields(error),
+      });
       throw new InvitationDeliveryFailedError();
     }
-  }
-
-  async sendEmail(data: SendEmailInput) {
-    // Shared transport (shared/EmailService) — the module-local createTransport
-    // copy predated the extraction. Throwing variant on purpose: an invite the
-    // user just asked for must fail loudly, not skip silently.
-    return await this.emailService.send(data);
   }
 
   async sendInviteEmail(
@@ -348,8 +341,8 @@ export class TeamService {
       url,
     });
 
-    return await this.sendEmail({
-      from: this.configService.get('auth.email.sender'),
+    return this.emailService.send({
+      template: 'invite-team-member',
       to: email,
       ...rendered,
     });
