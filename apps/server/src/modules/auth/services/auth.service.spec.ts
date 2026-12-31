@@ -16,7 +16,6 @@ import {
   QUEUE_SEND_RESET_PASSWORD_EMAIL,
 } from '../constants/auth-queues.constant';
 import { AuditService } from '@/modules/audit/services/audit.service';
-import { EmailService } from '@/modules/email/services/email.service';
 import { RedisService } from '@/modules/common/services/redis.service';
 import { TeamService } from '@/modules/team/services/team.service';
 import { ProjectsService } from '@/modules/projects/services/projects.service';
@@ -119,7 +118,6 @@ describe('AuthService', () => {
         { provide: RedisService, useValue: redis },
         { provide: TwoFactorService, useValue: twoFactor },
         { provide: AuditService, useValue: { record: jest.fn() } },
-        { provide: EmailService, useValue: { send: jest.fn(), sendOrLog: jest.fn() } },
         { provide: getQueueToken(QUEUE_SEND_MAGIC_LINK_EMAIL), useValue: noopQueue },
         { provide: getQueueToken(QUEUE_SEND_RESET_PASSWORD_EMAIL), useValue: noopQueue },
         { provide: getQueueToken(QUEUE_CLEAN_EXPIRED_REFRESH_TOKENS), useValue: noopQueue },

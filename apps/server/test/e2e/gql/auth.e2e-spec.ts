@@ -1,10 +1,17 @@
+import { getQueueToken } from '@nestjs/bullmq';
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
+import type { Queue } from 'bullmq';
 import { PrismaService } from 'nestjs-prisma';
 
 import { EmailService } from '@/modules/email/services/email.service';
+import { AuthEmailService } from '@/modules/auth/services/auth-email.service';
 import { AuthService } from '@/modules/auth/services/auth.service';
+import {
+  QUEUE_SEND_MAGIC_LINK_EMAIL,
+  QUEUE_SEND_RESET_PASSWORD_EMAIL,
+} from '@/modules/auth/constants/auth-queues.constant';
 
 import { graphql, gqlData, gqlErrorCode, signToken } from '../auth';
 import { createTestApp } from '../create-test-app';
@@ -28,11 +35,8 @@ import { teardownProject } from './_support';
  * is asserted only as the error path it hits — it never creates a system admin,
  * so it cannot pollute global instance state (see its describe block).
  *
- * Email ops (createMagicLink / resendMagicLink / resetUserPassword) enqueue
- * BullMQ jobs; the resolver returns without sending mail. We assert the resolver
- * result and the DB/Redis side effect (Register / Code rows) it commits before
- * enqueuing — never email delivery. `auth.email.enabled` and full SMTP config
- * are present in apps/server/.env.test, so both email guards pass.
+ * Spy on the two email producers so the intentionally unreachable test SMTP
+ * server cannot leave delayed retries on another suite's shared Redis queue.
  *
  * Cookie note: cookie-parser is registered only in main.ts, not in the shared
  * `configureApp` the e2e app boots with, so `context.req.cookies` is undefined
@@ -45,6 +49,8 @@ describe('GraphQL auth (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let authService: AuthService;
+  let magicLink: Queue;
+  let resetPassword: Queue;
   const userIds: string[] = [];
   const projectIds: string[] = [];
 
@@ -54,11 +60,16 @@ describe('GraphQL auth (e2e)', () => {
 
   beforeAll(async () => {
     app = await createTestApp();
+    magicLink = app.get(getQueueToken(QUEUE_SEND_MAGIC_LINK_EMAIL));
+    resetPassword = app.get(getQueueToken(QUEUE_SEND_RESET_PASSWORD_EMAIL));
+    jest.spyOn(magicLink, 'add').mockResolvedValue(undefined);
+    jest.spyOn(resetPassword, 'add').mockResolvedValue(undefined);
     prisma = app.get(PrismaService);
     authService = app.get(AuthService);
   }, 60000);
 
   afterAll(async () => {
+    jest.restoreAllMocks();
     if (prisma) {
       for (const projectId of projectIds) {
         await teardownProject(prisma, projectId);
@@ -388,6 +399,16 @@ describe('GraphQL auth (e2e)', () => {
 
       const row = await prisma.register.findUnique({ where: { id: register.id } });
       expect(row).toMatchObject({ email, processed: false });
+      expect(magicLink.add).toHaveBeenCalledWith(
+        'sendMagicLinkEmail',
+        { sessionId: register.id },
+        expect.objectContaining({
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: { age: 3600, count: 1000 },
+          removeOnFail: { age: 86400, count: 1000 },
+        }),
+      );
       // Clean up the Register row we created (no FK, safe to delete by id).
       await prisma.register.deleteMany({ where: { id: register.id } });
     });
@@ -416,6 +437,11 @@ describe('GraphQL auth (e2e)', () => {
 
       const result = gqlData(await resendMagicLink(register.id)).resendMagicLink;
       expect(result).toMatchObject({ id: register.id, email });
+      expect(magicLink.add).toHaveBeenCalledWith(
+        'sendMagicLinkEmail',
+        { sessionId: register.id },
+        expect.objectContaining({ attempts: 3 }),
+      );
 
       await prisma.register.deleteMany({ where: { id: register.id } });
     });
@@ -423,6 +449,19 @@ describe('GraphQL auth (e2e)', () => {
     it('errors for an unknown register id', async () => {
       const res = await resendMagicLink('does-not-exist');
       expect(res.body.errors?.length).toBeGreaterThan(0);
+    });
+
+    it('rejects expired sessions before enqueueing a resend', async () => {
+      const register = await prisma.register.create({
+        data: { email: 'expired@test.local', createdAt: new Date(Date.now() - 3_601_000) },
+      });
+      try {
+        jest.mocked(magicLink.add).mockClear();
+        expect(gqlErrorCode(await resendMagicLink(register.id))).toBe('E0008');
+        expect(magicLink.add).not.toHaveBeenCalled();
+      } finally {
+        await prisma.register.deleteMany({ where: { id: register.id } });
+      }
     });
   });
 
@@ -454,6 +493,48 @@ describe('GraphQL auth (e2e)', () => {
       const code = await prisma.code.findFirst({ where: { userId: user.id } });
       expect(code).not.toBeNull();
       expect(code?.expiresAt?.getTime()).toBeGreaterThan(Date.now());
+      expect(resetPassword.add).toHaveBeenCalledWith(
+        'sendResetPasswordEmail',
+        { sessionId: code.id },
+        expect.objectContaining({
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: true,
+          removeOnFail: true,
+        }),
+      );
+    });
+
+    it('rechecks the reset code and account between attempts and rejects replay', async () => {
+      const user = await trackUser({ password: await hashPassword('ResetMe123!') });
+      const worker = app.get(AuthEmailService);
+      const send = jest.spyOn(app.get(EmailService), 'send').mockResolvedValue(undefined);
+      try {
+        await resetUserPassword(user.email!);
+        const original = await prisma.code.findFirstOrThrow({ where: { userId: user.id } });
+        await prisma.user.update({ where: { id: user.id }, data: { disabled: true } });
+        await worker.sendResetPassword(original.id);
+        await prisma.user.update({ where: { id: user.id }, data: { disabled: false } });
+        await prisma.code.delete({ where: { id: original.id } });
+        const replacement = await prisma.code.create({
+          data: { userId: user.id, expiresAt: new Date(Date.now() + 60_000) },
+        });
+        await worker.sendResetPassword(original.id);
+        expect(send).not.toHaveBeenCalled();
+
+        await worker.sendResetPassword(replacement.id);
+        await worker.sendResetPassword(replacement.id);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send).toHaveBeenCalledWith(
+          expect.objectContaining({
+            to: user.email,
+            template: 'reset-password',
+            html: expect.stringContaining(replacement.id),
+          }),
+        );
+      } finally {
+        send.mockRestore();
+      }
     });
 
     it('returns success for an unknown email without creating a Code', async () => {
