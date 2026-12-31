@@ -26,6 +26,13 @@ Default to `staging` for internal work unless the user specifies another base. V
 - Check migrations for compatibility with existing data. Keep destructive database operations out of routine validation.
 - Follow [the ADR conventions](docs/adr/README.md). Supersede accepted decisions in a new record.
 
+## Documentation
+
+- Maintain user guides, API and SDK usage, self-hosting instructions, and troubleshooting in [usertour/docs](https://github.com/usertour/docs), usually checked out at `../docs`. Verify the remote before editing. If the checkout is unavailable, report the outstanding docs work.
+- Keep engineering notes in this repository under `docs/adr/`, `docs/architecture/`, and `docs/conventions/`. Link from the README and `.env.example` files to [docs.usertour.io](https://docs.usertour.io) instead of copying full guides here.
+- When behavior or configuration changes, check the relevant public pages and examples against the implementation. For environment variables, update `open-source/env.mdx` in the docs repository with defaults and upgrade notes. Prefer existing pages, check `docs.json` navigation for new pages, and run `mint validate` and `mint broken-links` there.
+- For cross-repository changes, verify each repository's base branch separately. Cross-link the product and documentation PRs and note any release timing requirements.
+
 ## Configuration and deployment modes
 
 - Share code paths across Cloud and self-hosted deployments. Prefer explicit configuration or capability checks for behavior that can vary within either deployment mode.
