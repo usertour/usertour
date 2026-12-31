@@ -39,7 +39,7 @@ docker compose up -d
 Visit http://localhost:8011 to start using Usertour.
 
 See the [self-hosting guide](https://docs.usertour.io/open-source/self-hosting/) and
-[configure SMTP](docs/self-hosting/email.md) for verification links, password resets and team invitations.
+[configure SMTP](https://docs.usertour.io/open-source/env#smtp-email) for verification links, password resets and team invitations.
 
 ### One Click Deployment
 
