@@ -1,6 +1,4 @@
-import { EmailService } from '@/modules/common/services/email.service';
-import { type SendEmailInput } from '@/modules/common/types/send-email-input.type';
-import { renderResetPasswordEmail, renderVerifyEmail } from '@usertour/emails';
+import { emailErrorFields } from '@/modules/email/utils/email-log.util';
 import {
   getDefaultSegments,
   initialization,
@@ -55,6 +53,13 @@ import { TeamService } from '@/modules/team/services/team.service';
 import { ProjectsService } from '@/modules/projects/services/projects.service';
 import { RolesScopeEnum } from '../decorators/roles.decorator';
 import {
+  EMAIL_COOLDOWN_SECONDS,
+  REGISTER_REUSE_WINDOW_MS,
+  RESET_CODE_TTL_MS,
+} from '../constants/auth-email.constant';
+import {
+  MAGIC_LINK_JOB_OPTIONS,
+  RESET_PASSWORD_JOB_OPTIONS,
   QUEUE_SEND_MAGIC_LINK_EMAIL,
   QUEUE_SEND_RESET_PASSWORD_EMAIL,
   QUEUE_CLEAN_EXPIRED_REFRESH_TOKENS,
@@ -64,10 +69,6 @@ import { Queue } from 'bullmq';
 import { RedisService } from '@/modules/common/services/redis.service';
 import { LockReleaseFn } from '@/modules/common/types/lock-release-fn.type';
 
-const EMAIL_COOLDOWN_MS = 60 * 1000; // 60 seconds - minimum interval between email sends
-const EMAIL_COOLDOWN_SECONDS = EMAIL_COOLDOWN_MS / 1000;
-const REGISTER_REUSE_WINDOW_MS = 60 * 60 * 1000; // 1 hour — caps the window a leaked magic link can be reused
-const EMAIL_LOCK_KEY_PREFIX = 'magic-link-email:';
 const RESET_EMAIL_COOLDOWN_KEY_PREFIX = 'reset-email-cooldown:';
 const SETUP_SYSTEM_ADMIN_LOCK_KEY = 'setup-system-admin';
 const PASSWORD_LOCKOUT_WINDOW_SECONDS = 10 * 60; // 10 minutes
@@ -82,7 +83,6 @@ interface SsoProvisionContext {
   defaultRole: string;
   allowedDomains: string[];
 }
-const RESET_CODE_TTL_MS = 60 * 60 * 1000; // 1 hour — the common industry TTL for reset links
 
 /** Invite.allowedEnvironmentIds (JsonB) -> the membership restriction to copy on accept. */
 const inviteEnvScope = (invite: { allowedEnvironmentIds?: unknown }): string[] | null =>
@@ -107,7 +107,6 @@ export class AuthService implements OnModuleInit {
     private readonly redisService: RedisService,
     private readonly twoFactorService: TwoFactorService,
     private readonly audit: AuditService,
-    private readonly emailService: EmailService,
     @InjectQueue(QUEUE_SEND_MAGIC_LINK_EMAIL) private emailQueue: Queue,
     @InjectQueue(QUEUE_SEND_RESET_PASSWORD_EMAIL) private resetPasswordQueue: Queue,
     @InjectQueue(QUEUE_CLEAN_EXPIRED_REFRESH_TOKENS)
@@ -371,14 +370,14 @@ export class AuthService implements OnModuleInit {
     // provider could OAuth-log-in as the matching local user.
     const verifiedFlag = emails[0].verified as boolean | string | undefined;
     if (verifiedFlag === false || verifiedFlag === 'false') {
-      this.logger.warn(`OAuth email not verified for ${provider} email=${email}`);
+      this.logger.warn(`OAuth email not verified for ${provider}`);
       throw new OAuthError();
     }
 
     // Return user if this email has been registered
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (user) {
-      this.logger.log(`user ${user.id} already registered for email ${email}`);
+      this.logger.log(`user ${user.id} already registered`);
       await this.linkOAuthAccount(user.id, provider, id, accessToken, refreshToken);
       // inviteCode is not empty, join project
       if (inviteCode) {
@@ -515,7 +514,7 @@ export class AuthService implements OnModuleInit {
     // Reject when the IdP explicitly says the mailbox is unverified.
     const verifiedFlag = emails[0].verified;
     if (verifiedFlag === false || verifiedFlag === 'false') {
-      this.logger.warn(`SSO email not verified for ${provider} email=${email}`);
+      this.logger.warn(`SSO email not verified for ${provider}`);
       throw new OAuthError();
     }
 
@@ -634,12 +633,12 @@ export class AuthService implements OnModuleInit {
     }
     if (!ssoContext.autoProvision) {
       this.logger.warn(
-        `SSO rejected: ${email} has no invite and auto-provisioning is off for project ${ssoContext.projectId}`,
+        `SSO rejected: no invite and auto-provisioning is off for project ${ssoContext.projectId}`,
       );
       throw new SsoAccessDeniedError();
     }
     if (!this.isEmailDomainAllowed(email, ssoContext.allowedDomains)) {
-      this.logger.warn(`SSO rejected: domain of ${email} not in allow-list`);
+      this.logger.warn('SSO rejected: domain not in allow-list');
       throw new SsoAccessDeniedError();
     }
     return ssoContext.defaultRole;
@@ -884,7 +883,7 @@ export class AuthService implements OnModuleInit {
         where: {
           email,
           createdAt: {
-            gte: new Date(Date.now() - REGISTER_REUSE_WINDOW_MS),
+            gt: new Date(Date.now() - REGISTER_REUSE_WINDOW_MS),
           },
         },
         orderBy: { createdAt: 'desc' },
@@ -892,7 +891,6 @@ export class AuthService implements OnModuleInit {
 
       // If a recent record exists, reuse it and trigger email job
       if (existingRegister) {
-        this.logger.log(`Reusing existing register record for email: ${email}`);
         await this.addSendMagicLinkEmailJob(existingRegister.id);
         return existingRegister;
       }
@@ -907,7 +905,7 @@ export class AuthService implements OnModuleInit {
       await this.addSendMagicLinkEmailJob(result.id);
       return result;
     } catch (error) {
-      this.logger.error(`Failed to create magic link for email: ${email}`, error);
+      this.logger.error({ event: 'auth.magic_link.create_failed', ...emailErrorFields(error) });
       throw new UnknownError();
     }
   }
@@ -916,7 +914,7 @@ export class AuthService implements OnModuleInit {
     await this.ensureUserRegistrationAllowed();
 
     const data = await this.prisma.register.findUnique({ where: { id } });
-    if (!data) {
+    if (!data || data.createdAt.getTime() + REGISTER_REUSE_WINDOW_MS <= Date.now()) {
       throw new InvalidVerificationSession();
     }
 
@@ -924,82 +922,13 @@ export class AuthService implements OnModuleInit {
       await this.addSendMagicLinkEmailJob(data.id);
       return data;
     } catch (error) {
-      this.logger.error(`Failed to resend magic link for registerId: ${id}`, error);
+      this.logger.error({ event: 'auth.magic_link.resend_failed', ...emailErrorFields(error) });
       throw new UnknownError();
     }
   }
 
-  async sendResetPasswordEmailBySessionId(sessionId: string) {
-    const data = await this.prisma.code.findUnique({ where: { id: sessionId } });
-    if (!data) {
-      throw new InvalidVerificationSession();
-    }
-    const user = await this.prisma.user.findUnique({ where: { id: data.userId } });
-    if (!user) {
-      throw new AccountNotFoundError();
-    }
-    await this.sendResetPasswordEmail(sessionId, user.email, user.name);
-  }
-
-  async addSendResetPasswordEmailJob(sessionId: string) {
-    await this.resetPasswordQueue.add('sendResetPasswordEmail', { sessionId });
-  }
-
-  async processMagicLinkEmail(sessionId: string) {
-    const current = await this.prisma.register.findUnique({ where: { id: sessionId } });
-    if (!current) {
-      throw new InvalidVerificationSession();
-    }
-
-    // Acquire distributed lock to prevent concurrent email sending for the same email
-    const emailHash = createHash('md5').update(current.email).digest('hex');
-    const lockKey = `${EMAIL_LOCK_KEY_PREFIX}${emailHash}`;
-    let releaseLock: LockReleaseFn | null = null;
-
-    try {
-      releaseLock = await this.redisService.acquireLock(lockKey);
-      if (!releaseLock) {
-        this.logger.warn(
-          `Could not acquire lock for ${current.email}, another instance is processing`,
-        );
-        return;
-      }
-
-      // Get the last record where email was actually sent (processed=true means email was sent)
-      const lastEmailSent = await this.prisma.register.findFirst({
-        where: {
-          email: current.email,
-          processed: true,
-        },
-        orderBy: { updatedAt: 'desc' },
-      });
-
-      // Check cooldown based on last actual email send time
-      if (lastEmailSent) {
-        const interval = Date.now() - lastEmailSent.updatedAt.getTime();
-        if (interval < EMAIL_COOLDOWN_MS) {
-          this.logger.warn(
-            `Skipping email for ${current.email}, interval: ${interval}ms < ${EMAIL_COOLDOWN_MS}ms`,
-          );
-          // Don't mark as processed - only sent emails count toward cooldown
-          return;
-        }
-      }
-
-      // Send email and mark as processed (processed=true means email was sent)
-      await this.sendMagicLinkEmail(current.code, current.email);
-      await this.prisma.register.update({ where: { id: sessionId }, data: { processed: true } });
-      this.logger.log(`Magic link email sent for ${current.email}`);
-    } finally {
-      // Always release the lock
-      if (releaseLock) {
-        await releaseLock();
-      }
-    }
-  }
-
-  async addSendMagicLinkEmailJob(sessionId: string) {
-    await this.emailQueue.add('sendMagicLinkEmail', { sessionId });
+  private async addSendMagicLinkEmailJob(sessionId: string) {
+    await this.emailQueue.add('sendMagicLinkEmail', { sessionId }, MAGIC_LINK_JOB_OPTIONS);
   }
 
   async signup(payload: NewSignup): Promise<AuthResult> {
@@ -1008,7 +937,7 @@ export class AuthService implements OnModuleInit {
     const register = await this.prisma.register.findFirst({
       where: {
         code: payload.code,
-        createdAt: { gte: new Date(Date.now() - REGISTER_REUSE_WINDOW_MS) },
+        createdAt: { gt: new Date(Date.now() - REGISTER_REUSE_WINDOW_MS) },
       },
     });
     if (!register) {
@@ -1263,7 +1192,6 @@ export class AuthService implements OnModuleInit {
     // letting an unauthenticated caller probe which emails are registered.
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user) {
-      this.logger.log(`Reset password requested for unknown email: ${email}`);
       return { success: true };
     }
 
@@ -1284,7 +1212,11 @@ export class AuthService implements OnModuleInit {
     const cooldownKey = `${RESET_EMAIL_COOLDOWN_KEY_PREFIX}${emailHash}`;
     const hits = await this.redisService.incrWithExpire(cooldownKey, EMAIL_COOLDOWN_SECONDS);
     if (hits > 1) {
-      this.logger.warn(`Skipping reset email for ${email}: cooldown active`);
+      this.logger.log({
+        event: 'email.send.skipped',
+        template: 'reset-password',
+        reason: 'cooldown',
+      });
       return { success: true };
     }
 
@@ -1300,7 +1232,11 @@ export class AuthService implements OnModuleInit {
         expiresAt: new Date(Date.now() + RESET_CODE_TTL_MS),
       },
     });
-    await this.addSendResetPasswordEmailJob(result.id);
+    await this.resetPasswordQueue.add(
+      'sendResetPasswordEmail',
+      { sessionId: result.id },
+      RESET_PASSWORD_JOB_OPTIONS,
+    );
     return { success: true };
   }
 
@@ -1325,8 +1261,11 @@ export class AuthService implements OnModuleInit {
     });
 
     // Best-effort: password is already committed, don't fail the request on a Redis hiccup.
-    await this.clearPasswordFailures(user.email).catch((e) =>
-      this.logger.warn(`Failed to clear password failures for ${user.email}: ${e}`),
+    await this.clearPasswordFailures(user.email).catch((error) =>
+      this.logger.warn({
+        event: 'auth.password_failures.clear_failed',
+        ...emailErrorFields(error),
+      }),
     );
 
     return { success: true };
@@ -1343,32 +1282,6 @@ export class AuthService implements OnModuleInit {
   async getUserFromToken(token: string): Promise<User> {
     const { userId } = this.jwtService.decode(token);
     return await this.prisma.user.findUnique({ where: { id: userId } });
-  }
-
-  async sendEmail(data: SendEmailInput) {
-    // Transport lives in the shared EmailService now (webhooks notify too);
-    // auth keeps its call sites and failure semantics unchanged.
-    return await this.emailService.send(data);
-  }
-
-  async sendMagicLinkEmail(code: string, email: string) {
-    const link = `${this.configService.get('app.homepageUrl')}/auth/registration/${code}`;
-    const rendered = renderVerifyEmail({ url: link });
-    return await this.sendEmail({
-      from: this.configService.get('auth.email.sender'),
-      to: email,
-      ...rendered,
-    });
-  }
-
-  async sendResetPasswordEmail(id: string, email: string, name: string) {
-    const link = `${this.configService.get('app.homepageUrl')}/auth/password-reset/${id}`;
-    const rendered = renderResetPasswordEmail({ name, url: link });
-    return await this.sendEmail({
-      from: this.configService.get('auth.email.sender'),
-      to: email,
-      ...rendered,
-    });
   }
 
   async createUser(tx: Prisma.TransactionClient, name: string, email: string, password: string) {

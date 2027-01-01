@@ -19,7 +19,8 @@ import { Request, Response } from 'express';
 import { REFRESH_TOKEN_COOKIE } from '../constants/auth-cookies.constant';
 import { UserEntity } from '../decorators/user.decorator';
 import { SkipTwoFactorEnrollment } from '../decorators/skip-2fa-enrollment.decorator';
-import { EmailConfigGuard } from '@/modules/common/guards/email-config.guard';
+import { EmailAuthEnabledGuard } from '@/modules/auth/guards/email-auth-enabled.guard';
+import { EmailConfigGuard } from '@/modules/email/guards/email-config.guard';
 
 @Resolver(() => AuthDTO)
 export class AuthResolver {
@@ -28,7 +29,7 @@ export class AuthResolver {
 
   @Mutation(() => RegisterDTO)
   @Public()
-  @UseGuards(EmailConfigGuard)
+  @UseGuards(EmailAuthEnabledGuard, EmailConfigGuard)
   createMagicLink(@Args('data') data: MagicLinkInput) {
     data.email = data.email.toLowerCase();
     return this.auth.createMagicLink(data.email);
@@ -36,14 +37,14 @@ export class AuthResolver {
 
   @Mutation(() => RegisterDTO)
   @Public()
-  @UseGuards(EmailConfigGuard)
+  @UseGuards(EmailAuthEnabledGuard, EmailConfigGuard)
   resendMagicLink(@Args('data') data: ResendLinkInput) {
     return this.auth.resendMargicLink(data.id);
   }
 
   @Mutation(() => CommonDTO)
   @Public()
-  @UseGuards(EmailConfigGuard)
+  @UseGuards(EmailAuthEnabledGuard, EmailConfigGuard)
   resetUserPassword(@Args('data') data: ResetPasswordInput) {
     data.email = data.email.toLowerCase();
     return this.auth.resetUserPassword(data.email);
@@ -90,7 +91,7 @@ export class AuthResolver {
     @Context() context: { res: Response },
   ) {
     const result = await this.auth.emailLogin(email.toLowerCase(), password, inviteCode);
-    this.logger.log(`Login attempt resolved for email: ${email} (${result.kind})`);
+    this.logger.log(`Login attempt resolved (${result.kind})`);
     return this.formatAuthResult(result, context.res);
   }
 

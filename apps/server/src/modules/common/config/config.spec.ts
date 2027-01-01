@@ -286,3 +286,41 @@ describe('default config factory with Nest ConfigModule variable expansion', () 
     }
   });
 });
+
+describe('email configuration wiring', () => {
+  beforeEach(() => {
+    jest.replaceProperty(process, 'env', {});
+    jest.spyOn(Logger, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('keeps SMTP settings separate from the email authentication switch', () => {
+    Object.assign(process.env, {
+      EMAIL_AUTH_ENABLED: 'false',
+      EMAIL_HOST: 'relay',
+      EMAIL_PORT: '587',
+      EMAIL_ENCRYPTION: 'starttls',
+      EMAIL_SENDER: 'Example <mail@localhost>',
+      EMAIL_REPLY_TO: 'help@localhost',
+    });
+    const settings = config();
+    expect(settings.auth.email).toEqual({ enabled: false });
+    expect(settings.email).toEqual({
+      host: 'relay',
+      port: 587,
+      encryption: 'starttls',
+      sender: 'Example <mail@localhost>',
+      replyTo: 'help@localhost',
+    });
+  });
+
+  it('allows a deployment without SMTP but fails startup for partial credentials', () => {
+    process.env.EMAIL_AUTH_ENABLED = 'true';
+    expect(config().email).toBeNull();
+    process.env.EMAIL_HOST = 'relay';
+    process.env.EMAIL_USER = 'mailer';
+    expect(() => config()).toThrow('EMAIL_PASS');
+  });
+});

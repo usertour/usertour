@@ -16,7 +16,8 @@ import {
   ProjectNotFoundError,
   TooManyProjectDeletionAttemptsError,
 } from '@/modules/common/errors/errors';
-import { EmailService } from '@/modules/common/services/email.service';
+import { emailErrorFields } from '@/modules/email/utils/email-log.util';
+import { EmailService } from '@/modules/email/services/email.service';
 import { RedisService } from '@/modules/common/services/redis.service';
 
 import { BILLING_SUBSCRIPTION_STATUSES } from '../constants/project-deletion.constant';
@@ -102,6 +103,7 @@ export class ProjectDeletionService {
 
     try {
       await this.emailService.send({
+        template: 'project-deletion-code',
         to: requester.email,
         ...renderProjectDeletionCodeEmail({
           code,
@@ -113,7 +115,6 @@ export class ProjectDeletionService {
       // An unsent code must not linger as valid, and the owner should be able
       // to retry right away rather than wait out the cooldown.
       await this.redis.del([keys.code, keys.cooldown]);
-      this.logger.error(`Failed to send project deletion code for ${projectId}`, error as Error);
       throw error;
     }
 
@@ -253,10 +254,16 @@ export class ProjectDeletionService {
         subscriptionCancellationScheduled,
       });
       await Promise.all(
-        [...recipients].map((to) => this.emailService.sendOrLog({ to, ...rendered })),
+        [...recipients].map((to) =>
+          this.emailService.sendOrLog({ template: 'project-deleted', to, ...rendered }),
+        ),
       );
     } catch (error) {
-      this.logger.error(`Failed to notify about deleted project ${projectId}`, error as Error);
+      this.logger.error({
+        event: 'project.deletion.notification_failed',
+        projectId,
+        ...emailErrorFields(error),
+      });
     }
   }
 

@@ -14,7 +14,8 @@ import { Logger } from '@nestjs/common';
 import { InviteDTO } from '../dtos/invite.dto';
 import { Public } from '@/modules/auth/decorators/public.decorator';
 import { UseGuards } from '@nestjs/common';
-import { EmailConfigGuard } from '@/modules/common/guards/email-config.guard';
+import { EmailAuthEnabledGuard } from '@/modules/auth/guards/email-auth-enabled.guard';
+import { EmailConfigGuard } from '@/modules/email/guards/email-config.guard';
 import { PermissionGuard } from '@/modules/auth/permission/permission.guard';
 import { RequirePermission } from '@/modules/auth/permission/require-permission.decorator';
 import { ScopeKind } from '@/modules/auth/permission/scope-resolver.registry';
@@ -52,7 +53,7 @@ export class TeamResolver {
     resourceType: 'member',
     resourceId: (a) => (a.data as { email: string }).email,
   })
-  @UseGuards(EmailConfigGuard)
+  @UseGuards(EmailAuthEnabledGuard, EmailConfigGuard)
   async inviteTeamMember(@UserEntity() user: UserDTO, @Args('data') data: InviteTeamMemberInput) {
     this.logger.log(`Inviting team member: ${user.id}`);
     await this.teamService.inviteTeamMember(

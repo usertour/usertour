@@ -3,7 +3,7 @@ import { Capability } from '@usertour/types';
 import { PrismaService } from 'nestjs-prisma';
 import request from 'supertest';
 
-import { EmailService } from '@/modules/common/services/email.service';
+import { EmailService } from '@/modules/email/services/email.service';
 import { ProjectPurgeService } from '@/modules/projects/services/project-purge.service';
 
 import { gqlData, gqlErrorCode, graphql, isPermissionDenied } from '../auth';

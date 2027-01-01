@@ -93,7 +93,7 @@ export class AuthController {
     @Res() res: Response,
   ) {
     try {
-      this.logger.log(`github oauth callback success, req.user = ${user?.email}`);
+      this.logger.log('github oauth callback success');
       await this.finishOauth(user.id, res, nextFromState(req) ?? onboardingLanding(user));
     } catch (error) {
       this.logger.error('GitHub OAuth callback failed:', error.stack);
@@ -110,7 +110,7 @@ export class AuthController {
     @Res() res: Response,
   ) {
     try {
-      this.logger.log(`google oauth callback success, req.user = ${user?.email}`);
+      this.logger.log('google oauth callback success');
       await this.finishOauth(user.id, res, nextFromState(req) ?? onboardingLanding(user));
     } catch (error) {
       this.logger.error('Google OAuth callback failed:', error.stack);
