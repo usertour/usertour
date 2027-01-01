@@ -2,7 +2,7 @@ import { EmailDeliveryError } from '@/modules/email/errors/email-delivery.error'
 import { emailErrorFields } from '@/modules/email/utils/email-log.util';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
-import { type Job, UnrecoverableError } from 'bullmq';
+import { DelayedError, type Job, UnrecoverableError } from 'bullmq';
 import type { SendMagicLinkEmailJobData } from '../types/send-magic-link-email-job-data.type';
 import type { SendResetPasswordEmailJobData } from '../types/send-reset-password-email-job-data.type';
 import {
@@ -13,6 +13,8 @@ import {
 import { AuthService } from '../services/auth.service';
 import { AuthEmailService } from '../services/auth-email.service';
 
+const MAX_LEASE_DEFERRALS = 12;
+
 async function runEmailJob(
   logger: Logger,
   job: Job,
@@ -22,6 +24,8 @@ async function runEmailJob(
   try {
     await send();
   } catch (error) {
+    // The worker already moved this job out of active. BullMQ needs the original signal.
+    if (error instanceof DelayedError) throw error;
     const attempt = job.attemptsMade + 1;
     const maxAttempts = job.opts.attempts || 1;
     const retryable = error instanceof EmailDeliveryError && error.retryable;
@@ -45,10 +49,19 @@ export class SendMagicLinkEmailProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<SendMagicLinkEmailJobData>) {
-    return runEmailJob(this.logger, job, 'verify-email', () =>
-      this.email.sendMagicLink(job.data.sessionId, job.id),
-    );
+  async process(job: Job<SendMagicLinkEmailJobData>, token?: string) {
+    return runEmailJob(this.logger, job, 'verify-email', async () => {
+      const deferred = await this.email.sendMagicLink(job.data.sessionId, job.id);
+      if (!deferred) return;
+
+      // Delays and stalled recoveries start the job again without spending SMTP attempts.
+      if (job.attemptsStarted - job.attemptsMade > MAX_LEASE_DEFERRALS) {
+        throw new EmailDeliveryError('permanent', 'EMAIL_LEASE_WAIT_EXHAUSTED');
+      }
+      await job.moveToDelayed(deferred.retryAt, token);
+      this.logger.log({ event: 'email.job.deferred', template: 'verify-email', reason: 'busy' });
+      throw new DelayedError();
+    });
   }
 }
 
