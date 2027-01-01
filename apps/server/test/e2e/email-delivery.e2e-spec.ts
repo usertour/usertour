@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { getQueueOptionsToken, getQueueToken, getSharedConfigToken } from '@nestjs/bullmq';
 import type { INestApplication } from '@nestjs/common';
@@ -16,6 +16,7 @@ import {
   SendResetPasswordEmailProcessor,
 } from '@/modules/auth/processors/auth.processor';
 import { AuthService } from '@/modules/auth/services/auth.service';
+import { RedisService } from '@/modules/common/services/redis.service';
 import { EmailService } from '@/modules/email/services/email.service';
 import { parseEmailConfig } from '@/modules/email/utils/email-config.util';
 import { ProjectDeletionService } from '@/modules/projects/services/project-deletion.service';
@@ -89,6 +90,23 @@ describe('transactional email delivery (e2e)', () => {
     }
   });
 
+  it('resumes after a previous worker left a lease without consuming an SMTP attempt', async () => {
+    const email = `${randomUUID()}@test.local`;
+    const { worker } = app.get(SendMagicLinkEmailProcessor);
+    const hash = createHash('md5').update(email).digest('hex');
+    const lease = await app.get(RedisService).acquireLease(`magic-link-email:${hash}`, 2);
+    expect(lease).toBeTruthy();
+    try {
+      const [job] = await Promise.all([nextJob(worker, 'completed'), auth.createMagicLink(email)]);
+      expect(job.attemptsStarted).toBeGreaterThan(1);
+      expect(job.attemptsMade).toBe(1);
+      expect(inbox.messages).toHaveLength(1);
+    } finally {
+      await lease.release();
+      await prisma.register.deleteMany({ where: { email } });
+    }
+  });
+
   it('retries a 451 with the same verification link and records acceptance', async () => {
     const email = `${randomUUID()}@test.local`;
     const { worker } = app.get(SendMagicLinkEmailProcessor);
@@ -119,7 +137,7 @@ describe('transactional email delivery (e2e)', () => {
   });
 
   it.each([550, 'disconnect'] as const)(
-    'stops after one submission on %s after DATA',
+    'stops on %s after DATA and only allows immediate resend on definite rejection',
     async (reply) => {
       const email = `${randomUUID()}@test.local`;
       const { worker } = app.get(SendMagicLinkEmailProcessor);
@@ -140,11 +158,54 @@ describe('transactional email delivery (e2e)', () => {
         for (const value of [email, register.id, register.code, 'test response']) {
           expect(details).not.toContain(value);
         }
+        const [resend] = await Promise.all([
+          nextJob(worker, 'completed'),
+          auth.resendMargicLink(register.id),
+        ]);
+        expect(resend.id).not.toBe(job.id);
+        expect(inbox.messages).toHaveLength(reply === 'disconnect' ? 1 : 2);
       } finally {
         await prisma.register.deleteMany({ where: { email } });
       }
     },
   );
+
+  it('keeps the address cooldown across jobs when recording SMTP acceptance fails', async () => {
+    const email = `${randomUUID()}@test.local`;
+    const { worker } = app.get(SendMagicLinkEmailProcessor);
+    const write = jest
+      .spyOn(prisma.register, 'updateMany')
+      .mockRejectedValueOnce(new Error('write unavailable'));
+    try {
+      const [failed, register] = await Promise.all([
+        nextJob(worker, 'failed'),
+        auth.createMagicLink(email),
+      ]);
+      expect(inbox.messages).toHaveLength(1);
+      const row = await prisma.register.findUniqueOrThrow({ where: { id: register.id } });
+      expect(row.processed).toBe(false);
+      const client = app.get(RedisService).getClient();
+      const hash = createHash('md5').update(email).digest('hex');
+      const key = `auth-email:verify-email:cooldown:${hash}`;
+      const remaining = await client.pttl(key);
+      expect(remaining).toBeGreaterThan(50_000);
+      expect(remaining).toBeLessThanOrEqual(60_000);
+      const [resend] = await Promise.all([
+        nextJob(worker, 'completed'),
+        auth.createMagicLink(email),
+      ]);
+      expect(resend.id).not.toBe(failed.id);
+      expect(inbox.messages).toHaveLength(1);
+
+      // Expire this test address's cooldown without waiting a minute.
+      await client.pexpire(key, 0);
+      await Promise.all([nextJob(worker, 'completed'), auth.resendMargicLink(register.id)]);
+      expect(inbox.messages).toHaveLength(2);
+    } finally {
+      write.mockRestore();
+      await prisma.register.deleteMany({ where: { email } });
+    }
+  });
 
   it.each([250, 550])('removes the reset job and its credential after SMTP %i', async (status) => {
     const user = await buildUser(prisma, { password: 'test-only-placeholder' });

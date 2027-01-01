@@ -1,6 +1,6 @@
 import { EmailDeliveryError } from '@/modules/email/errors/email-delivery.error';
 import { Logger } from '@nestjs/common';
-import { type Job, UnrecoverableError } from 'bullmq';
+import { DelayedError, type Job, UnrecoverableError } from 'bullmq';
 import type { AuthEmailService } from '../services/auth-email.service';
 import { SendMagicLinkEmailProcessor, SendResetPasswordEmailProcessor } from './auth.processor';
 
@@ -9,6 +9,29 @@ const job = (attemptsMade: number, attempts = 3) =>
   ({ id: '42', data: { sessionId }, attemptsMade, opts: { attempts } }) as Job<{
     sessionId: string;
   }>;
+
+describe('registration lease contention', () => {
+  const retryAt = 123456789;
+  const worker = new SendMagicLinkEmailProcessor({
+    sendMagicLink: async () => ({ retryAt }),
+  } as unknown as AuthEmailService);
+
+  it('delays with the worker token even on the last SMTP attempt', async () => {
+    const active = job(2);
+    active.attemptsStarted = 3;
+    active.moveToDelayed = jest.fn().mockResolvedValue(undefined);
+    await expect(worker.process(active, 'worker-token')).rejects.toBeInstanceOf(DelayedError);
+    expect(active.moveToDelayed).toHaveBeenCalledWith(retryAt, 'worker-token');
+  });
+
+  it('fails visibly after repeated deferrals instead of delaying indefinitely', async () => {
+    const active = job(0);
+    active.attemptsStarted = 13;
+    active.moveToDelayed = jest.fn();
+    await expect(worker.process(active, 'token')).rejects.toThrow('EMAIL_LEASE_WAIT_EXHAUSTED');
+    expect(active.moveToDelayed).not.toHaveBeenCalled();
+  });
+});
 
 describe.each([
   [SendMagicLinkEmailProcessor, 'sendMagicLink', 'verify-email'],

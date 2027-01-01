@@ -1,10 +1,17 @@
 import { isEmail } from 'class-validator';
+import addressparser from 'nodemailer/lib/addressparser';
 
-// Validate the address separately. Display-name parsing alone can interpret the
-// first recipient of an address list as the second recipient's display name.
 export function isSingleMailbox(value: string): boolean {
-  if (/[\r\n]/.test(value)) return false;
+  if (/\p{Cc}/u.test(value)) return false;
   const mailbox = value.trim();
-  const named = /^(?:"[^"]+"|[^"<>@,;:]+)\s*<([^<>]+)>$/.exec(mailbox);
-  return isEmail(named?.[1] ?? mailbox, { require_tld: false });
+  // Nodemailer can fold a second address into the display name. Require an
+  // unambiguous mailbox in the original input, including bare <addr> and addr (name).
+  const base = mailbox.replace(/\([^()<>@]*\)$/, '').trimEnd();
+  const named = /^(?:"(?:[^"\\]|\\.)*"\s*|[^"<>@,;:]*)<([^<>]+)>$/.exec(base);
+  const expected = named?.[1].trim() ?? base;
+  if (!isEmail(expected, { require_tld: false })) return false;
+
+  // Check the actual transport parser too. An unmatched comment can swallow the address.
+  const entries = addressparser(mailbox);
+  return entries.length === 1 && !entries[0].group && entries[0].address === expected;
 }

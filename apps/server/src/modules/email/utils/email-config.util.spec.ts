@@ -69,6 +69,16 @@ describe('SMTP configuration', () => {
     expect(Logger.warn).not.toHaveBeenCalled();
   });
 
+  it('keeps legacy sender and reply-to forms that Nodemailer can deliver', () => {
+    const config = parseEmailConfig({
+      EMAIL_HOST: 'mail',
+      EMAIL_SENDER: '<team@example.org>',
+      EMAIL_REPLY_TO: 'team@example.org (Example)',
+    });
+    expect(config.sender).toBe('<team@example.org>');
+    expect(config.replyTo).toBe('team@example.org (Example)');
+  });
+
   it.each(['\r', '\n', '\r\n'])(
     'rejects line breaks before trimming SMTP credentials (%j)',
     (lineBreak) => {
@@ -134,6 +144,8 @@ describe('SMTP configuration', () => {
       EMAIL_PORT,
     })),
     { EMAIL_HOST: 'smtp', EMAIL_SENDER: 'bad' },
+    { EMAIL_HOST: 'smtp', EMAIL_SENDER: 'Example (Billing <mail@example.org>' },
+    { EMAIL_HOST: 'smtp', EMAIL_REPLY_TO: 'Example (Billing <mail@example.org>' },
     { EMAIL_HOST: 'smtp', EMAIL_REPLY_TO: 'user@test\r\nBcc: smtp-test-8f3a91@host' },
     { EMAIL_HOST: 'smtp', EMAIL_SENDER: '\r' },
   ])('rejects broken active settings before the app starts (#%#)', (env) => {
@@ -153,6 +165,10 @@ describe('single sender and reply mailboxes', () => {
     'user@localhost',
     'Mail <no-reply@mail.internal>',
     '"Support, Inc." <team@example.org>',
+    '<team@example.org>',
+    'team@example.org (Example)',
+    'Example (Billing) <mail@example.org>',
+    '"Support \\"UK\\"" <team@example.org>',
   ])('accepts %s', (address) => expect(isSingleMailbox(address)).toBe(true));
   it.each([
     '',
@@ -162,6 +178,13 @@ describe('single sender and reply mailboxes', () => {
     'a@host,b@host',
     'a@host, Name <b@host>',
     'A <a@host>, B <b@host>',
+    'a@example.org <b@example.org>',
+    'Team <team@example.org> <other@example.org>',
+    'Team: <team@example.org>;',
+    'Team <team@example.org',
+    'team@example.org (Example',
+    'Team\u0000 <team@example.org>',
+    'Example (Billing <mail@example.org>',
     'a@host\n',
     '\rtest@example.org',
     'a@host\r\nBcc: b@host',
